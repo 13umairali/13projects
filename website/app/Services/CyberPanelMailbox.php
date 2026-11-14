@@ -60,15 +60,82 @@ class CyberPanelMailbox
         ]);
     }
 
-    public function updatePassword(string $username, string $password): void
+    /**
+     * "sara" -> sara@<main domain>;  "sara@other.com" -> unchanged.
+     * Lets callers pass the user's full e-mail for mailboxes on other domains.
+     */
+    public function resolve(string $who): string
     {
+        $who = strtolower(trim($who));
+
+        return str_contains($who, '@') ? $who : $who.'@'.$this->domain;
+    }
+
+    public function updatePassword(string $who, string $password): void
+    {
+        $email = $this->resolve($who);
+
         $updated = $this->db()->table('e_users')
-            ->where('email', $this->address($username))
+            ->where('email', $email)
             ->update(['password' => $this->hash($password)]);
 
-        if ($updated === 0 && ! $this->exists($username)) {
-            throw new RuntimeException("Mailbox {$this->address($username)} was not found.");
+        if ($updated === 0 && ! $this->db()->table('e_users')->where('email', $email)->exists()) {
+            throw new RuntimeException("Mailbox {$email} was not found.");
         }
+    }
+
+    /** True when CyberPanel hosts this domain (e_domains). */
+    public function hostsDomain(string $domain): bool
+    {
+        return $this->db()->table('e_domains')->where('domain', strtolower(trim($domain)))->exists();
+    }
+
+    /** True when CyberPanel has a mailbox row for this full address. */
+    public function hasMailbox(string $email): bool
+    {
+        return $this->db()->table('e_users')->where('email', strtolower(trim($email)))->exists();
+    }
+
+    /**
+     * Checks a password against the hash CyberPanel stores for the mailbox
+     * (the same one Dovecot checks). Read-only. Supports the crypt() schemes
+     * CyberPanel/Dovecot use: bcrypt, SHA-512, SHA-256 and MD5 crypt.
+     */
+    public function verifyPassword(string $email, string $password): bool
+    {
+        if ($password === '') {
+            return false;
+        }
+
+        $stored = $this->db()->table('e_users')->where('email', strtolower(trim($email)))->value('password');
+
+        if (! is_string($stored) || $stored === '' || str_starts_with($stored, self::LOCKED)) {
+            return false;
+        }
+
+        $scheme = 'CRYPT';
+        $hash = $stored;
+        if (preg_match('/^\{([A-Za-z0-9-]+)\}(.*)$/s', $stored, $m)) {
+            $scheme = strtoupper($m[1]);
+            $hash = $m[2];
+        }
+
+        if (! in_array($scheme, ['CRYPT', 'BLF-CRYPT', 'SHA512-CRYPT', 'SHA256-CRYPT', 'MD5-CRYPT'], true)) {
+            return false; // unknown scheme: never guess
+        }
+
+        // PHP names bcrypt "$2y$"; Dovecot/glibc write "$2b$" (identical algorithm).
+        if (str_starts_with($hash, '$2b$') || str_starts_with($hash, '$2a$')) {
+            $hash = '$2y$'.substr($hash, 4);
+        }
+
+        if (! str_starts_with($hash, '$')) {
+            return false;
+        }
+
+        $calculated = crypt($password, $hash);
+
+        return is_string($calculated) && strlen($calculated) > 13 && hash_equals($hash, $calculated);
     }
 
     /** The stored password hash, or null if there is no mailbox. */

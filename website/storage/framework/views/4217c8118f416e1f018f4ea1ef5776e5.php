@@ -37,15 +37,8 @@
     </script>
 
     
-    <?php $customFavicon = \App\Models\SystemSetting::get('favicon'); ?>
-    <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php if($customFavicon): ?>
-    <link rel="icon" href="<?php echo e(asset('storage/' . $customFavicon)); ?>" type="image/png">
-    <link rel="apple-touch-icon" href="<?php echo e(asset('storage/' . $customFavicon)); ?>">
-    <?php else: ?>
-    <link rel="icon" href="<?php echo e(asset('favicon.ico')); ?>" sizes="any">
-    <link rel="icon" href="<?php echo e(asset('images/dahimail-logo.png')); ?>" type="image/png">
-    <link rel="apple-touch-icon" href="<?php echo e(asset('apple-touch-icon.png')); ?>">
-    <?php endif; ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php endif; ?>
+    <link rel="icon" href="<?php echo e(\App\Support\BrandLogo::url('favicon')); ?>" sizes="any">
+    <link rel="apple-touch-icon" href="<?php echo e(\App\Support\BrandLogo::url('apple_touch_icon')); ?>">
 
     
     <?php $pwaEnabled = \App\Models\SystemSetting::get('pwa_enabled', 'false') === 'true'; ?>
@@ -108,6 +101,19 @@
     <?php echo \App\Models\SystemSetting::get('head_code', ''); ?>
 
 <style>.profile-initial,.mail-avatar-initial{background:#dbeafe!important;color:#1e3a8a!important;font-weight:700!important;font-size:18px!important}</style>
+    <style>
+        /* Sidebar look shared by the workspace and the inbox (same tokens as .app-sidebar / .nav-item). */
+        .inbox-sidebar { width: 240px; min-width: 240px; background: #fff; border-right: 1px solid #f3f4f6; } /* = .app-sidebar (w-64 is 256; the workspace sets 240px inline) */
+        .dark .inbox-sidebar, [data-theme="dark"] .inbox-sidebar { background: var(--color-surface-2); border-right-color: var(--color-border); }
+        .inbox-sidebar-foot { border-top: 1px solid color-mix(in srgb, var(--color-border) 40%, transparent); }
+        .inbox-account-btn { border: 1px solid var(--color-border); background: var(--color-surface-2); border-radius: .75rem; padding: .5rem .75rem; }
+        .inbox-account-btn:hover { background: var(--color-control); }
+        .inbox-count { background: var(--color-control); color: var(--color-muted); }
+        .sidebar-switch-btn { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; padding: .5rem .75rem;
+            border: 1px solid var(--color-border); border-radius: .75rem; background: var(--color-surface-2); color: var(--color-ink);
+            font-size: .875rem; font-weight: 600; line-height: 1.25rem; transition: background .15s; }
+        .sidebar-switch-btn:hover { background: var(--color-control); }
+    </style>
 </head>
 <body class="h-full overflow-hidden font-sans text-ink bg-surface antialiased">
 <noscript>
@@ -227,8 +233,6 @@ unset($__split);
             <?php
             $navItems = [
                 ['label' => __('Dashboard'), 'href' => url('/dashboard'), 'icon' => '<rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect>'],
-                ['label' => __('Friends'), 'pages' => [['label' => __('Chats'), 'href' => url('/friends')], ['label' => __('Friends'), 'href' => url('/people')]], 'href' => url('/people'), 'icon' => '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>'],
-                ['label' => __('Meetings'), 'href' => url('/meetings'), 'icon' => '<rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18M8 14h3M8 17h6"></path>'],
                 ['label' => __('Inbox'), 'href' => url('/inbox'), 'icon' => '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>'],
                 ['label' => __('Contacts'), 'href' => url('/contacts'), 'icon' => '<circle cx="9" cy="8" r="3"></circle><path d="M3 19c1.8-3 4.8-4.5 6-4.5s4.2 1.5 6 4.5"></path><path d="M15.5 11a3 3 0 1 0 0-6"></path><path d="M18 19c.6-1.1 1.6-2.2 3-3"></path>'],
                 ['label' => __('Deals'), 'href' => url('/deals'), 'icon' => '<path d="M20.42 4.58a5.4 5.4 0 0 0-7.65 0l-.77.78-.77-.78a5.4 5.4 0 0 0-7.65 0C1.46 6.7 1.33 10.28 4 13l8 8 8-8c2.67-2.72 2.54-6.3.42-8.42z"></path>'],
@@ -236,6 +240,7 @@ unset($__split);
                 ['label' => 'Temp Mail', 'href' => url('/temp-mail'), 'icon' => '<path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline><line x1="2" y1="20" x2="8" y2="14"></line>'],
                 ['label' => __('Workflows'), 'href' => url('/workflows'), 'icon' => '<polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline>'],
                 ['label' => __('Campaigns'), 'href' => url('/campaigns'), 'icon' => '<line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>'],
+                ['label' => __('Meetings'), 'href' => url('/meetings'), 'icon' => '<rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18M8 14h3M8 17h6"></path>'],
                 ['label' => __('Analytics'), 'href' => url('/analytics'), 'icon' => '<path d="M3 3v18h18"></path><path d="M7 14l4-4 3 3 5-6"></path>'],
                 ['label' => 'Activity', 'href' => url('/activity'), 'icon' => '<circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>'],
                 ['label' => 'Help Center', 'href' => url('/help'), 'icon' => '<circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line>'],
@@ -324,16 +329,11 @@ unset($__split);
             x-transition:leave-end="opacity-0"
             class="border-t border-border/40 px-3 py-2 shrink-0 sidebar-footer"
         >
-            <div class="flex items-center gap-2">
-                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand/20 text-brand text-xs font-semibold">
-                    <?php echo e(strtoupper(substr(auth()->user()->name ?? 'U', 0, 1))); ?>
-
-                </span>
-                <div class="min-w-0 flex-1">
-                    <p class="text-[11px] font-semibold truncate leading-tight text-ink"><?php echo e(auth()->user()->name ?? 'User'); ?></p>
-                    <p class="text-[10px] text-muted truncate leading-tight"><?php echo e(auth()->user()->email ?? ''); ?></p>
-                </div>
-            </div>
+            
+            <a href="<?php echo e(url('/inbox')); ?>" wire:navigate class="sidebar-switch-btn" aria-label="<?php echo e(__('Inbox')); ?>">
+                <svg viewBox="0 0 24 24" class="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
+                <span><?php echo e(__('Inbox')); ?></span>
+            </a>
             <div class="mt-2 flex items-center gap-2 text-[10px] text-muted">
                 <span>&copy; <?php echo e(date('Y')); ?> <?php echo e(\App\Models\SystemSetting::get('site_name', config('app.name', 'MailTrixy'))); ?></span>
                 <span>&middot;</span>

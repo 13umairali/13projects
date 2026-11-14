@@ -13,11 +13,11 @@ void main() {
     expect(Avatar.cleanName('To: John Doe'), 'John Doe');
   });
 
-  test('an e-mail reply in the same thread gets a different alert identity', () {
+  test('e-mail notification identity matches chat (single stable identity per message)', () {
     final first = {'type': 'email_received', 'notification_id': '7', 'body': 'First message', 'created_at': '2026-10-19T10:00:00Z'};
     final reply = {'type': 'email_received', 'notification_id': '7', 'body': 'The latest reply', 'created_at': '2026-10-19T11:00:00Z'};
-    expect(NotificationIdentity.emailVersion(first), isNot(NotificationIdentity.emailVersion(reply)));
-    expect(NotificationIdentity.emailVersion(first), NotificationIdentity.emailVersion(Map.of(first)));
+    expect(NotificationIdentity.emailVersion(first), '');
+    expect(NotificationIdentity.emailVersion(reply), '');
     expect(NotificationIdentity.emailVersion({'type': 'chat', 'body': 'x'}), '');
   });
 }

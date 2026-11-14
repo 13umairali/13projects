@@ -41,6 +41,18 @@ class Realtime {
     _socket = null;
   }
 
+  /// Send an instant real-time datagram or signaling event over the WebSocket connection (WhatsApp/Telegram style).
+  void send(String eventName, Map<String, dynamic> data) {
+    final ws = _socket;
+    if (ws == null) return;
+    try {
+      ws.add(jsonEncode({
+        'event': eventName,
+        'data': data,
+      }));
+    } catch (_) {}
+  }
+
   void _schedule(int generation) {
     if (generation != _generation || _api == null) return;
     _heartbeat?.cancel();

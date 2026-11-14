@@ -149,102 +149,432 @@
         </div>
 
         {{-- ══════════════════════════════════════════════════════════════
-             TAB 2: BRANDING
+             TAB 2: BRANDING & WEBSITE LOGO MANAGEMENT
              ══════════════════════════════════════════════════════════════ --}}
         <div x-show="activeTab === 'branding'" x-transition style="display: none;">
-            <form method="POST" action="{{ route('admin.settings.update') }}" enctype="multipart/form-data">
+            <form method="POST" action="{{ route('admin.settings.update') }}" enctype="multipart/form-data" id="branding-settings-form">
                 @csrf
                 <input type="hidden" name="_settings_group" value="branding">
-                <div class="panel overflow-hidden">
-                    <div class="px-6 py-4 border-b border-border/50 bg-surface/50">
-                        <h2 class="text-lg font-bold text-ink">{{ __('Branding') }}</h2>
-                        <p class="text-sm text-muted mt-0.5">{{ __('Customize colors, logos, and favicon for your platform.') }}</p>
-                    </div>
-                    <div class="p-6 space-y-6">
-                        {{-- Colors --}}
-                        <div>
-                            <h3 class="text-sm font-bold text-ink uppercase tracking-wider mb-4">{{ __('Brand Colors') }}</h3>
+                <input type="hidden" name="remove_logo" id="remove_logo_input" value="">
+
+                <div class="space-y-6">
+                    {{-- Section 1: Brand Colors --}}
+                    <div class="panel overflow-hidden">
+                        <div class="px-6 py-4 border-b border-border/50 bg-surface/50 flex items-center justify-between">
+                            <div>
+                                <h2 class="text-lg font-bold text-ink">{{ __('Brand Color Palette') }}</h2>
+                                <p class="text-sm text-muted mt-0.5">{{ __('System-wide primary, secondary, and accent theme colors.') }}</p>
+                            </div>
+                            <span class="px-2.5 py-1 text-xs rounded-full bg-primary/10 text-primary font-medium border border-primary/20">
+                                {{ __('Site Theme') }}
+                            </span>
+                        </div>
+                        <div class="p-6">
                             <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
                                 @foreach([
-                                    ['name' => 'primary_color', 'label' => __('Primary Color'), 'default' => '#4F46E5'],
-                                    ['name' => 'secondary_color', 'label' => __('Secondary Color'), 'default' => '#7C3AED'],
-                                    ['name' => 'accent_color', 'label' => __('Accent Color'), 'default' => '#06B6D4'],
+                                    ['name' => 'primary_color', 'label' => __('Primary Brand Color'), 'default' => '#2563eb'],
+                                    ['name' => 'secondary_color', 'label' => __('Secondary Color'), 'default' => '#475569'],
+                                    ['name' => 'accent_color', 'label' => __('Accent / Highlight Color'), 'default' => '#06b6d4'],
                                 ] as $color)
                                 <div x-data="{ hex: '{{ $s($color['name'], $color['default']) }}' }">
                                     <label class="settings-label">{{ $color['label'] }}</label>
                                     <div class="flex items-center gap-3">
-                                        <input type="color" name="{{ $color['name'] }}" x-model="hex" class="w-12 h-12 rounded-xl border border-border cursor-pointer p-1">
-                                        <input type="text" x-model="hex" class="flex-1 settings-input font-mono text-xs" maxlength="7">
+                                        <input type="color" name="{{ $color['name'] }}" x-model="hex" class="w-12 h-12 rounded-xl border border-border cursor-pointer p-1 bg-surface">
+                                        <input type="text" name="{{ $color['name'] }}_text" x-model="hex" class="flex-1 settings-input font-mono text-xs uppercase" maxlength="7">
                                     </div>
-                                    <div class="mt-2 h-2 rounded-full" :style="'background-color:' + hex"></div>
+                                    <div class="mt-2 h-2 rounded-full shadow-inner" :style="'background-color:' + hex"></div>
                                 </div>
                                 @endforeach
                             </div>
                         </div>
+                    </div>
 
-                        <div class="border-t border-border/50"></div>
+                    {{-- Section 2: Complete Website Logos Management --}}
+                    <div class="panel overflow-hidden">
+                        <div class="px-6 py-4 border-b border-border/50 bg-surface/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <h2 class="text-lg font-bold text-ink">{{ __('Superadmin Website Logos & Asset Manager') }}</h2>
+                                    <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                                        {{ __('Full Superadmin Access') }}
+                                    </span>
+                                </div>
+                                <p class="text-sm text-muted mt-0.5">
+                                    {{ __('Upload, preview, and manage all 11 website logo types across light/dark headers, mobile icons, emails, PDF invoices, and PWA manifests.') }}
+                                </p>
+                            </div>
+                            <button type="submit" class="settings-save-btn shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                {{ __('Save All Branding') }}
+                            </button>
+                        </div>
 
-                        {{-- Logos --}}
-                        <div>
-                            <h3 class="text-sm font-bold text-ink uppercase tracking-wider mb-4">{{ __('Logos & Favicon') }}</h3>
-                            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-                                <div>
-                                    <label class="settings-label">{{ __('Logo (Light Mode)') }}</label>
-                                    <div class="flex items-center gap-4">
-                                        <div class="w-16 h-16 bg-gray-800 rounded-2xl flex items-center justify-center shadow-lg border border-border/30 overflow-hidden">
-                                            @if($s('logo_light'))
-                                                <img src="{{ asset('storage/' . $s('logo_light')) }}" alt="Logo" class="h-12 w-12 object-contain">
-                                            @else
-                                                <span class="text-2xl font-extrabold text-white">M</span>
-                                            @endif
+                        <div class="p-6 space-y-8">
+                            {{-- Category 1: Main Platform & Navigation Logos --}}
+                            <div>
+                                <div class="flex items-center gap-2 mb-4 pb-2 border-b border-border/40">
+                                    <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+                                    <h3 class="text-sm font-bold text-ink uppercase tracking-wider">
+                                        {{ __('1. Primary Platform & Navigation Logos') }}
+                                    </h3>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                    {{-- Light Mode Logo --}}
+                                    <div class="p-4 rounded-xl border border-border/70 bg-surface/40 flex flex-col justify-between overflow-hidden relative">
+                                        <div>
+                                            <div class="flex items-center justify-between mb-2">
+                                                <label class="font-bold text-sm text-ink">{{ __('Logo (Light Background)') }}</label>
+                                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full {{ \App\Support\BrandLogo::hasCustom('logo_light') ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' : 'bg-muted/15 text-muted border border-border' }}">
+                                                    {{ \App\Support\BrandLogo::hasCustom('logo_light') ? __('Custom Uploaded') : __('System Default') }}
+                                                </span>
+                                            </div>
+                                            <p class="text-xs text-muted mb-3">{{ __('Displayed on light landing pages, public headers, and white surfaces.') }}</p>
+
+                                            <div class="w-full h-20 bg-white rounded-xl border border-gray-200 flex items-center justify-center p-3 mb-3 shadow-inner overflow-hidden relative" style="height: 80px; max-height: 80px;">
+                                                <img src="{{ \App\Support\BrandLogo::url('light') }}" alt="Light Logo" class="max-h-12 max-w-[180px] w-auto h-auto object-contain block mx-auto" style="max-height: 48px; max-width: 180px; object-fit: contain;">
+                                            </div>
                                         </div>
-                                        <div class="flex-1">
-                                            <input type="file" name="logo_light" accept="image/*" class="settings-input text-xs">
-                                            <p class="settings-hint">{{ __('PNG, SVG, or JPG. Recommended: 200x60px.') }}</p>
+
+                                        <div>
+                                            <input type="file" name="logo_light" accept="image/png,image/svg+xml,image/webp,image/jpeg" class="settings-input text-xs w-full mb-1.5">
+                                            <div class="flex items-center justify-between text-[11px] text-muted">
+                                                <span>{{ __('PNG, SVG, or WebP (240x60px)') }}</span>
+                                                @if(\App\Support\BrandLogo::hasCustom('logo_light'))
+                                                    <button type="button" onclick="if(confirm('{{ __('Reset light logo to system default?') }}')){ document.getElementById('remove_logo_input').value='logo_light'; document.getElementById('branding-settings-form').submit(); }" class="text-danger hover:underline font-medium">
+                                                        {{ __('Reset Default') }}
+                                                    </button>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {{-- Dark Mode Logo --}}
+                                    <div class="p-4 rounded-xl border border-border/70 bg-surface/40 flex flex-col justify-between overflow-hidden relative">
+                                        <div>
+                                            <div class="flex items-center justify-between mb-2">
+                                                <label class="font-bold text-sm text-ink">{{ __('Logo (Dark Background)') }}</label>
+                                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full {{ \App\Support\BrandLogo::hasCustom('logo_dark') ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' : 'bg-muted/15 text-muted border border-border' }}">
+                                                    {{ \App\Support\BrandLogo::hasCustom('logo_dark') ? __('Custom Uploaded') : __('System Default') }}
+                                                </span>
+                                            </div>
+                                            <p class="text-xs text-muted mb-3">{{ __('Displayed on dark sidebar navigation, Superadmin panel, and night theme.') }}</p>
+
+                                            <div class="w-full h-20 bg-slate-900 rounded-xl border border-slate-700 flex items-center justify-center p-3 mb-3 shadow-inner overflow-hidden relative" style="height: 80px; max-height: 80px;">
+                                                <img src="{{ \App\Support\BrandLogo::url('dark') }}" alt="Dark Logo" class="max-h-12 max-w-[180px] w-auto h-auto object-contain block mx-auto" style="max-height: 48px; max-width: 180px; object-fit: contain;">
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <input type="file" name="logo_dark" accept="image/png,image/svg+xml,image/webp,image/jpeg" class="settings-input text-xs w-full mb-1.5">
+                                            <div class="flex items-center justify-between text-[11px] text-muted">
+                                                <span>{{ __('PNG or SVG for dark theme') }}</span>
+                                                @if(\App\Support\BrandLogo::hasCustom('logo_dark'))
+                                                    <button type="button" onclick="if(confirm('{{ __('Reset dark logo to system default?') }}')){ document.getElementById('remove_logo_input').value='logo_dark'; document.getElementById('branding-settings-form').submit(); }" class="text-danger hover:underline font-medium">
+                                                        {{ __('Reset Default') }}
+                                                    </button>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {{-- Square Brand Mark / Icon --}}
+                                    <div class="p-4 rounded-xl border border-border/70 bg-surface/40 flex flex-col justify-between overflow-hidden relative">
+                                        <div>
+                                            <div class="flex items-center justify-between mb-2">
+                                                <label class="font-bold text-sm text-ink">{{ __('Square Brand Mark / Icon') }}</label>
+                                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full {{ \App\Support\BrandLogo::hasCustom('logo_icon') ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' : 'bg-muted/15 text-muted border border-border' }}">
+                                                    {{ \App\Support\BrandLogo::hasCustom('logo_icon') ? __('Custom Uploaded') : __('System Default') }}
+                                                </span>
+                                            </div>
+                                            <p class="text-xs text-muted mb-3">{{ __('Square emblem for collapsed sidebars, mobile headers, and avatars.') }}</p>
+
+                                            <div class="w-full h-20 bg-slate-800/80 rounded-xl border border-border/50 flex items-center justify-center p-3 mb-3 overflow-hidden relative" style="height: 80px; max-height: 80px;">
+                                                <img src="{{ \App\Support\BrandLogo::url('icon') }}" alt="Icon Mark" class="h-12 w-12 object-contain rounded-lg block mx-auto" style="max-height: 48px; max-width: 48px; object-fit: contain;">
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <input type="file" name="logo_icon" accept="image/png,image/svg+xml,image/webp" class="settings-input text-xs w-full mb-1.5">
+                                            <div class="flex items-center justify-between text-[11px] text-muted">
+                                                <span>{{ __('Square PNG/SVG (128×128 or 256×256)') }}</span>
+                                                @if(\App\Support\BrandLogo::hasCustom('logo_icon'))
+                                                    <button type="button" onclick="if(confirm('{{ __('Reset square brand mark to system default?') }}')){ document.getElementById('remove_logo_input').value='logo_icon'; document.getElementById('branding-settings-form').submit(); }" class="text-danger hover:underline font-medium">
+                                                        {{ __('Reset Default') }}
+                                                    </button>
+                                                @endif
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
-                                <div>
-                                    <label class="settings-label">{{ __('Logo (Dark Mode)') }}</label>
-                                    <div class="flex items-center gap-4">
-                                        <div class="w-16 h-16 bg-gray-800 rounded-2xl flex items-center justify-center shadow-lg border border-border/30 overflow-hidden">
-                                            @if($s('logo_dark'))
-                                                <img src="{{ asset('storage/' . $s('logo_dark')) }}" alt="Logo Dark" class="h-12 w-12 object-contain">
-                                            @else
-                                                <span class="text-2xl font-extrabold text-white">M</span>
-                                            @endif
-                                        </div>
-                                        <div class="flex-1">
-                                            <input type="file" name="logo_dark" accept="image/*" class="settings-input text-xs">
-                                            <p class="settings-hint">{{ __('PNG, SVG, or JPG for dark backgrounds.') }}</p>
-                                        </div>
-                                    </div>
+                            </div>
+
+                            {{-- Category 2: Browser & Mobile Home Screen Assets --}}
+                            <div>
+                                <div class="flex items-center gap-2 mb-4 pb-2 border-b border-border/40">
+                                    <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                                    <h3 class="text-sm font-bold text-ink uppercase tracking-wider">
+                                        {{ __('2. Browser Tab & Mobile Bookmark Icons') }}
+                                    </h3>
                                 </div>
-                                <div>
-                                    <label class="settings-label">{{ __('Favicon') }}</label>
-                                    <div class="flex items-center gap-4">
-                                        <div class="w-16 h-16 bg-surface border-2 border-dashed border-border rounded-2xl flex items-center justify-center overflow-hidden">
-                                            @if($s('favicon'))
-                                                <img src="{{ asset('storage/' . $s('favicon')) }}" alt="Favicon" class="h-8 w-8 object-contain">
-                                            @else
-                                                <div class="w-8 h-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center">
-                                                    <span class="text-xs font-extrabold text-white">M</span>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    {{-- Favicon --}}
+                                    <div class="p-4 rounded-xl border border-border/70 bg-surface/40 flex flex-col justify-between overflow-hidden relative">
+                                        <div>
+                                            <div class="flex items-center justify-between mb-2">
+                                                <label class="font-bold text-sm text-ink">{{ __('Browser Favicon') }}</label>
+                                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full {{ \App\Support\BrandLogo::hasCustom('favicon') ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' : 'bg-muted/15 text-muted border border-border' }}">
+                                                    {{ \App\Support\BrandLogo::hasCustom('favicon') ? __('Custom Uploaded') : __('System Default') }}
+                                                </span>
+                                            </div>
+                                            <p class="text-xs text-muted mb-3">{{ __('Tab icon rendered across all browsers, bookmarks, and search results.') }}</p>
+
+                                            <div class="w-full h-20 bg-surface rounded-xl border-2 border-dashed border-border flex items-center justify-center p-3 mb-3 overflow-hidden relative" style="height: 80px; max-height: 80px;">
+                                                <div class="flex items-center gap-3 bg-card px-4 py-2 rounded-lg border border-border shadow-sm max-w-full">
+                                                    <img src="{{ \App\Support\BrandLogo::url('favicon') }}" alt="Favicon" class="h-6 w-6 object-contain shrink-0" style="max-height: 24px; max-width: 24px; object-fit: contain;">
+                                                    <span class="text-xs text-ink font-medium truncate">Dahimail Tab Preview</span>
                                                 </div>
-                                            @endif
+                                            </div>
                                         </div>
-                                        <div class="flex-1">
-                                            <input type="file" name="favicon" accept="image/*,.ico" class="settings-input text-xs">
-                                            <p class="settings-hint">{{ __('ICO, PNG, or SVG. 32x32 or 64x64.') }}</p>
+
+                                        <div>
+                                            <input type="file" name="favicon" accept="image/x-icon,image/png,image/svg+xml,.ico" class="settings-input text-xs w-full mb-1.5">
+                                            <div class="flex items-center justify-between text-[11px] text-muted">
+                                                <span>{{ __('ICO, PNG, or SVG (32×32 or 64×64)') }}</span>
+                                                @if(\App\Support\BrandLogo::hasCustom('favicon'))
+                                                    <button type="button" onclick="if(confirm('{{ __('Reset favicon to default?') }}')){ document.getElementById('remove_logo_input').value='favicon'; document.getElementById('branding-settings-form').submit(); }" class="text-danger hover:underline font-medium">
+                                                        {{ __('Reset Default') }}
+                                                    </button>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {{-- Apple Touch Icon --}}
+                                    <div class="p-4 rounded-xl border border-border/70 bg-surface/40 flex flex-col justify-between overflow-hidden relative">
+                                        <div>
+                                            <div class="flex items-center justify-between mb-2">
+                                                <label class="font-bold text-sm text-ink">{{ __('Apple Touch Icon (iOS Home Screen)') }}</label>
+                                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full {{ \App\Support\BrandLogo::hasCustom('apple_touch_icon') ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' : 'bg-muted/15 text-muted border border-border' }}">
+                                                    {{ \App\Support\BrandLogo::hasCustom('apple_touch_icon') ? __('Custom Uploaded') : __('System Default') }}
+                                                </span>
+                                            </div>
+                                            <p class="text-xs text-muted mb-3">{{ __('Displayed when users bookmark the website on iPhone, iPad, or Android home screen.') }}</p>
+
+                                            <div class="w-full h-20 bg-surface rounded-xl border border-border/50 flex items-center justify-center p-3 mb-3 overflow-hidden relative" style="height: 80px; max-height: 80px;">
+                                                <div class="p-1.5 bg-white rounded-2xl shadow-md border border-gray-100 flex items-center justify-center">
+                                                    <img src="{{ \App\Support\BrandLogo::url('apple_touch_icon') }}" alt="Apple Touch Icon" class="h-11 w-11 rounded-xl object-contain" style="max-height: 44px; max-width: 44px; object-fit: contain;">
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <input type="file" name="apple_touch_icon" accept="image/png" class="settings-input text-xs w-full mb-1.5">
+                                            <div class="flex items-center justify-between text-[11px] text-muted">
+                                                <span>{{ __('Square PNG (Exactly 180×180px, opaque)') }}</span>
+                                                @if(\App\Support\BrandLogo::hasCustom('apple_touch_icon'))
+                                                    <button type="button" onclick="if(confirm('{{ __('Reset Apple touch icon to default?') }}')){ document.getElementById('remove_logo_input').value='apple_touch_icon'; document.getElementById('branding-settings-form').submit(); }" class="text-danger hover:underline font-medium">
+                                                        {{ __('Reset Default') }}
+                                                    </button>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- Category 3: Experience & Customer-Facing Channel Logos --}}
+                            <div>
+                                <div class="flex items-center gap-2 mb-4 pb-2 border-b border-border/40">
+                                    <span class="w-2 h-2 rounded-full bg-cyan-500"></span>
+                                    <h3 class="text-sm font-bold text-ink uppercase tracking-wider">
+                                        {{ __('3. Experience & Customer-Facing Channel Logos') }}
+                                    </h3>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+                                    {{-- Auth Screens Logo --}}
+                                    <div class="p-4 rounded-xl border border-border/70 bg-surface/40 flex flex-col justify-between overflow-hidden relative">
+                                        <div>
+                                            <div class="flex items-center justify-between mb-1.5">
+                                                <label class="font-bold text-xs text-ink">{{ __('Authentication Logo') }}</label>
+                                                <span class="text-[9px] font-semibold px-1.5 py-0.5 rounded {{ \App\Support\BrandLogo::hasCustom('auth_logo') ? 'bg-emerald-500/15 text-emerald-500' : 'bg-muted/15 text-muted' }}">
+                                                    {{ \App\Support\BrandLogo::hasCustom('auth_logo') ? 'Custom' : 'Default' }}
+                                                </span>
+                                            </div>
+                                            <p class="text-[11px] text-muted mb-2">{{ __('Login, Register, 2FA, & Reset Password.') }}</p>
+                                            <div class="w-full h-16 bg-slate-900 rounded-lg border border-slate-800 flex items-center justify-center p-2 mb-2 overflow-hidden relative" style="height: 64px; max-height: 64px;">
+                                                <img src="{{ \App\Support\BrandLogo::url('auth') }}" alt="Auth Logo" class="max-h-10 max-w-[130px] w-auto h-auto object-contain block mx-auto" style="max-height: 40px; max-width: 130px; object-fit: contain;">
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <input type="file" name="auth_logo" accept="image/png,image/svg+xml,image/webp" class="settings-input text-xs w-full mb-1">
+                                            <div class="flex items-center justify-between text-[10px] text-muted">
+                                                <span>{{ __('PNG or SVG') }}</span>
+                                                @if(\App\Support\BrandLogo::hasCustom('auth_logo'))
+                                                    <button type="button" onclick="if(confirm('Reset auth logo?')){ document.getElementById('remove_logo_input').value='auth_logo'; document.getElementById('branding-settings-form').submit(); }" class="text-danger hover:underline">{{ __('Reset') }}</button>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {{-- System Email Header Logo --}}
+                                    <div class="p-4 rounded-xl border border-border/70 bg-surface/40 flex flex-col justify-between overflow-hidden relative">
+                                        <div>
+                                            <div class="flex items-center justify-between mb-1.5">
+                                                <label class="font-bold text-xs text-ink">{{ __('Email Header Logo') }}</label>
+                                                <span class="text-[9px] font-semibold px-1.5 py-0.5 rounded {{ \App\Support\BrandLogo::hasCustom('email_logo') ? 'bg-emerald-500/15 text-emerald-500' : 'bg-muted/15 text-muted' }}">
+                                                    {{ \App\Support\BrandLogo::hasCustom('email_logo') ? 'Custom' : 'Default' }}
+                                                </span>
+                                            </div>
+                                            <p class="text-[11px] text-muted mb-2">{{ __('Verification, notifications, broadcasts.') }}</p>
+                                            <div class="w-full h-16 bg-white rounded-lg border border-gray-200 flex items-center justify-center p-2 mb-2 overflow-hidden relative" style="height: 64px; max-height: 64px;">
+                                                <img src="{{ \App\Support\BrandLogo::url('email') }}" alt="Email Logo" class="max-h-10 max-w-[130px] w-auto h-auto object-contain block mx-auto" style="max-height: 40px; max-width: 130px; object-fit: contain;">
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <input type="file" name="email_logo" accept="image/png,image/jpeg" class="settings-input text-xs w-full mb-1">
+                                            <div class="flex items-center justify-between text-[10px] text-muted">
+                                                <span>{{ __('PNG / JPG high-DPI') }}</span>
+                                                @if(\App\Support\BrandLogo::hasCustom('email_logo'))
+                                                    <button type="button" onclick="if(confirm('Reset email logo?')){ document.getElementById('remove_logo_input').value='email_logo'; document.getElementById('branding-settings-form').submit(); }" class="text-danger hover:underline">{{ __('Reset') }}</button>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {{-- PDF Invoice & Billing Logo --}}
+                                    <div class="p-4 rounded-xl border border-border/70 bg-surface/40 flex flex-col justify-between overflow-hidden relative">
+                                        <div>
+                                            <div class="flex items-center justify-between mb-1.5">
+                                                <label class="font-bold text-xs text-ink">{{ __('PDF Invoice Logo') }}</label>
+                                                <span class="text-[9px] font-semibold px-1.5 py-0.5 rounded {{ \App\Support\BrandLogo::hasCustom('invoice_logo') ? 'bg-emerald-500/15 text-emerald-500' : 'bg-muted/15 text-muted' }}">
+                                                    {{ \App\Support\BrandLogo::hasCustom('invoice_logo') ? 'Custom' : 'Default' }}
+                                                </span>
+                                            </div>
+                                            <p class="text-[11px] text-muted mb-2">{{ __('Receipts, checkout, billing PDFs.') }}</p>
+                                            <div class="w-full h-16 bg-white rounded-lg border border-gray-200 flex items-center justify-center p-2 mb-2 overflow-hidden relative" style="height: 64px; max-height: 64px;">
+                                                <img src="{{ \App\Support\BrandLogo::url('invoice') }}" alt="Invoice Logo" class="max-h-10 max-w-[130px] w-auto h-auto object-contain block mx-auto" style="max-height: 40px; max-width: 130px; object-fit: contain;">
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <input type="file" name="invoice_logo" accept="image/png,image/jpeg" class="settings-input text-xs w-full mb-1">
+                                            <div class="flex items-center justify-between text-[10px] text-muted">
+                                                <span>{{ __('PNG / JPG max 240px') }}</span>
+                                                @if(\App\Support\BrandLogo::hasCustom('invoice_logo'))
+                                                    <button type="button" onclick="if(confirm('Reset invoice logo?')){ document.getElementById('remove_logo_input').value='invoice_logo'; document.getElementById('branding-settings-form').submit(); }" class="text-danger hover:underline">{{ __('Reset') }}</button>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {{-- Live Chat Widget Logo --}}
+                                    <div class="p-4 rounded-xl border border-border/70 bg-surface/40 flex flex-col justify-between overflow-hidden relative">
+                                        <div>
+                                            <div class="flex items-center justify-between mb-1.5">
+                                                <label class="font-bold text-xs text-ink">{{ __('Live Chat Widget Avatar') }}</label>
+                                                <span class="text-[9px] font-semibold px-1.5 py-0.5 rounded {{ \App\Support\BrandLogo::hasCustom('chat_widget_logo') ? 'bg-emerald-500/15 text-emerald-500' : 'bg-muted/15 text-muted' }}">
+                                                    {{ \App\Support\BrandLogo::hasCustom('chat_widget_logo') ? 'Custom' : 'Default' }}
+                                                </span>
+                                            </div>
+                                            <p class="text-[11px] text-muted mb-2">{{ __('Embedded chat bubble avatar.') }}</p>
+                                            <div class="w-full h-16 bg-surface rounded-lg border border-border flex items-center justify-center p-2 mb-2 overflow-hidden relative" style="height: 64px; max-height: 64px;">
+                                                <img src="{{ \App\Support\BrandLogo::url('chat_widget') }}" alt="Chat Widget Logo" class="h-9 w-9 object-contain rounded-full shadow-sm block mx-auto" style="max-height: 36px; max-width: 36px; object-fit: contain;">
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <input type="file" name="chat_widget_logo" accept="image/png,image/svg+xml,image/webp" class="settings-input text-xs w-full mb-1">
+                                            <div class="flex items-center justify-between text-[10px] text-muted">
+                                                <span>{{ __('Square 64×64 PNG') }}</span>
+                                                @if(\App\Support\BrandLogo::hasCustom('chat_widget_logo'))
+                                                    <button type="button" onclick="if(confirm('Reset chat widget logo?')){ document.getElementById('remove_logo_input').value='chat_widget_logo'; document.getElementById('branding-settings-form').submit(); }" class="text-danger hover:underline">{{ __('Reset') }}</button>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- Category 4: Progressive Web App (PWA) Brand Assets --}}
+                            <div>
+                                <div class="flex items-center gap-2 mb-4 pb-2 border-b border-border/40">
+                                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                    <h3 class="text-sm font-bold text-ink uppercase tracking-wider">
+                                        {{ __('4. Progressive Web App (PWA) Assets') }}
+                                    </h3>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    {{-- PWA App Icon --}}
+                                    <div class="p-4 rounded-xl border border-border/70 bg-surface/40 flex flex-col justify-between overflow-hidden relative">
+                                        <div>
+                                            <div class="flex items-center justify-between mb-2">
+                                                <label class="font-bold text-sm text-ink">{{ __('PWA 512x512 App Icon') }}</label>
+                                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full {{ \App\Support\BrandLogo::hasCustom('pwa_icon') ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' : 'bg-muted/15 text-muted border border-border' }}">
+                                                    {{ \App\Support\BrandLogo::hasCustom('pwa_icon') ? __('Custom Uploaded') : __('System Default') }}
+                                                </span>
+                                            </div>
+                                            <p class="text-xs text-muted mb-3">{{ __('High-resolution icon stored in manifest.json for desktop/mobile app installation.') }}</p>
+
+                                            <div class="w-full h-20 bg-surface rounded-xl border border-border/50 flex items-center justify-center p-3 mb-3 overflow-hidden relative" style="height: 80px; max-height: 80px;">
+                                                <img src="{{ \App\Support\BrandLogo::url('pwa_icon') }}" alt="PWA Icon" class="h-12 w-12 object-contain rounded-2xl shadow-md block mx-auto" style="max-height: 48px; max-width: 48px; object-fit: contain;">
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <input type="file" name="pwa_icon" accept="image/png" class="settings-input text-xs w-full mb-1.5">
+                                            <div class="flex items-center justify-between text-[11px] text-muted">
+                                                <span>{{ __('PNG (Exactly 512×512px, maskable)') }}</span>
+                                                @if(\App\Support\BrandLogo::hasCustom('pwa_icon'))
+                                                    <button type="button" onclick="if(confirm('{{ __('Reset PWA icon to default?') }}')){ document.getElementById('remove_logo_input').value='pwa_icon'; document.getElementById('branding-settings-form').submit(); }" class="text-danger hover:underline font-medium">
+                                                        {{ __('Reset Default') }}
+                                                    </button>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {{-- PWA Splash Screen Image --}}
+                                    <div class="p-4 rounded-xl border border-border/70 bg-surface/40 flex flex-col justify-between overflow-hidden relative">
+                                        <div>
+                                            <div class="flex items-center justify-between mb-2">
+                                                <label class="font-bold text-sm text-ink">{{ __('PWA Startup Splash Screen') }}</label>
+                                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full {{ \App\Support\BrandLogo::hasCustom('pwa_splash') ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' : 'bg-muted/15 text-muted border border-border' }}">
+                                                    {{ \App\Support\BrandLogo::hasCustom('pwa_splash') ? __('Custom Uploaded') : __('System Default') }}
+                                                </span>
+                                            </div>
+                                            <p class="text-xs text-muted mb-3">{{ __('Splash banner graphic shown while the installed PWA launches on mobile.') }}</p>
+
+                                            <div class="w-full h-20 bg-slate-900 rounded-xl border border-slate-700 flex items-center justify-center p-3 mb-3 shadow-inner overflow-hidden relative" style="height: 80px; max-height: 80px;">
+                                                <img src="{{ \App\Support\BrandLogo::url('pwa_splash') }}" alt="PWA Splash" class="max-h-12 max-w-[180px] w-auto h-auto object-contain block mx-auto" style="max-height: 48px; max-width: 180px; object-fit: contain;">
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <input type="file" name="pwa_splash" accept="image/png,image/jpeg" class="settings-input text-xs w-full mb-1.5">
+                                            <div class="flex items-center justify-between text-[11px] text-muted">
+                                                <span>{{ __('PNG or JPG (e.g. 640×1136px)') }}</span>
+                                                @if(\App\Support\BrandLogo::hasCustom('pwa_splash'))
+                                                    <button type="button" onclick="if(confirm('{{ __('Reset PWA splash to default?') }}')){ document.getElementById('remove_logo_input').value='pwa_splash'; document.getElementById('branding-settings-form').submit(); }" class="text-danger hover:underline font-medium">
+                                                        {{ __('Reset Default') }}
+                                                    </button>
+                                                @endif
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="flex justify-end pt-2">
+                        {{-- Footer Action Bar --}}
+                        <div class="px-6 py-4 bg-surface/60 border-t border-border flex items-center justify-between">
+                            <div class="text-xs text-muted">
+                                {{ __('All logos are saved securely to public storage with immediate cache-clearing.') }}
+                            </div>
                             <button type="submit" class="settings-save-btn">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                {{ __('Save Branding') }}
+                                {{ __('Save All Branding & Logos') }}
                             </button>
                         </div>
                     </div>
@@ -314,6 +644,51 @@
                                 <p class="settings-hint">{{ $s('smtp_password') ? __('Password is saved. Leave blank to keep current value.') : __('Enter your SMTP password.') }}</p>
                             </div>
                         </div>
+
+                        <div class="h-px bg-border/60 my-6"></div>
+
+                        {{-- Undo Send Configuration (Super Admin Control) --}}
+                        <div class="space-y-4">
+                            <div class="flex items-center gap-3">
+                                <div class="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                </div>
+                                <div>
+                                    <h3 class="text-sm font-bold text-ink">{{ __('Undo Send & Dispatch Delay') }}</h3>
+                                    <p class="text-xs text-muted">{{ __('Configure the cancellation countdown window for website and mobile app users before emails are dispatched.') }}</p>
+                                </div>
+                            </div>
+
+                            <div class="p-5 rounded-2xl bg-surface/50 border border-border/60 space-y-5">
+                                @include('admin.settings._toggle', [
+                                    'name' => 'undo_send_enabled',
+                                    'label' => __('Enable "Undo Send" Grace Period'),
+                                    'description' => __('When enabled, users see "Sending in X seconds... Undo" upon hitting send. When disabled, emails send directly immediately.'),
+                                    'value' => $s('undo_send_enabled', 'true'),
+                                ])
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-border/40" x-data="{ delayVal: {{ (int) $s('undo_send_delay', 4) }} }">
+                                    <div>
+                                        <div class="flex items-center justify-between mb-1">
+                                            <label class="settings-label !mb-0">{{ __('Cancellation Window (Delay in Seconds)') }}</label>
+                                            <span class="text-xs font-mono font-bold text-brand px-2 py-0.5 rounded bg-brand/10 border border-brand/20" x-text="delayVal + ' {{ __('sec') }}'"></span>
+                                        </div>
+                                        <div class="flex items-center gap-2 mt-1">
+                                            <input type="number" name="undo_send_delay" x-model.number="delayVal" @input="localStorage.setItem('dahimail_undo_delay', delayVal)" min="0" step="1"
+                                                   class="settings-input font-mono font-bold text-sm w-36 text-center"
+                                                   placeholder="e.g. 4, 6, 12, 14, 112">
+                                            <span class="text-xs text-muted font-medium">{{ __('seconds delay (any custom value: 4s, 6s, 14s, 112s...)') }}</span>
+                                        </div>
+                                        <p class="settings-hint mt-2">{{ __('Super admin can write any number of seconds (e.g. 4, 6, 12, 14, 17, 112). The delay applies dynamically without preset restrictions across both the website and mobile app.') }}</p>
+                                    </div>
+                                    <div class="flex items-center gap-3 p-3.5 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/50 dark:border-blue-900/40 text-xs text-muted">
+                                        <svg class="w-5 h-5 text-blue-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                        <span>{{ __('Users can cancel sending anytime during the countdown. Fully dynamic: set 4, 6, 12, 14, 112 or any number of seconds desired. Synced in real-time to both website inbox and mobile Flutter app via /inbox/api/config.') }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="flex justify-end pt-2">
                             <button type="submit" class="settings-save-btn">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>

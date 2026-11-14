@@ -207,3 +207,4 @@ String cleanPreview(String? raw) {
   s = s.replaceAll(RegExp('[\u200B-\u200F\u2028-\u202F\u2060\u00AD\u034F\uFEFF\u180E]'), '');
   return s.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
+

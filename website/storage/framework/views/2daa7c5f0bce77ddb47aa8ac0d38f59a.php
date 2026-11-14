@@ -28,7 +28,7 @@
 
         
         <div x-data="{ v: <?php echo \Illuminate\Support\Js::from(old('email', ''))->toHtml() ?> }">
-            <label for="email" class="block text-sm font-medium text-muted mb-1"><?php echo e(__('Username')); ?></label>
+            <label for="email" class="block text-sm font-medium text-muted mb-1"><?php echo e(__('Username or email')); ?></label>
             <div class="relative">
                 <input id="email" type="text" name="email" required autofocus x-model="v"
                        autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"
@@ -42,7 +42,7 @@ $message = $__bag->first($__errorArgs[0]); ?> !border-danger !ring-danger/20 <?p
 if (isset($__messageOriginal)) { $message = $__messageOriginal; }
 endif;
 unset($__errorArgs, $__bag); ?>"
-                       placeholder="<?php echo e(__('username')); ?>">
+                       placeholder="<?php echo e(__('username or email')); ?>">
                 <span x-show="v.indexOf('@') === -1" class="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted pointer-events-none"><?php echo e('@' . config('dahify.domain')); ?></span>
             </div>
             <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php $__errorArgs = ['email'];

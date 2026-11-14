@@ -13,15 +13,9 @@
     @endphp
     <title>{{ $title ?? $__sn }} — {{ $__sn }}</title>
 
-    {{-- Favicon --}}
-    @if($__fav)
-    <link rel="icon" href="{{ asset('storage/' . $__fav) }}" type="image/png">
-    <link rel="apple-touch-icon" href="{{ asset('storage/' . $__fav) }}">
-    @else
-    <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
-    <link rel="icon" href="{{ asset('images/dahimail-logo.png') }}" type="image/png">
-    <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
-    @endif
+    {{-- Dynamic Brand Favicon & Apple Touch Icon --}}
+    <link rel="icon" href="{{ \App\Support\BrandLogo::url('favicon') }}" sizes="any">
+    <link rel="apple-touch-icon" href="{{ \App\Support\BrandLogo::url('apple_touch_icon') }}">
 
     {{-- PWA (conditional) --}}
     @php $__pwa = \App\Models\SystemSetting::get('pwa_enabled', 'false') === 'true'; @endphp
@@ -91,7 +85,8 @@
             </div>
         </div>
 
-        {{-- Legal footer --}}
+        {{-- Legal footer (hidden on auth by default, toggleable via app.show_legal_links) --}}
+        @if(config('app.show_legal_links', false))
         <div class="text-center text-xs text-muted py-4 border-t border-border/40">
             <a href="{{ route('legal.terms') }}" class="hover:text-ink transition-colors">{{ __('Terms') }}</a>
             <span class="mx-1">&middot;</span>
@@ -99,6 +94,7 @@
             <span class="mx-1">&middot;</span>
             <a href="{{ route('legal.refund') }}" class="hover:text-ink transition-colors">{{ __('Refund Policy') }}</a>
         </div>
+        @endif
     </div>
     @else
     {{-- Standard split layout (auth pages) --}}
@@ -118,7 +114,7 @@
             <div class="relative z-10 flex flex-col justify-between p-12 text-white w-full">
                 <div>
                     <a href="{{ url('/') }}" class="flex items-center">
-                        <x-brand-logo :name="$__sn" />
+                        <x-brand-logo :name="$__sn" variant="white" textClass="text-2xl font-bold text-white tracking-tight" />
                     </a>
                 </div>
                 <div class="space-y-6">
@@ -147,7 +143,8 @@
 
                 {{ $slot }}
 
-                {{-- Legal links below form --}}
+                {{-- Legal links below form (hidden on auth by default, toggleable via app.show_legal_links) --}}
+                @if(config('app.show_legal_links', false))
                 <div class="mt-8 text-center text-xs text-muted">
                     <a href="{{ route('legal.terms') }}" class="hover:text-ink transition-colors">{{ __('Terms') }}</a>
                     <span class="mx-1">&middot;</span>
@@ -155,6 +152,7 @@
                     <span class="mx-1">&middot;</span>
                     <a href="{{ route('legal.refund') }}" class="hover:text-ink transition-colors">{{ __('Refund Policy') }}</a>
                 </div>
+                @endif
             </div>
         </div>
     </div>

@@ -75,7 +75,6 @@ class _ContactsPageState extends State<ContactsPage> {
     return PagedList(
       key: _key,
       endpoint: 'contacts',
-      compare: (a, b) => contactName(a).trim().toLowerCase().compareTo(contactName(b).trim().toLowerCase()),
       query: {if (_q.isNotEmpty) 'search': _q, if (_status.isNotEmpty) 'status': _status, if (_tagId != null) 'tag_id': '$_tagId', 'per_page': '30'},
       emptyText: 'No contacts yet. Tap “Add contact”.',
       emptyIcon: Icons.people_outline,

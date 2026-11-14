@@ -39,7 +39,7 @@ class RegisterResponse implements RegisterResponseContract
         } elseif (! $user->hasWorkspace()) {
             $home = url('/onboarding/step-1');
         } else {
-            $home = url('/dashboard');
+            $home = url('/inbox');
         }
 
         // Show the recovery phrase exactly once, right after signup —

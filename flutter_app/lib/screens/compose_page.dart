@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../core/api.dart';
 import '../core/paged.dart';
 import '../core/theme.dart';
+import '../core/undo_send.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 import 'contacts_screens.dart';
@@ -200,13 +201,20 @@ class _ComposePageState extends State<ComposePage> {
     if (_when != null) {
       fields['scheduled_at'] = DateFormat('yyyy-MM-dd HH:mm:ss').format(_when!.toUtc());
       fields['timezone'] = 'UTC';
+    } else {
+      // This build shows the Undo bar; the Super Admin controls on/off and the delay on the server.
+      fields['undo_supported'] = '1';
     }
 
     setState(() => _busy = true);
     try {
-      final r = await Api.of(context).multipartForm(path, fields, files: [for (final f in _files) f.path!]);
+      final api = Api.of(context);
+      final r = await api.multipartForm(path, fields, files: [for (final f in _files) f.path!]);
       if (!mounted) return;
-      toast(context, r is Map && r['message'] != null ? '${r['message']}' : 'Sent');
+      // Undo Send: the server answers "pending" and the Undo bar takes over; otherwise show the usual message.
+      if (!UndoSend.handle(api, r)) {
+        toast(context, r is Map && r['message'] != null ? '${r['message']}' : 'Sent');
+      }
       _body.clear();
       _files.clear();
       _when = null;
@@ -227,7 +235,7 @@ class _ComposePageState extends State<ComposePage> {
     final title = _isReply ? {'reply': 'Reply', 'reply_all': 'Reply all', 'forward': 'Forward'}[widget.mode] ?? 'Reply' : (isEmail ? 'New email' : 'New ${channelById(_channel).label} message');
 
     final form = ListView(padding: const EdgeInsets.fromLTRB(14, 10, 14, 24), children: [
-      if (!_isReply)
+      if (!_isReply && widget.channel != 'email')
         SizedBox(
           height: 42,
           child: ListView(scrollDirection: Axis.horizontal, children: [

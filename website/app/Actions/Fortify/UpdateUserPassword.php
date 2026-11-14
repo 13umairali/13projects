@@ -32,7 +32,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         // own copy of the password, separate from this app's `users`
         // table, and must be changed too or IMAP/SMTP logins break.
         if ($user->username) {
-            $this->mailbox->updatePassword($user->username, $newPassword);
+            $this->mailbox->updatePassword($user->email, $newPassword);
             $this->credentials->remember($newPassword);
 
             // Keep the auto-provisioned EmailAccount(s) usable.

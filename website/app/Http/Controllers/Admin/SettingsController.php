@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Message;
 use App\Models\Plan;
 use App\Models\SystemSetting;
+use App\Support\BrandLogo;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -46,11 +48,12 @@ class SettingsController extends Controller
             'support_email', 'support_phone',
             // Branding tab
             'primary_color', 'secondary_color', 'accent_color',
-            'logo_light', 'logo_dark', 'favicon',
+            'logo_light', 'logo_dark', 'logo_icon', 'favicon', 'apple_touch_icon', 'auth_logo', 'email_logo', 'invoice_logo', 'chat_widget_logo',
             // Email / SMTP tab
             'mail_driver', 'smtp_host', 'smtp_port', 'smtp_username', 'smtp_password',
             'smtp_encryption', 'smtp_from_address', 'smtp_from_name',
             'mail_from_name', 'mail_from_email',
+            'undo_send_enabled', 'undo_send_delay',
             // Authentication tab
             'registration_enabled', 'social_login_enabled',
             'require_email_verification', 'trial_days',
@@ -131,6 +134,7 @@ class SettingsController extends Controller
         // Toggle fields normalized to 'true'/'false'
         $booleanKeys = [
             'registration_enabled', 'social_login_enabled', 'require_email_verification',
+            'undo_send_enabled',
             'email_verification', 'recaptcha_enabled', 'require_2fa_admins',
             'maintenance_mode', 'cookie_consent_enabled',
             'gdpr_cookie_enabled', 'gdpr_data_export_enabled', 'gdpr_account_deletion_enabled',
@@ -157,7 +161,7 @@ class SettingsController extends Controller
         $group = $request->input('_settings_group', 'general');
 
         // Handle file uploads (logos, favicon) — store to public disk, save path
-        $fileFields = ['logo_light', 'logo_dark', 'favicon', 'pwa_icon', 'pwa_splash'];
+        $fileFields = ['logo_light', 'logo_dark', 'logo_icon', 'favicon', 'apple_touch_icon', 'auth_logo', 'email_logo', 'invoice_logo', 'chat_widget_logo', 'pwa_icon', 'pwa_splash'];
         foreach ($fileFields as $field) {
             if ($request->hasFile($field)) {
                 $folder = str_starts_with($field, 'pwa_') ? 'settings/pwa' : 'settings/branding';

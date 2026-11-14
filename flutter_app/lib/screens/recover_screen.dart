@@ -102,7 +102,7 @@ class _RecoverScreenState extends State<RecoverScreen> {
 
   Future<void> _recoverPhrase() async {
     final words = _phrase.text.trim().split(RegExp(r'[\s,]+')).where((w) => w.isNotEmpty).length;
-    if (_id.text.trim().isEmpty) return setState(() => _error = 'Enter your username');
+    if (_id.text.trim().isEmpty) return setState(() => _error = 'Enter your username or email');
     if (words < 12) return setState(() => _error = 'Enter all 12 recovery words ($words entered)');
     if (!_checkPw()) return;
     setState(() { _busy = true; _error = null; });
@@ -182,9 +182,9 @@ class _RecoverScreenState extends State<RecoverScreen> {
                   TextButton(onPressed: _loadRecoveryOptions, child: const Text('Retry')),
                 ],
                 if (_phraseMode && _phraseRecoveryEnabled) ...[
-                  const Text('Enter your username and the 12 recovery words you saved when you created your account.', style: TextStyle(color: AppColors.muted, height: 1.4)),
+                  const Text('Enter your username or email and the 12 recovery words you saved when you created your account or first signed in.', style: TextStyle(color: AppColors.muted, height: 1.4)),
                   const SizedBox(height: 14),
-                  TextField(controller: _id, autocorrect: false, decoration: InputDecoration(labelText: 'Username', suffixText: '@${AppConfig.mailDomain}', prefixIcon: const Icon(Icons.alternate_email))),
+                  TextField(controller: _id, autocorrect: false, keyboardType: TextInputType.emailAddress, onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: 'Username or email', suffixText: _id.text.contains('@') ? null : '@${AppConfig.mailDomain}', prefixIcon: const Icon(Icons.alternate_email))),
                   const SizedBox(height: 12),
                   TextField(controller: _phrase, minLines: 3, maxLines: 4, autocorrect: false, enableSuggestions: false, decoration: const InputDecoration(labelText: '12 recovery words', hintText: 'word1 word2 word3 …', alignLabelWithHint: true, prefixIcon: Padding(padding: EdgeInsets.only(bottom: 44), child: Icon(Icons.vpn_key_outlined)))),
                   const SizedBox(height: 12),

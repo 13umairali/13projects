@@ -489,7 +489,7 @@ class ComposeEmail extends Component
                     ]);
                 } elseif ($this->channel === 'email') {
                     // Undo-send: 10-second grace period (email only)
-                    $messageData['scheduled_at'] = now()->addSeconds(10);
+                    $messageData['scheduled_at'] = now()->addSeconds(max(1, \App\Support\UndoSendPolicy::seconds()));
                     $messageData['schedule_status'] = 'pending';
                 }
 
@@ -511,8 +511,15 @@ class ComposeEmail extends Component
                     $this->redirect(route('inbox'), navigate: true);
                 } else {
                     $this->pendingSendMessageId = $message->id;
-                    $this->showUndoBar = true;
-                    $this->undoCountdown = 10;
+                    $undoSeconds = \App\Support\UndoSendPolicy::seconds();   // Super Admin setting
+                    if ($undoSeconds <= 0) {
+                        // Undo Send is switched off: deliver right away.
+                        $this->confirmSend();
+                        session()->flash('compose-success', 'Email sent.');
+                    } else {
+                        $this->showUndoBar = true;
+                        $this->undoCountdown = $undoSeconds;
+                    }
                     Log::info('ComposeEmail: undo bar shown', ['msg_id' => $message->id]);
                 }
             } catch (\Exception $e) {

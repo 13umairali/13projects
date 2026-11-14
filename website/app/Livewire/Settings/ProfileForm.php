@@ -98,7 +98,7 @@ class ProfileForm extends Component
             if ($user->avatar_path && \Storage::disk('public')->exists($user->avatar_path)) {
                 \Storage::disk('public')->delete($user->avatar_path);
             }
-            $data['avatar_path'] = $this->avatar->store('avatars', 'public');
+            $data['avatar_path'] = \App\Support\AvatarStorage::store($this->avatar);
             $this->avatarPreview = \Storage::url($data['avatar_path']);
             $this->avatar = null;
         } elseif ($this->avatarPreview === null && $user->avatar_path) {

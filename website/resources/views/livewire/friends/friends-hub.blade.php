@@ -1,4 +1,4 @@
-<div wire:poll.5s.visible="reload" class="{{ $compact ? 'messenger-hub space-y-3' : 'max-w-4xl mx-auto space-y-6' }}">
+<div wire:poll.10s.visible="reload" class="{{ $compact ? 'messenger-hub space-y-3' : 'max-w-4xl mx-auto space-y-6' }}">
     @unless($compact)
     <div>
         <h1 class="text-2xl font-semibold text-ink">{{ __('Friends') }}</h1>

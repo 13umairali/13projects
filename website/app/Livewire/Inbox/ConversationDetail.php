@@ -732,7 +732,7 @@ class ConversationDetail extends Component
                     ->orderBy('id', 'desc')
                     ->limit(self::MAX_MESSAGES)
                     ->get()
-                    ->sortBy([['created_at', 'asc'], ['id', 'asc']])
+                    ->sortBy([['created_at', 'desc'], ['id', 'desc']])
                     ->values();
             }
 

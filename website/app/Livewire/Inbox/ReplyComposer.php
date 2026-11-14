@@ -367,7 +367,7 @@ class ReplyComposer extends Component
                     $messageData['delivery_status'] = 'queued';
                 } elseif ($conversation->channel === 'email') {
                     // Undo-send: 10-second grace period for email
-                    $messageData['scheduled_at'] = now()->addSeconds(10);
+                    $messageData['scheduled_at'] = now()->addSeconds(max(1, \App\Support\UndoSendPolicy::seconds()));
                     $messageData['schedule_status'] = 'pending';
                     $messageData['delivery_status'] = 'queued';
                 } else {
@@ -439,8 +439,15 @@ class ReplyComposer extends Component
             if ($useUndoSend) {
                 // Show undo bar instead of success flash
                 $this->pendingSendMessageId = $message->id;
-                $this->showUndoBar = true;
-                $this->undoCountdown = 10;
+                $undoSeconds = \App\Support\UndoSendPolicy::seconds();   // Super Admin setting
+                if ($undoSeconds <= 0) {
+                    // Undo Send is switched off: deliver right away.
+                    $this->confirmSend();
+                    session()->flash('success', 'Reply sent.');
+                } else {
+                    $this->showUndoBar = true;
+                    $this->undoCountdown = $undoSeconds;
+                }
             } elseif ($currentScheduledAt) {
                 session()->flash('success', 'Reply scheduled.');
             } else {

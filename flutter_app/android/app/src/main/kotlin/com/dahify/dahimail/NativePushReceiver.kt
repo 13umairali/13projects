@@ -39,13 +39,42 @@ import java.util.concurrent.Executors
 /** Native posting runs before Flutter. FCM's service owns data-message delivery. */
 open class NativePushReceiver : FlutterFirebaseMessagingReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        // Preserve FlutterFire's legacy notification tap bookkeeping. Data-only
-        // calls/messages are handled by NativeMessagingService, exactly once.
         val extras = intent.extras ?: return
-        if (RemoteMessage(extras).notification != null) {
-            if (extras.getString("type") in listOf("call", "call_cancel")) handleMessage(context, intent)
-            else forwardToFlutter(context, intent)
+        // If Android OS already displayed the notification (notification payload present or FCM system notification keys),
+        // mark it as already shown across layers so neither NativePushReceiver nor Flutter duplicates it.
+        val hasSystemNotification = RemoteMessage(extras).notification != null
+            || extras.containsKey("gcm.notification.title")
+            || extras.containsKey("gcm.n.title")
+            || extras.containsKey("gcm.notification.body")
+            || extras.containsKey("gcm.n.body")
+
+        if (hasSystemNotification) {
+            val data = extras.keySet().associateWith { extras.get(it)?.toString().orEmpty() }
+            val msgId = data["message_id"] ?: data["notification_id"]
+            if (!msgId.isNullOrBlank()) {
+                try {
+                    val flutterPrefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                    val editor = flutterPrefs.edit()
+                    editor.putBoolean("flutter.shown_native_$msgId", true)
+                    editor.putBoolean("flutter.shown_email_$msgId", true)
+                    editor.putBoolean("flutter.shown_msg_$msgId", true)
+                    val existing = flutterPrefs.getStringSet("flutter.push_shown_ids", mutableSetOf())?.toMutableSet() ?: mutableSetOf()
+                    existing.add(msgId)
+                    existing.add("email_msg:$msgId")
+                    editor.putStringSet("flutter.push_shown_ids", existing)
+                    editor.apply()
+                } catch (_: Exception) {}
+            }
+            if (extras.getString("type") in listOf("call", "call_cancel")) {
+                handleMessage(context, intent)
+            } else {
+                intent.putExtra("dm_native_shown", "1")
+                intent.putExtra("native_shown", "1")
+                forwardToFlutter(context, intent)
+            }
+            return
         }
+        handleMessage(context, intent)
     }
 
     internal fun handleMessage(context: Context, intent: Intent) {
@@ -65,7 +94,10 @@ open class NativePushReceiver : FlutterFirebaseMessagingReceiver() {
         if (!foreground && type != "call_cancel" && (type == "call" || !data["title"].isNullOrBlank())) {
             try {
                 val shown = if (type == "call") showCall(context, data) else showAlert(context, data)
-                if (shown) intent.putExtra("dm_native_shown", "1")
+                if (shown) {
+                    intent.putExtra("dm_native_shown", "1")
+                    intent.putExtra("native_shown", "1")
+                }
             } catch (_: Exception) {
                 recordResult(context, "posting_failed")
                 // Leave delivery to the existing Dart fallback if native posting fails.
@@ -450,7 +482,47 @@ open class NativePushReceiver : FlutterFirebaseMessagingReceiver() {
                     .entries.sortedByDescending { (it.value as? Long) ?: 0 }.drop(99)
                     .forEach { remove(it.key) }
                 putLong(receiptKey, System.currentTimeMillis())
+                putLong("alert_delivered_$key", System.currentTimeMillis())
             }.apply()
+            // CRITICAL: Synchronize with Flutter's push_shown_ids and boolean flags
+            // so Flutter's Dart engine and polling worker never post a second alert!
+            try {
+                val fPrefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                val editor = fPrefs.edit()
+                editor.putBoolean("flutter.shown_native_$key", true)
+                editor.putBoolean("shown_native_$key", true)
+                if (version.isNotEmpty()) {
+                    editor.putBoolean("flutter.shown_native_$key$version", true)
+                    editor.putBoolean("shown_native_$key$version", true)
+                }
+                val msgId = data["message_id"]
+                if (!msgId.isNullOrBlank()) {
+                    editor.putBoolean("flutter.shown_email_$msgId", true)
+                    editor.putBoolean("shown_email_$msgId", true)
+                    editor.putBoolean("flutter.shown_msg_$msgId", true)
+                    editor.putBoolean("shown_msg_$msgId", true)
+                    if (version.isNotEmpty()) {
+                        editor.putBoolean("flutter.shown_email_$msgId$version", true)
+                        editor.putBoolean("shown_email_$msgId$version", true)
+                    }
+                }
+                val notifId = data["notification_id"]
+                if (!notifId.isNullOrBlank()) {
+                    editor.putBoolean("flutter.shown_native_$notifId", true)
+                    editor.putBoolean("shown_native_$notifId", true)
+                }
+                val shownSet = fPrefs.getStringSet("flutter.push_shown_ids", mutableSetOf())?.toMutableSet() ?: mutableSetOf()
+                shownSet.add(key)
+                shownSet.add(receiptKey)
+                if (version.isNotEmpty()) shownSet.add("$key$version")
+                if (!msgId.isNullOrBlank()) {
+                    shownSet.add(msgId)
+                    shownSet.add("email_msg:$msgId")
+                    if (version.isNotEmpty()) shownSet.add("email_msg:$msgId$version")
+                }
+                editor.putStringSet("flutter.push_shown_ids", shownSet)
+                editor.apply()
+            } catch (_: Exception) {}
             recordResult(context, "posted_alert")
             // Avatar is optional. Never delay the alert or resurrect a dismissed one.
             val avatar = listOf("sender_avatar", "caller_avatar", "from_avatar")
@@ -539,22 +611,48 @@ open class NativePushReceiver : FlutterFirebaseMessagingReceiver() {
         }
 
         // Keep the notification center's Avatar.colorFor palette and hash.
-        internal fun avatarColor(name: String): Int {
-            val palette = intArrayOf(0x5F33E1, 0x0E7C86, 0xC2410C, 0xBE185D,
-                0x1D4ED8, 0x047857, 0xB45309, 0x7C3AED)
+        // Light, soft pastel palette with matching dark text color for pristine readability
+        internal fun avatarColorPair(name: String): Pair<Int, Int> {
+            val bgPalette = intArrayOf(
+                0xFFE0F2FE.toInt(), // Sky 100
+                0xFFFEF3C7.toInt(), // Amber 100
+                0xFFD1FAE5.toInt(), // Emerald 100
+                0xFFE0E7FF.toInt(), // Indigo 100
+                0xFFCCFBF1.toInt(), // Teal 100
+                0xFFFFE4E6.toInt(), // Rose 100
+                0xFFFFEDD5.toInt(), // Orange 100
+                0xFFEDE9FE.toInt(), // Violet 100
+                0xFFCFFAFE.toInt(), // Cyan 100
+                0xFFF3E8FF.toInt()  // Purple 100
+            )
+            val textPalette = intArrayOf(
+                0xFF0369A1.toInt(), // Sky 700
+                0xFFB45309.toInt(), // Amber 700
+                0xFF047857.toInt(), // Emerald 700
+                0xFF4338CA.toInt(), // Indigo 700
+                0xFF0F766E.toInt(), // Teal 700
+                0xFFBE123C.toInt(), // Rose 700
+                0xFFC2410C.toInt(), // Orange 700
+                0xFF6D28D9.toInt(), // Violet 700
+                0xFF0E7490.toInt(), // Cyan 700
+                0xFF7E22CE.toInt()  // Purple 700
+            )
             var hash = 0
             for (c in name.lowercase(Locale.ROOT)) hash = (hash * 31 + c.code) and 0x7fffffff
-            return palette[hash % palette.size] or (0xFF shl 24)
+            val idx = hash % bgPalette.size
+            return Pair(bgPalette[idx], textPalette[idx])
         }
+
+        internal fun avatarColor(name: String): Int = avatarColorPair(name).first
 
         internal fun avatarPlaceholder(name: String): Bitmap {
             val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            // "To: John Doe" is drawn as "JD": the To:/From: prefix is not part of the person's name.
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = avatarColor(NativeNotificationCard.cleanName(name)) }
+            val (bgColor, textColor) = avatarColorPair(NativeNotificationCard.cleanName(name))
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bgColor }
             canvas.drawCircle(64f, 64f, 64f, paint)
             val initials = NativeNotificationCard.initials(name)
-            paint.color = Color.WHITE; paint.textSize = if (initials.length > 1) 50f else 60.8f; paint.textAlign = Paint.Align.CENTER; paint.typeface = Typeface.DEFAULT_BOLD
+            paint.color = textColor; paint.textSize = if (initials.length > 1) 50f else 60.8f; paint.textAlign = Paint.Align.CENTER; paint.typeface = Typeface.DEFAULT_BOLD
             canvas.drawText(initials, 64f, 64f - (paint.ascent() + paint.descent()) / 2, paint)
             return bitmap
         }

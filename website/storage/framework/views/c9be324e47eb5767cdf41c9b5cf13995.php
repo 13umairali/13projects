@@ -26,6 +26,9 @@
         <link rel="icon" href="<?php echo e(asset('favicon.ico')); ?>" sizes="any">
     <?php endif; ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php endif; ?>
 
+    <link rel="icon" href="<?php echo e(\App\Support\BrandLogo::url('favicon')); ?>" sizes="any">
+    <link rel="apple-touch-icon" href="<?php echo e(\App\Support\BrandLogo::url('apple_touch_icon')); ?>">
+
     
     <?php $pwaEnabled = \App\Models\SystemSetting::get('pwa_enabled', 'false') === 'true'; ?>
     <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php if($pwaEnabled): ?>

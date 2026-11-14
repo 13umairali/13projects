@@ -14,14 +14,8 @@
     <title><?php echo e($title ?? $__sn); ?> — <?php echo e($__sn); ?></title>
 
     
-    <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php if($__fav): ?>
-    <link rel="icon" href="<?php echo e(asset('storage/' . $__fav)); ?>" type="image/png">
-    <link rel="apple-touch-icon" href="<?php echo e(asset('storage/' . $__fav)); ?>">
-    <?php else: ?>
-    <link rel="icon" href="<?php echo e(asset('favicon.ico')); ?>" sizes="any">
-    <link rel="icon" href="<?php echo e(asset('images/dahimail-logo.png')); ?>" type="image/png">
-    <link rel="apple-touch-icon" href="<?php echo e(asset('apple-touch-icon.png')); ?>">
-    <?php endif; ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php endif; ?>
+    <link rel="icon" href="<?php echo e(\App\Support\BrandLogo::url('favicon')); ?>" sizes="any">
+    <link rel="apple-touch-icon" href="<?php echo e(\App\Support\BrandLogo::url('apple_touch_icon')); ?>">
 
     
     <?php $__pwa = \App\Models\SystemSetting::get('pwa_enabled', 'false') === 'true'; ?>
@@ -160,6 +154,7 @@
         </div>
 
         
+        <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php if(config('app.show_legal_links', false)): ?>
         <div class="text-center text-xs text-muted py-4 border-t border-border/40">
             <a href="<?php echo e(route('legal.terms')); ?>" class="hover:text-ink transition-colors"><?php echo e(__('Terms')); ?></a>
             <span class="mx-1">&middot;</span>
@@ -167,6 +162,7 @@
             <span class="mx-1">&middot;</span>
             <a href="<?php echo e(route('legal.refund')); ?>" class="hover:text-ink transition-colors"><?php echo e(__('Refund Policy')); ?></a>
         </div>
+        <?php endif; ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php endif; ?>
     </div>
     <?php else: ?>
     
@@ -188,14 +184,14 @@
                     <a href="<?php echo e(url('/')); ?>" class="flex items-center">
                         <?php if (isset($component)) { $__componentOriginal8741a05e11b0c77d19ec61b6b35b26b3 = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginal8741a05e11b0c77d19ec61b6b35b26b3 = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.brand-logo','data' => ['name' => $__sn]] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.brand-logo','data' => ['name' => $__sn,'variant' => 'white','textClass' => 'text-2xl font-bold text-white tracking-tight']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('brand-logo'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => \Illuminate\View\Compilers\BladeCompiler::sanitizeComponentAttribute($__sn)]); ?>
+<?php $component->withAttributes(['name' => \Illuminate\View\Compilers\BladeCompiler::sanitizeComponentAttribute($__sn),'variant' => 'white','textClass' => 'text-2xl font-bold text-white tracking-tight']); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
 <?php echo $__env->renderComponent(); ?>
@@ -281,6 +277,7 @@
 
 
                 
+                <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php if(config('app.show_legal_links', false)): ?>
                 <div class="mt-8 text-center text-xs text-muted">
                     <a href="<?php echo e(route('legal.terms')); ?>" class="hover:text-ink transition-colors"><?php echo e(__('Terms')); ?></a>
                     <span class="mx-1">&middot;</span>
@@ -288,6 +285,7 @@
                     <span class="mx-1">&middot;</span>
                     <a href="<?php echo e(route('legal.refund')); ?>" class="hover:text-ink transition-colors"><?php echo e(__('Refund Policy')); ?></a>
                 </div>
+                <?php endif; ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php endif; ?>
             </div>
         </div>
     </div>

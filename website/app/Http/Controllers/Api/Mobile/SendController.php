@@ -9,6 +9,7 @@ use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\EmailAccount;
 use App\Models\Message;
+use App\Support\UndoSendPolicy;
 use App\Traits\AuthorizesApiActions;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -144,12 +145,23 @@ class SendController extends Controller
             $msg['schedule_status'] = 'pending';   // the scheduler delivers it at that time
         }
 
+        // Undo-send window (Super Admin setting) -- only for app builds that show the Undo bar.
+        $undo = $scheduled ? 0 : $this->undoSeconds($request);
+        if ($undo > 0) {
+            $msg['scheduled_at'] = now()->addSeconds($undo);
+            $msg['schedule_status'] = 'pending';
+        }
+
         $message = Message::create($msg);
         $this->storeAttachments($request, $message, $wid);
         $contact->update(['last_contacted_at' => now()]);
 
         if ($scheduled) {
             return response()->json(['message' => 'Email scheduled.', 'conversation_id' => $conversation->id, 'message_id' => $message->id, 'delivery_status' => 'queued'], 201);
+        }
+
+        if ($undo > 0) {
+            return response()->json(['message' => 'Sending…', 'conversation_id' => $conversation->id, 'message_id' => $message->id, 'delivery_status' => 'pending', 'undo_seconds' => $undo], 201);
         }
 
         // Send right now (no cron / queue worker needed).
@@ -268,6 +280,7 @@ class SendController extends Controller
 
         try {
             $mode = $data['mode'] ?? 'reply';
+            $undo = 0;
             $channel = $conversation->channel ?? 'email';
             $bodyText = trim($data['body']);
             $user = $request->user();
@@ -338,6 +351,10 @@ class SendController extends Controller
                     $msg['schedule_status'] = 'pending';
                 } elseif ($channel !== 'email') {
                     $msg['sent_at'] = now();
+                } elseif (($undo = $this->undoSeconds($request)) > 0) {
+                    // Undo-send window (Super Admin setting)
+                    $msg['scheduled_at'] = now()->addSeconds($undo);
+                    $msg['schedule_status'] = 'pending';
                 }
             }
 
@@ -347,6 +364,10 @@ class SendController extends Controller
 
             if ($mode === 'note') return response()->json(['message' => 'Note added.', 'message_id' => $message->id, 'delivery_status' => null], 201);
             if (!empty($data['scheduled_at'])) return response()->json(['message' => 'Scheduled.', 'message_id' => $message->id, 'delivery_status' => 'queued'], 201);
+
+            if ($undo > 0) {
+                return response()->json(['message' => 'Sending…', 'message_id' => $message->id, 'delivery_status' => 'pending', 'undo_seconds' => $undo], 201);
+            }
 
             if ($channel === 'email') {
                 if ($err = $this->sendEmailNow($message, $account)) {
@@ -365,6 +386,119 @@ class SendController extends Controller
             Log::error('Mobile reply failed', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
             return response()->json(['message' => 'Failed to send: ' . Str::limit($e->getMessage(), 200)], 500);
         }
+    }
+
+    // ── Undo send ───────────────────────────────────────────────────────
+
+    /**
+     * Undo window in seconds (Super Admin: Settings -> Email). 0 = deliver immediately.
+     * Only app builds that show the Undo bar send undo_supported=1; older builds keep the old
+     * "send right now" behaviour so a held e-mail can never depend on a cron job they do not expect.
+     */
+    private function undoSeconds(Request $request): int
+    {
+        return $request->boolean('undo_supported') ? UndoSendPolicy::seconds() : 0;
+    }
+
+    /** The caller's own outbound message in the active workspace. */
+    private function ownOutbound(Request $request, int $id): ?Message
+    {
+        return Message::where('id', $id)
+            ->where('workspace_id', $this->wid($request))
+            ->where('direction', 'outbound')
+            ->where('sender_id', $request->user()->id)
+            ->first();
+    }
+
+    /** POST inbox/messages/{id}/undo -- cancel an e-mail that is still inside its undo window. */
+    public function undo(Request $request, int $id): JsonResponse
+    {
+        if ($deny = $this->denyUnlessRole($request, 'interact')) return $deny;
+
+        $m = $this->ownOutbound($request, $id);
+        if (!$m) return response()->json(['message' => 'Message not found.'], 404);
+
+        // Atomic: only a message that is still waiting can be cancelled.
+        $cancelled = Message::where('id', $m->id)->where('schedule_status', 'pending')->update(['schedule_status' => 'cancelled']);
+        if (!$cancelled) {
+            $m->refresh();
+            return response()->json(['message' => 'Too late to undo: the email has already been sent.', 'delivery_status' => $m->delivery_status], 409);
+        }
+
+        $this->discardCancelled($m);
+
+        return response()->json(['message' => 'Sending cancelled.', 'delivery_status' => 'cancelled']);
+    }
+
+    /** POST inbox/messages/{id}/confirm -- the countdown ended: deliver right now (the scheduler is only the fallback). */
+    public function confirm(Request $request, int $id): JsonResponse
+    {
+        if ($deny = $this->denyUnlessRole($request, 'interact')) return $deny;
+
+        $m = $this->ownOutbound($request, $id);
+        if (!$m) return response()->json(['message' => 'Message not found.'], 404);
+
+        // Claim it so the every-minute scheduler cannot deliver the same e-mail twice.
+        $claimed = Message::where('id', $m->id)->where('schedule_status', 'pending')->update(['schedule_status' => 'sending']);
+        if (!$claimed) {
+            $m->refresh();
+            if ($m->schedule_status === 'cancelled') {
+                return response()->json(['message' => 'Sending was cancelled.', 'delivery_status' => 'cancelled'], 409);
+            }
+            if ($m->delivery_status === 'failed') {
+                return response()->json(['message' => 'Email could not be sent: ' . ($m->delivery_error ?: 'unknown error'), 'delivery_status' => 'failed'], 422);
+            }
+            return response()->json(['message' => 'Email sent.', 'delivery_status' => $m->delivery_status ?: 'sent']);
+        }
+
+        $conversation = $m->conversation;
+        $account = $conversation?->emailAccount
+            ?? EmailAccount::where('workspace_id', $this->wid($request))->where('status', 'connected')->first();
+        if (!$account) {
+            $m->update(['schedule_status' => null, 'delivery_status' => 'failed', 'delivery_error' => 'No connected email account available to send from.']);
+            return response()->json(['message' => 'Email could not be sent: no connected email account.', 'delivery_status' => 'failed'], 422);
+        }
+
+        if ($err = $this->sendEmailNow($m, $account)) {
+            return response()->json(['message' => 'Email could not be sent: ' . $err, 'delivery_status' => 'failed'], 422);
+        }
+
+        return response()->json(['message' => 'Email sent.', 'delivery_status' => 'sent']);
+    }
+
+    /** After an undo leave nothing behind: drop the message and, if it was a brand-new e-mail, its conversation. */
+    private function discardCancelled(Message $m): void
+    {
+        $conversation = $m->conversation;
+
+        foreach ($m->attachments as $a) {
+            try {
+                if ($a->storage_path) Storage::disk('local')->delete($a->storage_path);
+            } catch (\Throwable $e) {
+                // file already gone
+            }
+            $a->delete();
+        }
+        $m->delete();
+
+        if (!$conversation) return;
+
+        $last = $conversation->messages()->orderByDesc('id')->first();
+        if (!$last) {
+            try {
+                $conversation->forceDelete();
+            } catch (\Throwable $e) {
+                $conversation->delete();
+            }
+            return;
+        }
+
+        // A reply was undone: put the thread back the way it was.
+        $conversation->update([
+            'preview'         => Str::limit(trim((string) ($last->body_text ?? '')), 200),
+            'last_message_at' => $last->created_at ?? now(),
+            'messages_count'  => $conversation->messages()->count(),
+        ]);
     }
 
     // ── helpers ─────────────────────────────────────────────────────────

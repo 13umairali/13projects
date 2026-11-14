@@ -94,11 +94,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver impleme
       CallBadge.reset();
       _pollMissedCalls();
       MailSync.sync(context.read<Session>());
-      _mailTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      _mailTimer = Timer.periodic(const Duration(seconds: 30), (_) {
         if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
         MailSync.sync(context.read<Session>()).then((_) { if (mounted) _pollUnread(); });
       });
-      _timer = Timer.periodic(const Duration(seconds: 60), (_) {
+      _timer = Timer.periodic(const Duration(seconds: 120), (_) {
         if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
         _pollUnread();
         _pollMissedCalls();
@@ -175,9 +175,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver impleme
   Future<void> _pollUnread() async {
     try {
       final j = await Api.of(context).get('notifications');
-      final n = j is Map ? (j['unread_count'] as num?)?.toInt() ?? 0 : 0;
-      if (mounted && n != _unread) setState(() => _unread = n);
-      // Show a system notification for anything new that arrived while the app was in the background.
+      final list = Api.list(j);
+      final count = list.where((item) {
+        if (item['read'] == true) return false;
+        final type = '${item['type'] ?? ''}'.toLowerCase();
+        return !type.contains('email') && !type.contains('mail');
+      }).length;
+      if (mounted && count != _unread) setState(() => _unread = count);
+      // Process notifications without email alerts.
       if (mounted) await NotifyService.I.process(j, context.read<AppPrefs>());
     } catch (_) {}
   }

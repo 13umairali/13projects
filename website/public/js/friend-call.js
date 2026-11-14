@@ -305,7 +305,15 @@
   }
   function loop() {
     clearInterval(S.sig);
-    S.sig = setInterval(pullSignals, 1000);
+    // Quick while the call is being set up (offer / answer / ICE), relaxed once media is flowing: from then on this
+    // pull only notices a hang-up. It used to hit the server every second for the whole call.
+    (function next() {
+      S.sig = setTimeout(function () {
+        if (!S.call) return;
+        pullSignals();
+        next();
+      }, (S.pc && S.pc.connectionState === 'connected') ? 2500 : 700);
+    })();
     pullSignals();
   }
   function pullSignals() {
@@ -398,7 +406,13 @@
       else if (S.incoming) { stopRing(); var n = S.incoming.peer.name; S.incoming = null; show(n, 'Missed call', []); hideTimer = setTimeout(hide, 3000); }
     }).catch(function () {}).then(function () { S.polling = false; if (pollAgain) { pollAgain = false; pollCalls(); } });
   }
-  setInterval(pollCalls, 1000);
+  // Safety-net poll for incoming calls and chat alerts. Every request goes through the full application, so:
+  // 2 s while this tab is visible, 8 s in the background, 10 s while the realtime socket is connected (it triggers
+  // pollCalls at once through the dahi:sync event). It used to be 1 s everywhere, on every page.
+  function realtimeUp() { try { return !!(window.Echo && window.Echo.connector.pusher.connection.state === 'connected'); } catch (e) { return false; } }
+  (function schedulePoll() {
+    setTimeout(function () { pollCalls(); schedulePoll(); }, document.hidden ? 8000 : (realtimeUp() ? 10000 : 2000));
+  })();
   pollCalls();
   window.addEventListener('beforeunload', function () { if (S.call) { try { navigator.sendBeacon(BASE + '/calls/' + S.call.id + '/end', new Blob([JSON.stringify({ _token: csrf() })], { type: 'application/json' })); } catch (e) {} } });
 

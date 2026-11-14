@@ -24,7 +24,7 @@ class WelcomeNotification extends Notification
             ->greeting("Hi {$firstName},")
             ->line('Your Dahimail account and email address are ready to use.')
             ->line('Open your inbox to send email, or add friends to start a chat or call.')
-            ->action('Open Dahimail', url('/dashboard'))
+            ->action('Open Dahimail', url('/inbox'))
             ->line('Keep your recovery phrase somewhere safe. You may need it if you forget your password.')
             ->salutation('— The ' . config('app.name') . ' Team');
     }

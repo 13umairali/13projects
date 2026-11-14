@@ -107,7 +107,7 @@ class ConversationController extends Controller
 
         $conversation = Conversation::where('workspace_id', $workspaceId)
             ->with(['contact', 'assignedTo', 'messages' => function ($q) {
-                $q->with(['sender', 'attachments'])->orderBy('created_at', 'asc');
+                $q->with(['sender', 'attachments'])->orderBy('created_at', 'desc');
             }])
             ->find($id);
 

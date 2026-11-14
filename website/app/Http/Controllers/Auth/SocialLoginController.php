@@ -58,7 +58,7 @@ class SocialLoginController extends Controller
             // FIX-008: Regenerate session BEFORE login to prevent session fixation
             session()->regenerate();
             Auth::login($existingUser);
-            return redirect(url('/dashboard'));
+            return redirect(url(\App\Support\LandingPage::home($existingUser)));
         }
 
         // FIX-011: Normalize email to lowercase for case-insensitive lookup
@@ -114,6 +114,6 @@ class SocialLoginController extends Controller
             return redirect(url('/onboarding/step-1'));
         }
 
-        return redirect(url('/dashboard'));
+        return redirect(url(\App\Support\LandingPage::area($user)));
     }
 }

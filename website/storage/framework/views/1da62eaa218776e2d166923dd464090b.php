@@ -49,14 +49,8 @@ unset($__defined_vars, $__key, $__value); ?>
     <title><?php echo e($title); ?> — <?php echo e($__siteName); ?> Admin</title>
 
     
-    <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php if($__favicon): ?>
-    <link rel="icon" href="<?php echo e(asset('storage/' . $__favicon)); ?>" type="image/png">
-    <link rel="apple-touch-icon" href="<?php echo e(asset('storage/' . $__favicon)); ?>">
-    <?php else: ?>
-    <link rel="icon" href="<?php echo e(asset('favicon.ico')); ?>" sizes="any">
-    <link rel="icon" href="<?php echo e(asset('images/dahimail-logo.png')); ?>" type="image/png">
-    <link rel="apple-touch-icon" href="<?php echo e(asset('apple-touch-icon.png')); ?>">
-    <?php endif; ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php endif; ?>
+    <link rel="icon" href="<?php echo e(\App\Support\BrandLogo::url('favicon')); ?>" sizes="any">
+    <link rel="apple-touch-icon" href="<?php echo e(\App\Support\BrandLogo::url('apple_touch_icon')); ?>">
 
     
 

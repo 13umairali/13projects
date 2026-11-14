@@ -24,6 +24,15 @@ class MailServerInfo
         $smtp = config('mailserver.smtp');
         $pop = config('mailserver.pop3');
 
+        // A mailbox on another domain hosted in this CyberPanel is reached through
+        // that domain's own mail host (default mail.<their domain>), same ports.
+        if (MailDomains::isExternalAddress((string) $user->email)) {
+            $host = (string) (config('dahify.external.mail_host') ?: 'mail.'.MailDomains::domainOf((string) $user->email));
+            $imap = array_merge($imap, ['host' => $host]);
+            $smtp = array_merge($smtp, ['host' => $host]);
+            $pop = array_merge($pop, ['host' => $host]);
+        }
+
         $out['available'] = true;
         $out['imap'] = ['host' => $imap['host'], 'port' => $imap['port'], 'security' => $imap['security'], 'alt_port' => $imap['alt_port'], 'alt_security' => $imap['alt_security']];
         $out['smtp'] = ['host' => $smtp['host'], 'port' => $smtp['port'], 'security' => $smtp['security'], 'alt_port' => $smtp['alt_port'], 'alt_security' => $smtp['alt_security']];

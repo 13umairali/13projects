@@ -90,7 +90,7 @@ Route::post('/locale/switch', function (\Illuminate\Http\Request $request) {
 // Homepage
 Route::get('/', function () {
     if (!\App\Models\SystemSetting::enabled('frontend_homepage_enabled', false)) {
-        return redirect(auth()->check() ? '/dashboard' : '/login');
+        return redirect(auth()->check() ? \App\Support\LandingPage::home(auth()->user()) : '/login');
     }
     $section = fn(string $type) => \App\Models\Page::where('type', $type)->first()?->content ?? [];
     $homepageTheme = \App\Models\SystemSetting::get('frontend_homepage_theme', 'classic');
@@ -125,7 +125,7 @@ Route::get('/manifest.json', function () {
 
     $appName   = $s('pwa_app_name', $s('site_name', 'MailTrixy'));
     $shortName = $s('pwa_short_name', $appName);
-    $startUrl  = $s('pwa_start_url', '/dashboard');
+    $startUrl  = $s('pwa_start_url', '/inbox');
     $themeColor = $s('pwa_theme_color', '#6366f1');
     $bgColor    = $s('pwa_background_color', '#0f1117');
 
@@ -275,7 +275,7 @@ Route::middleware(['auth', 'verified', 'workspace'])->group(function () {
     // Inbox (Alpine.js — no Livewire)
     Route::get('/inbox', function () {
         return view('inbox.alpine-inbox');
-    })->name('inbox');
+    })->name('inbox')->middleware(\App\Http\Middleware\RememberInboxArea::class.':inbox');
 
     // Inbox API endpoints (JSON)
     Route::get('/inbox/api/conversations', [\App\Http\Controllers\InboxApiController::class, 'conversations']);
@@ -545,17 +545,17 @@ Route::middleware(['auth', 'verified', 'workspace'])->group(function () {
     Route::get('/knowledge-base', function () {
         return view('knowledge-base.index');
     })->name('knowledge-base')->middleware('plan.feature:knowledge_base');
-    Route::get('/friends', function () { return view('friends.index'); })->name('friends');
-    Route::get('/friends/chat/@{username}', [\App\Http\Controllers\Friends\ChatPageController::class, 'username'])->name('friends.chat.prefixed');
-    Route::get('/friends/chat/user/{uuid}', [\App\Http\Controllers\Friends\ChatPageController::class, 'uuid'])->whereUuid('uuid')->name('friends.chat.uuid');
-    Route::get('/friends/chat/u/{username}', [\App\Http\Controllers\Friends\ChatPageController::class, 'username'])->name('friends.chat.numeric');
-    Route::get('/friends/chat/{userId}', [\App\Http\Controllers\Friends\ChatPageController::class, 'legacy'])->whereNumber('userId')->name('friends.chat.legacy');
-    Route::get('/friends/chat/{username}', [\App\Http\Controllers\Friends\ChatPageController::class, 'username'])->name('friends.chat');
+    Route::get('/friends', function () { return view('friends.index'); })->name('friends')->middleware(\App\Http\Middleware\RememberInboxArea::class.':friends');
+    Route::get('/friends/chat/@{username}', [\App\Http\Controllers\Friends\ChatPageController::class, 'username'])->name('friends.chat.prefixed')->middleware(\App\Http\Middleware\RememberInboxArea::class.':friends');
+    Route::get('/friends/chat/user/{uuid}', [\App\Http\Controllers\Friends\ChatPageController::class, 'uuid'])->whereUuid('uuid')->name('friends.chat.uuid')->middleware(\App\Http\Middleware\RememberInboxArea::class.':friends');
+    Route::get('/friends/chat/u/{username}', [\App\Http\Controllers\Friends\ChatPageController::class, 'username'])->name('friends.chat.numeric')->middleware(\App\Http\Middleware\RememberInboxArea::class.':friends');
+    Route::get('/friends/chat/{userId}', [\App\Http\Controllers\Friends\ChatPageController::class, 'legacy'])->whereNumber('userId')->name('friends.chat.legacy')->middleware(\App\Http\Middleware\RememberInboxArea::class.':friends');
+    Route::get('/friends/chat/{username}', [\App\Http\Controllers\Friends\ChatPageController::class, 'username'])->name('friends.chat')->middleware(\App\Http\Middleware\RememberInboxArea::class.':friends');
     Route::get('/people/u/{username}', function ($username) { $u = \App\Support\Username::find($username); return view('friends.person', ['p' => app(\App\Services\Friends\PeopleService::class)->profile(auth()->user(), $u->id)]); })->name('people.username');
     Route::post('/friends/api/chats/organize', [\App\Http\Controllers\Friends\FriendChatController::class, 'organize']);
     Route::delete('/friends/api/messages/{userId}', [\App\Http\Controllers\Friends\FriendChatController::class, 'clear'])->whereNumber('userId');
-    Route::get('/people', function () { return view('friends.people'); })->name('people');
-    Route::get('/people/calls', function () { return view('friends.calls'); })->name('calls.history');
+    Route::get('/people', function () { return view('friends.people'); })->name('people')->middleware(\App\Http\Middleware\RememberInboxArea::class.':friends');
+    Route::get('/people/calls', function () { return view('friends.calls'); })->name('calls.history')->middleware(\App\Http\Middleware\RememberInboxArea::class.':friends');
     Route::get('/people/{userId}', function ($userId) { return view('friends.person', ['p' => app(\App\Services\Friends\PeopleService::class)->profile(auth()->user(), (int) $userId)]); })->whereNumber('userId')->name('people.show');
     Route::get('/meetings/recording/{id}', [\App\Http\Controllers\Meetings\MeetingRecordingController::class, 'file'])->whereNumber('id')->name('meetings.recording');
     Route::get('/meetings', [\App\Http\Controllers\Meetings\MeetingController::class, 'index'])->name('meetings.index');

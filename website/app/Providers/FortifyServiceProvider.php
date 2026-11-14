@@ -69,6 +69,19 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::authenticateUsing(function (Request $request) {
             $login = strtolower(trim((string) $request->email));
 
+            // A mailbox on ANOTHER domain hosted in this CyberPanel: CyberPanel
+            // alone decides (its password is the master), and the account is
+            // created on first login. See App\Services\ExternalMailLogin.
+            $external = app(\App\Services\ExternalMailLogin::class);
+            if ($external->claims($login)) {
+                $user = $external->attempt($login, (string) $request->password);
+                if ($user) {
+                    app(MailboxCredentials::class)->remember((string) $request->password);
+                }
+
+                return $user;
+            }
+
             $username = MailDomains::username($login);
             $lookupEmail = $username !== null ? $username.'@'.MailDomains::current() : $login;
 
@@ -79,6 +92,13 @@ class FortifyServiceProvider extends ServiceProvider
             }
 
             if ($user->status !== 'active') {
+                return null;
+            }
+
+            // Other-domain mailbox accounts are verified by CyberPanel only
+            // (above). Never fall back to the app's stored copy of their
+            // password: it could be stale, or the mailbox could be gone.
+            if ($user->username && MailDomains::isExternalAddress((string) $user->email)) {
                 return null;
             }
 

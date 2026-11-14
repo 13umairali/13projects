@@ -180,19 +180,39 @@ class AuthController extends Controller
             ], 429);
         }
 
-        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
+        // A mailbox on ANOTHER domain hosted in this CyberPanel: CyberPanel alone
+        // decides (its password is the master) and the account is created on
+        // first login. See App\Services\ExternalMailLogin.
+        $external = app(\App\Services\ExternalMailLogin::class);
 
-        if (!$user || !$user->password || !Hash::check($data['password'], $user->password)) {
-            RateLimiter::hit($key, 60);
-            return response()->json([
-                'message' => 'Invalid email or password.',
-            ], 401);
-        }
+        if ($external->claims($login)) {
+            $user = $external->attempt($login, (string) $data['password']);
 
-        if ($user->status !== 'active') {
-            return response()->json([
-                'message' => 'Your account has been suspended or deactivated.',
-            ], 403);
+            if (!$user) {
+                RateLimiter::hit($key, 60);
+                return response()->json([
+                    'message' => 'Invalid email or password.',
+                ], 401);
+            }
+        } else {
+            $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
+
+            // Other-domain mailbox accounts are never verified against the app's
+            // stored copy of their password (it may be stale, or the mailbox gone).
+            if (!$user || !$user->password
+                || ($user->username && MailDomains::isExternalAddress((string) $user->email))
+                || !Hash::check($data['password'], $user->password)) {
+                RateLimiter::hit($key, 60);
+                return response()->json([
+                    'message' => 'Invalid email or password.',
+                ], 401);
+            }
+
+            if ($user->status !== 'active') {
+                return response()->json([
+                    'message' => 'Your account has been suspended or deactivated.',
+                ], 403);
+            }
         }
 
         // 2FA gate — if user has 2FA enabled, require a code
@@ -223,11 +243,24 @@ class AuthController extends Controller
 
         $token = $user->createToken($deviceName, ['*', 'mobile-session'])->plainTextToken;
 
-        return response()->json([
+        $payload = [
             'message' => 'Login successful.',
             'token'   => $token,
             'user'    => $this->transformUser($user),
-        ]);
+        ];
+
+        // First login with a mailbox on another domain: hand the app its 12-word
+        // recovery phrase, once (same as `recovery_words` on register). Only sent
+        // to app builds that say they can display it, so a phrase is never saved
+        // without being shown.
+        if ($request->boolean('recovery_phrase_supported')) {
+            $words = app(\App\Services\ExternalRecoveryPhrase::class)->issueNow($user);
+            if ($words) {
+                $payload['recovery_words'] = $words;
+            }
+        }
+
+        return response()->json($payload);
     }
 
     public function logout(Request $request): JsonResponse
@@ -298,7 +331,7 @@ class AuthController extends Controller
                 // own copy of the password and must be changed too, or IMAP/SMTP
                 // logins break — mirrors Actions/Fortify/ResetUserPassword.
                 if ($user->username) {
-                    app(CyberPanelMailbox::class)->updatePassword($user->username, $password);
+                    app(CyberPanelMailbox::class)->updatePassword($user->email, $password);
 
                     \App\Models\EmailAccount::where('user_id', $user->id)
                         ->where('email', $user->email)

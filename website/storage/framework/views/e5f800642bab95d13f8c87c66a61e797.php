@@ -1,4 +1,4 @@
-<div wire:poll.5s.visible class="chat-list">
+<div wire:poll.10s.visible class="chat-list">
     <header class="messenger-sidebar-header">
         <div class="flex items-center gap-2">
             <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php if($newChat): ?><button type="button" wire:click="closePicker" class="messenger-icon" aria-label="<?php echo e(__('Back to chats')); ?>"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>

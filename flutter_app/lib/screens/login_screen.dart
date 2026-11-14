@@ -7,6 +7,7 @@ import '../core/config.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import 'register_screen.dart';
+import 'recovery_phrase_page.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -45,6 +46,21 @@ class _LoginScreenState extends State<LoginScreen> {
         .read<Session>()
         .login(_loginId(), _pass.text, twoFactorCode: _code.text.trim());
     if (!mounted) return;
+    // First sign-in with a mailbox on another domain: show the recovery phrase once, then enter.
+    if (r.ok && r.recoveryWords.isNotEmpty) {
+      setState(() => _busy = false);
+      final nav = Navigator.of(context);
+      final session = context.read<Session>();
+      await nav.push(MaterialPageRoute(
+          builder: (_) => RecoveryPhrasePage(
+                words: r.recoveryWords,
+                onContinue: () async {
+                  nav.popUntil((route) => route.isFirst);
+                  await session.adopt(r.token!, r.user);
+                },
+              )));
+      return;
+    }
     setState(() {
       _busy = false;
       if (r.needsTwoFactor) {
@@ -70,13 +86,18 @@ class _LoginScreenState extends State<LoginScreen> {
         children: [
           TextField(
             controller: _email,
-            keyboardType: TextInputType.visiblePassword,
+            keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.username],
             autocorrect: false,
+            enableSuggestions: false,
             textCapitalization: TextCapitalization.none,
-            decoration: InputDecoration(labelText: 'Username', hintText: 'username', suffixText: '@${AppConfig.mailDomain}', prefixIcon: Icon(Icons.person_outline_rounded)),
-
+            onChanged: (_) => setState(() {}),
+            // Just a username -> "@dahimail.com" is added. A full address (name@otherdomain.com) is used as typed.
+            decoration: InputDecoration(
+                labelText: 'Username or email',
+                suffixText: _email.text.contains('@') ? null : '@${AppConfig.mailDomain}',
+                prefixIcon: const Icon(Icons.person_outline_rounded)),
           ),
           const SizedBox(height: 14),
           TextField(

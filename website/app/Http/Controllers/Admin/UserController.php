@@ -158,7 +158,7 @@ class UserController extends Controller
 
         // Handle avatar upload
         if ($request->hasFile('avatar')) {
-            $userData['avatar_path'] = $request->file('avatar')->store('avatars', 'public');
+            $userData['avatar_path'] = \App\Support\AvatarStorage::store($request->file('avatar'));
         }
 
         $user = User::create($userData);

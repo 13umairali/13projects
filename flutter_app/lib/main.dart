@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'core/api.dart';
 import 'core/call_launch.dart';
@@ -55,6 +56,14 @@ class AppBoot {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      systemNavigationBarColor: Colors.white,
+      systemNavigationBarIconBrightness: Brightness.dark,
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+    ),
+  );
   await CallLaunch.I.init();
   unawaited(DeviceEnv.timezone()); // timezone lookup must not delay the first screen
   AppBoot.hold();
@@ -109,10 +118,22 @@ class DahiMailApp extends StatelessWidget {
       themeMode: mode,
       scrollBehavior: const AppScrollBehavior(),
       // Respect the user's font-size setting (accessibility) but stop extreme values from breaking layouts.
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.textScalerOf(context).clamp(minScaleFactor: 0.85, maxScaleFactor: 1.35)),
-        child: _SecurityLayer(child: child ?? const SizedBox.shrink()),
-      ),
+      builder: (context, child) {
+        final dark = Theme.of(context).brightness == Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            systemNavigationBarColor: dark ? AppColors.surfaceDark : Colors.white,
+            systemNavigationBarDividerColor: dark ? AppColors.borderDark : AppColors.border,
+            systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+          ),
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.textScalerOf(context).clamp(minScaleFactor: 0.85, maxScaleFactor: 1.35)),
+            child: _SecurityLayer(child: child ?? const SizedBox.shrink()),
+          ),
+        );
+      },
       home: const _Gate(),
     );
   }

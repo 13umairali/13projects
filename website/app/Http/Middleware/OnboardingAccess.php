@@ -13,7 +13,7 @@ class OnboardingAccess
     {
         if (!AccountFeatures::onboarding()) {
             if ($request->expectsJson()) return response()->json(['message' => __('Onboarding is disabled.')], 403);
-            return redirect($request->user()?->is_admin ? '/admin/dashboard' : '/dashboard');
+            return redirect($request->user()?->is_admin ? '/admin/dashboard' : '/inbox');
         }
         return $next($request);
     }

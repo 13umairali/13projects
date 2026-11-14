@@ -99,7 +99,7 @@ class MeController extends Controller
             if ($user->avatar_path && Storage::disk('public')->exists($user->avatar_path)) {
                 Storage::disk('public')->delete($user->avatar_path);
             }
-            $fill['avatar_path'] = $request->file('avatar')->store('avatars', 'public');
+            $fill['avatar_path'] = \App\Support\AvatarStorage::store($request->file('avatar'));
         }
 
         $user->update($fill);
@@ -142,7 +142,7 @@ class MeController extends Controller
         // mail server (Dovecot/Postfix) and the auto-provisioned mailbox in sync.
         if ($user->username) {
             try {
-                $mailbox->updatePassword($user->username, $new);
+                $mailbox->updatePassword($user->email, $new);
                 $credentials->remember($new);
             } catch (\Throwable $e) {
                 report($e);

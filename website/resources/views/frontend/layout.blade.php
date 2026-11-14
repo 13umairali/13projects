@@ -26,6 +26,9 @@
         <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
     @endif
 
+    <link rel="icon" href="{{ \App\Support\BrandLogo::url('favicon') }}" sizes="any">
+    <link rel="apple-touch-icon" href="{{ \App\Support\BrandLogo::url('apple_touch_icon') }}">
+
     {{-- PWA (conditional on admin setting) --}}
     @php $pwaEnabled = \App\Models\SystemSetting::get('pwa_enabled', 'false') === 'true'; @endphp
     @if($pwaEnabled)

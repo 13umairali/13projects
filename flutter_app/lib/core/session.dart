@@ -24,7 +24,13 @@ class LoginResult {
   final bool ok;
   final bool needsTwoFactor;
   final String? error;
-  const LoginResult({this.ok = false, this.needsTwoFactor = false, this.error});
+  /// Set only on the first sign-in with a mailbox on another domain: the 12 recovery words, to be
+  /// shown once. In that case the session is NOT started yet; call [Session.adopt] with [token]/[user]
+  /// after the person confirmed they saved the words (same pattern as register).
+  final List<String> recoveryWords;
+  final String? token;
+  final Map<String, dynamic>? user;
+  const LoginResult({this.ok = false, this.needsTwoFactor = false, this.error, this.recoveryWords = const [], this.token, this.user});
 }
 
 /// Holds the Sanctum token + user. The token lives in the OS keychain/keystore.
@@ -76,12 +82,24 @@ class Session extends ChangeNotifier {
                 'email': login,
                 'password': password,
                 'device_name': '${AppConfig.appName} mobile app',
+                // This build can show the recovery phrase (see RecoveryPhrasePage).
+                'recovery_phrase_supported': true,
                 if (DeviceEnv.cached != null) 'timezone': DeviceEnv.cached,
                 if (twoFactorCode != null && twoFactorCode.isNotEmpty) 'two_factor_code': twoFactorCode,
               }))
           .timeout(const Duration(seconds: 30));
       final body = res.body.isEmpty ? {} : jsonDecode(res.body);
       if (res.statusCode == 200 && body is Map && body['token'] != null) {
+        final words = [for (final w in (body['recovery_words'] as List? ?? const [])) '$w'];
+        if (words.isNotEmpty) {
+          // First sign-in of an other-domain mailbox: show the phrase before entering the app.
+          return LoginResult(
+            ok: true,
+            recoveryWords: words,
+            token: body['token'].toString(),
+            user: body['user'] is Map ? Map<String, dynamic>.from(body['user']) : null,
+          );
+        }
         token = body['token'].toString();
         user = body['user'] is Map ? Map<String, dynamic>.from(body['user']) : null;
         await _storage.write(key: 'token', value: token);

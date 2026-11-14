@@ -40,6 +40,22 @@ return [
         'bcrypt_cost' => (int) env('CYBERPANEL_BCRYPT_COST', 12),
     ],
 
+    /*
+    | Sign in with a mailbox on ANY other domain hosted in this CyberPanel
+    | (login only -- registration stays on the main domain).
+    |
+    |   DAHIFY_EXTERNAL_LOGIN=true|false
+    |   DAHIFY_EXTERNAL_ALLOWED_DOMAINS=a.com,b.com   (empty = every domain in CyberPanel's e_domains)
+    |   DAHIFY_EXTERNAL_BLOCKED_DOMAINS=x.com         (always refused)
+    |   DAHIFY_EXTERNAL_MAIL_HOST=mail.example.com    (shown in Settings -> Mail Server; empty = mail.<their domain>)
+    */
+    'external' => [
+        'enabled' => (bool) env('DAHIFY_EXTERNAL_LOGIN', true),
+        'allowed_domains' => array_values(array_filter(array_map(fn ($d) => strtolower(trim($d)), explode(',', (string) env('DAHIFY_EXTERNAL_ALLOWED_DOMAINS', ''))))),
+        'blocked_domains' => array_values(array_filter(array_map(fn ($d) => strtolower(trim($d)), explode(',', (string) env('DAHIFY_EXTERNAL_BLOCKED_DOMAINS', ''))))),
+        'mail_host' => env('DAHIFY_EXTERNAL_MAIL_HOST', ''),
+    ],
+
     'username' => [
         'min' => 3,
         'max' => 30,

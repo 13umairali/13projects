@@ -17,6 +17,7 @@ import '../core/forms.dart';
 import '../core/paged.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
+import '../core/undo_send.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 import 'compose_page.dart';
@@ -236,8 +237,8 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
     if (widget.socialOnly) _applyFriends(Api.peek('friends/chats'));
     WidgetsBinding.instance.addPostFrameCallback((_) { _pollNow(); _sync(); _loadFriends(); });
     CallManager.I.unreadChat.addListener(_loadFriends); // a friend wrote -> the row moves up at once
-    _timer = Timer.periodic(const Duration(seconds: 10), (_) => _sync());
-    _poller = Timer.periodic(const Duration(seconds: 6), (_) => _pollNow());
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _sync());
+    _poller = Timer.periodic(const Duration(seconds: 15), (_) => _pollNow());
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final api = Api.of(context);
       try {
@@ -648,7 +649,18 @@ class _ConversationDetailPageState extends State<ConversationDetailPage> with Co
     final t = _reply.text.trim();
     if (t.isEmpty) return;
     setState(() => _sending = true);
-    final ok = await run(context, (a) => a.post('inbox/conversations/${widget.id}/send', {'body': t, 'mode': 'reply'}), ok: '*');
+    final api = Api.of(context);
+    var ok = false;
+    try {
+      final r = await api.post('inbox/conversations/${widget.id}/send', {'body': t, 'mode': 'reply', 'undo_supported': '1'});
+      ok = true;
+      // Undo Send (Super Admin setting): "pending" -> show the Undo bar and refresh the thread when it ends.
+      if (mounted && !UndoSend.handle(api, r, onChanged: () { if (mounted) _load(); })) {
+        toast(context, r is Map && r['message'] != null ? '${r['message']}' : 'Sent');
+      }
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    }
     if (ok) {
       _reply.clear();
       await _load();

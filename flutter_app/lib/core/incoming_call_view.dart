@@ -3,6 +3,9 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'notification_presentation.dart';
+import 'dart:async';
+import 'app_permissions.dart';
+import 'call_audio.dart';
 
 /// Shared identity/type contract for room calls, legacy audio and Android CallKit.
 class IncomingCallPresentation {
@@ -58,6 +61,21 @@ class _IncomingCallViewState extends State<IncomingCallView> with SingleTickerPr
     _pulse.dispose();
     super.dispose();
   }
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse.repeat(count: 30);
+
+    // Pre-warm audio engine and request permissions in the background
+    // while the user is looking at the ringing screen.
+    unawaited(AppPermissions.microphone().then((allowed) {
+      if (allowed) {
+        unawaited(CallAudio().prepare());
+      }
+    }));
+  }
+
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(

@@ -32,7 +32,7 @@ class WelcomeBackNotification extends Notification
             ->line('**1. Train your AI** -- Upload documents to your Knowledge Base so AI replies match your company voice.')
             ->line('**2. Set up workflows** -- Automate repetitive tasks like follow-up emails and lead assignment.')
             ->line('**3. Connect more channels** -- Add WhatsApp, Telegram, or Slack to manage all conversations in one inbox.')
-            ->action('Continue Where You Left Off', config('app.url') . '/dashboard')
+            ->action('Continue Where You Left Off', config('app.url') . '/inbox')
             ->line('Questions? Reply to this email -- we read every message.')
             ->salutation('The ' . config('app.name') . ' Team');
     }

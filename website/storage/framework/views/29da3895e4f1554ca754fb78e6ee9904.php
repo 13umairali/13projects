@@ -13,12 +13,37 @@
 <div x-data="inboxApp()" x-init="init()" x-cloak class="flex h-full w-full overflow-hidden">
 
     
-    <div class="w-[200px] xl:w-[220px] flex-shrink-0 border-r border-[#2d3039] flex flex-col bg-[#0c0d12] hidden lg:flex">
-        <div class="px-4 py-3 border-b border-[#2d3039]/60">
+    <div class="flex-shrink-0 inbox-sidebar flex flex-col hidden lg:flex">
+        
+        <div class="px-3 pt-4 pb-2 shrink-0">
+            <a href="<?php echo e(url('/inbox')); ?>" class="flex items-center min-w-0"><?php if (isset($component)) { $__componentOriginal8741a05e11b0c77d19ec61b6b35b26b3 = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginal8741a05e11b0c77d19ec61b6b35b26b3 = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.brand-logo','data' => ['name' => \App\Models\SystemSetting::get('site_name', config('app.name', 'Dahimail'))]] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('brand-logo'); ?>
+<?php if ($component->shouldRender()): ?>
+<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
+<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
+<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
+<?php endif; ?>
+<?php $component->withAttributes(['name' => \Illuminate\View\Compilers\BladeCompiler::sanitizeComponentAttribute(\App\Models\SystemSetting::get('site_name', config('app.name', 'Dahimail')))]); ?>
+<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
+
+<?php echo $__env->renderComponent(); ?>
+<?php endif; ?>
+<?php if (isset($__attributesOriginal8741a05e11b0c77d19ec61b6b35b26b3)): ?>
+<?php $attributes = $__attributesOriginal8741a05e11b0c77d19ec61b6b35b26b3; ?>
+<?php unset($__attributesOriginal8741a05e11b0c77d19ec61b6b35b26b3); ?>
+<?php endif; ?>
+<?php if (isset($__componentOriginal8741a05e11b0c77d19ec61b6b35b26b3)): ?>
+<?php $component = $__componentOriginal8741a05e11b0c77d19ec61b6b35b26b3; ?>
+<?php unset($__componentOriginal8741a05e11b0c77d19ec61b6b35b26b3); ?>
+<?php endif; ?></a>
+        </div>
+        <div class="px-3 pt-1 pb-3 shrink-0">
             
             <div class="relative mb-3">
                 <button @click="accountDrop=!accountDrop" @click.away="accountDrop=false"
-                        class="w-full flex items-center gap-2 px-1 py-1 -mx-1 rounded-lg hover:bg-white/5 transition text-left">
+                        class="w-full flex items-center gap-2 inbox-account-btn transition text-left">
                     <div class="w-7 h-7 rounded-full bg-gradient-to-br from-pink-500 to-violet-600 flex items-center justify-center text-[10px] font-bold text-white shrink-0"
                          x-text="activeAccount ? (activeAccount.email||'?').charAt(0).toUpperCase() : 'M'"></div>
                     <span class="text-[13px] font-semibold text-gray-200 truncate flex-1"
@@ -116,19 +141,21 @@
 <?php endif; ?> Compose
             </button>
         </div>
-        <div class="px-2 py-2 space-y-0.5 text-[13px]">
+        <div class="flex-1 min-h-0 sidebar-scroll">
+        <div class="px-3 space-y-0.5">
+            <div class="menu-title"><?php echo e(__('Mailbox')); ?></div>
             
-            <button @click="setFolder('inbox')" :class="(folder==='inbox' && channel==='all')?'bg-[#3b82f6]/10 text-[#3b82f6]':'text-gray-400 hover:bg-white/5 hover:text-gray-200'" class="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg font-medium transition">
+            <button @click="setFolder('inbox')" :class="(folder==='inbox' && channel==='all')?'nav-item-active':''" class="nav-item w-full text-left">
                 <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'inbox','class' => 'w-4 h-4']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'inbox','class' => 'w-[18px] h-[18px] shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('icon'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => 'inbox','class' => 'w-4 h-4']); ?>
+<?php $component->withAttributes(['name' => 'inbox','class' => 'w-[18px] h-[18px] shrink-0']); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
 <?php echo $__env->renderComponent(); ?>
@@ -140,19 +167,19 @@
 <?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
 <?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
 <?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?> Inbox <span x-show="sidebarCounts.folders?.inbox" x-text="sidebarCounts.folders?.inbox" class="ml-auto text-[11px] bg-white/10 px-1.5 py-0.5 rounded-full"></span>
+<?php endif; ?> Inbox <span x-show="sidebarCounts.folders?.inbox" x-text="sidebarCounts.folders?.inbox" class="ml-auto rounded-full px-1.5 py-0.5 text-[11px] font-semibold inbox-count"></span>
             </button>
-            <button @click="setFolder('sent')" :class="(folder==='sent' && channel==='all')?'bg-[#3b82f6]/10 text-[#3b82f6]':'text-gray-400 hover:bg-white/5 hover:text-gray-200'" class="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg font-medium transition">
+            <button @click="setFolder('sent')" :class="(folder==='sent' && channel==='all')?'nav-item-active':''" class="nav-item w-full text-left">
                 <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'send','class' => 'w-4 h-4']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'send','class' => 'w-[18px] h-[18px] shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('icon'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => 'send','class' => 'w-4 h-4']); ?>
+<?php $component->withAttributes(['name' => 'send','class' => 'w-[18px] h-[18px] shrink-0']); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
 <?php echo $__env->renderComponent(); ?>
@@ -164,19 +191,19 @@
 <?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
 <?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
 <?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?> Sent <span x-show="sidebarCounts.folders?.sent" x-text="sidebarCounts.folders?.sent" class="ml-auto text-[11px] bg-white/10 px-1.5 py-0.5 rounded-full"></span>
+<?php endif; ?> Sent <span x-show="sidebarCounts.folders?.sent" x-text="sidebarCounts.folders?.sent" class="ml-auto rounded-full px-1.5 py-0.5 text-[11px] font-semibold inbox-count"></span>
             </button>
-            <button @click="setFolder('starred')" :class="(folder==='starred' && channel==='all')?'bg-[#3b82f6]/10 text-[#3b82f6]':'text-gray-400 hover:bg-white/5 hover:text-gray-200'" class="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg font-medium transition">
+            <button @click="setFolder('starred')" :class="(folder==='starred' && channel==='all')?'nav-item-active':''" class="nav-item w-full text-left">
                 <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'star','class' => 'w-4 h-4']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'star','class' => 'w-[18px] h-[18px] shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('icon'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => 'star','class' => 'w-4 h-4']); ?>
+<?php $component->withAttributes(['name' => 'star','class' => 'w-[18px] h-[18px] shrink-0']); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
 <?php echo $__env->renderComponent(); ?>
@@ -188,19 +215,19 @@
 <?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
 <?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
 <?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?> Starred <span x-show="sidebarCounts.folders?.starred" x-text="sidebarCounts.folders?.starred" class="ml-auto text-[11px] bg-white/10 px-1.5 py-0.5 rounded-full"></span>
+<?php endif; ?> Starred <span x-show="sidebarCounts.folders?.starred" x-text="sidebarCounts.folders?.starred" class="ml-auto rounded-full px-1.5 py-0.5 text-[11px] font-semibold inbox-count"></span>
             </button>
-            <button @click="setFolder('snoozed')" :class="(folder==='snoozed' && channel==='all')?'bg-[#3b82f6]/10 text-[#3b82f6]':'text-gray-400 hover:bg-white/5 hover:text-gray-200'" class="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg font-medium transition">
+            <button @click="setFolder('snoozed')" :class="(folder==='snoozed' && channel==='all')?'nav-item-active':''" class="nav-item w-full text-left">
                 <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'clock','class' => 'w-4 h-4']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'clock','class' => 'w-[18px] h-[18px] shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('icon'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => 'clock','class' => 'w-4 h-4']); ?>
+<?php $component->withAttributes(['name' => 'clock','class' => 'w-[18px] h-[18px] shrink-0']); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
 <?php echo $__env->renderComponent(); ?>
@@ -212,24 +239,23 @@
 <?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
 <?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
 <?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?> Snoozed <span x-show="sidebarCounts.folders?.snoozed" x-text="sidebarCounts.folders?.snoozed" class="ml-auto text-[11px] bg-white/10 px-1.5 py-0.5 rounded-full"></span>
+<?php endif; ?> Snoozed <span x-show="sidebarCounts.folders?.snoozed" x-text="sidebarCounts.folders?.snoozed" class="ml-auto rounded-full px-1.5 py-0.5 text-[11px] font-semibold inbox-count"></span>
             </button>
         </div>
-        <div class="h-px bg-[#2d3039]/60 mx-3"></div>
         
-        <div class="px-2 py-2 space-y-0.5 text-[13px]">
-            <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::openLoop(); ?><?php endif; ?><?php $__currentLoopData = [['email','Email','mail'],['whatsapp','WhatsApp','message-circle'],['sms','SMS','phone'],['telegram','Telegram','send'],['slack','Slack','hash']]; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as [$ck,$cl,$ci]): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::startLoop($loop->index); ?><?php endif; ?>
-            <button @click="setChannel('<?php echo e($ck); ?>')" :class="channel==='<?php echo e($ck); ?>'?'bg-[#3b82f6]/10 text-[#3b82f6]':'text-gray-400 hover:bg-white/5 hover:text-gray-200'" class="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg font-medium transition">
-                <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+        <?php ($__friendsUnread = \App\Support\LandingPage::friendsUnread(auth()->user())); ?>
+        <div class="px-3 space-y-0.5">
+            <div class="menu-title mt-2.5"><?php echo e(__('Friends')); ?></div>
+            <a href="<?php echo e(route('friends')); ?>" class="nav-item w-full"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => ''.e($ci).'','class' => 'w-4 h-4']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'message-circle','class' => 'w-[18px] h-[18px] shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('icon'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => ''.e($ci).'','class' => 'w-4 h-4']); ?>
+<?php $component->withAttributes(['name' => 'message-circle','class' => 'w-[18px] h-[18px] shrink-0']); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
 <?php echo $__env->renderComponent(); ?>
@@ -241,24 +267,74 @@
 <?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
 <?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
 <?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?> <?php echo e($cl); ?> <span x-show="sidebarCounts.channels?.<?php echo e($ck); ?>" x-text="sidebarCounts.channels?.<?php echo e($ck); ?>" class="ml-auto text-[11px] text-gray-600"></span>
+<?php endif; ?> <?php echo e(__('Chats')); ?> <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php endif; ?><?php if($__friendsUnread > 0): ?><span class="ml-auto text-[11px] bg-[#3b82f6] text-white px-1.5 py-0.5 rounded-full"><?php echo e($__friendsUnread > 99 ? '99+' : $__friendsUnread); ?></span><?php endif; ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php endif; ?></a>
+            <a href="<?php echo e(url('/people')); ?>" class="nav-item w-full"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'users','class' => 'w-[18px] h-[18px] shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('icon'); ?>
+<?php if ($component->shouldRender()): ?>
+<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
+<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
+<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
+<?php endif; ?>
+<?php $component->withAttributes(['name' => 'users','class' => 'w-[18px] h-[18px] shrink-0']); ?>
+<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
+
+<?php echo $__env->renderComponent(); ?>
+<?php endif; ?>
+<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?> <?php echo e(__('Friends')); ?></a>
+        </div>
+        
+        <div class="px-3 space-y-0.5">
+            <div class="menu-title mt-2.5"><?php echo e(__('Channels')); ?></div>
+            <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::openLoop(); ?><?php endif; ?><?php $__currentLoopData = [['email','Email','mail'],['whatsapp','WhatsApp','message-circle'],['sms','SMS','phone'],['telegram','Telegram','send'],['slack','Slack','hash']]; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as [$ck,$cl,$ci]): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::startLoop($loop->index); ?><?php endif; ?>
+            <button @click="setChannel('<?php echo e($ck); ?>')" :class="channel==='<?php echo e($ck); ?>'?'nav-item-active':''" class="nav-item w-full text-left">
+                <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => ''.e($ci).'','class' => 'w-[18px] h-[18px] shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('icon'); ?>
+<?php if ($component->shouldRender()): ?>
+<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
+<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
+<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
+<?php endif; ?>
+<?php $component->withAttributes(['name' => ''.e($ci).'','class' => 'w-[18px] h-[18px] shrink-0']); ?>
+<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
+
+<?php echo $__env->renderComponent(); ?>
+<?php endif; ?>
+<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?> <?php echo e($cl); ?> <span x-show="sidebarCounts.channels?.<?php echo e($ck); ?>" x-text="sidebarCounts.channels?.<?php echo e($ck); ?>" class="ml-auto text-[11px] text-muted"></span>
             </button>
             <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::endLoop(); ?><?php endif; ?><?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::closeLoop(); ?><?php endif; ?>
         </div>
         
-        <div class="h-px bg-[#2d3039]/60 mx-3"></div>
-        <div class="px-2 py-2 space-y-0.5 text-[13px]">
-            <button @click="setChannel('chat')" :class="channel==='chat'?'bg-[#3b82f6]/10 text-[#3b82f6]':'text-gray-400 hover:bg-white/5 hover:text-gray-200'" class="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg font-medium transition">
+        <div class="px-3 space-y-0.5">
+            <div class="menu-title mt-2.5"><?php echo e(__('Support')); ?></div>
+            <button @click="setChannel('chat')" :class="channel==='chat'?'nav-item-active':''" class="nav-item w-full text-left">
                 <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'message-square','class' => 'w-4 h-4']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'message-square','class' => 'w-[18px] h-[18px] shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('icon'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => 'message-square','class' => 'w-4 h-4']); ?>
+<?php $component->withAttributes(['name' => 'message-square','class' => 'w-[18px] h-[18px] shrink-0']); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
 <?php echo $__env->renderComponent(); ?>
@@ -270,20 +346,21 @@
 <?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
 <?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
 <?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?> Live Chat <span x-show="sidebarCounts.channels?.chat" x-text="sidebarCounts.channels?.chat" class="ml-auto text-[11px] text-gray-600"></span>
+<?php endif; ?> Live Chat <span x-show="sidebarCounts.channels?.chat" x-text="sidebarCounts.channels?.chat" class="ml-auto text-[11px] text-muted"></span>
             </button>
         </div>
-        <div class="mt-auto px-2 py-2 space-y-0.5 text-[13px] border-t border-[#2d3039]/60">
-            <button @click="setFolder('archive')" class="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-gray-400 hover:bg-white/5 hover:text-gray-200 font-medium transition"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+        <div class="px-3 space-y-0.5">
+            <div class="menu-title mt-2.5"><?php echo e(__('Manage')); ?></div>
+            <button @click="setFolder('archive')" class="nav-item w-full"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'archive','class' => 'w-4 h-4']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'archive','class' => 'w-[18px] h-[18px] shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('icon'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => 'archive','class' => 'w-4 h-4']); ?>
+<?php $component->withAttributes(['name' => 'archive','class' => 'w-[18px] h-[18px] shrink-0']); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
 <?php echo $__env->renderComponent(); ?>
@@ -296,16 +373,16 @@
 <?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
 <?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
 <?php endif; ?> Archive</button>
-            <button @click="setFolder('trash')" class="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-gray-400 hover:bg-white/5 hover:text-gray-200 font-medium transition"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+            <button @click="setFolder('trash')" class="nav-item w-full"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'trash','class' => 'w-4 h-4']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'trash','class' => 'w-[18px] h-[18px] shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('icon'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => 'trash','class' => 'w-4 h-4']); ?>
+<?php $component->withAttributes(['name' => 'trash','class' => 'w-[18px] h-[18px] shrink-0']); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
 <?php echo $__env->renderComponent(); ?>
@@ -318,16 +395,16 @@
 <?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
 <?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
 <?php endif; ?> Bin</button>
-            <button @click="openQuickReplies()" class="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-gray-400 hover:bg-white/5 hover:text-gray-200 font-medium transition text-left"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+            <button @click="openQuickReplies()" class="nav-item w-full text-left"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'zap','class' => 'w-4 h-4']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'zap','class' => 'w-[18px] h-[18px] shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('icon'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => 'zap','class' => 'w-4 h-4']); ?>
+<?php $component->withAttributes(['name' => 'zap','class' => 'w-[18px] h-[18px] shrink-0']); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
 <?php echo $__env->renderComponent(); ?>
@@ -340,16 +417,16 @@
 <?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
 <?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
 <?php endif; ?> Quick Replies</button>
-            <a href="<?php echo e(route('settings.email')); ?>" class="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-gray-400 hover:bg-white/5 hover:text-gray-200 font-medium transition"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+            <a href="<?php echo e(route('settings.email')); ?>" class="nav-item w-full"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'settings','class' => 'w-4 h-4']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'settings','class' => 'w-[18px] h-[18px] shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('icon'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => 'settings','class' => 'w-4 h-4']); ?>
+<?php $component->withAttributes(['name' => 'settings','class' => 'w-[18px] h-[18px] shrink-0']); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
 <?php echo $__env->renderComponent(); ?>
@@ -362,16 +439,20 @@
 <?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
 <?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
 <?php endif; ?> Settings</a>
-            <a href="<?php echo e(route('dashboard')); ?>" class="w-full flex items-center gap-3 px-3 py-1.5 rounded-lg text-gray-400 hover:bg-white/5 hover:text-gray-200 font-medium transition"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+        </div>
+        </div>
+        
+        <div class="shrink-0 px-3 py-2 inbox-sidebar-foot">
+            <a href="<?php echo e(route('dashboard')); ?>" class="sidebar-switch-btn" aria-label="<?php echo e(__('Workspace')); ?>"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'log-out','class' => 'w-4 h-4']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'layout-dashboard','class' => 'w-[18px] h-[18px]']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('icon'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => 'log-out','class' => 'w-4 h-4']); ?>
+<?php $component->withAttributes(['name' => 'layout-dashboard','class' => 'w-[18px] h-[18px]']); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
 <?php echo $__env->renderComponent(); ?>
@@ -383,7 +464,14 @@
 <?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
 <?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
 <?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?> Exit Inbox</a>
+<?php endif; ?> <span><?php echo e(__('Workspace')); ?></span></a>
+            <div class="mt-2 flex items-center gap-2 text-[10px] text-muted">
+                <span>&copy; <?php echo e(date('Y')); ?> <?php echo e(\App\Models\SystemSetting::get('site_name', config('app.name', 'Dahimail'))); ?></span>
+                <span>&middot;</span>
+                <a href="<?php echo e(route('legal.terms')); ?>" class="hover:text-ink" target="_blank"><?php echo e(__('Terms')); ?></a>
+                <span>&middot;</span>
+                <a href="<?php echo e(route('legal.privacy')); ?>" class="hover:text-ink" target="_blank"><?php echo e(__('Privacy')); ?></a>
+            </div>
         </div>
     </div>
 
@@ -1097,22 +1185,121 @@ unset($__split);
             
             <template x-if="activeId&&activeConversation">
                 <div class="flex-1 flex min-h-0 h-full overflow-hidden">
-                    <div class="flex-1 flex flex-col min-w-0 min-h-0 h-full">
+                    <div class="gm-thread flex-1 flex flex-col min-w-0 min-h-0 h-full">
                         
-                        <div class="h-12 flex items-center px-6 justify-between pt-2 z-10 w-full shrink-0" x-data="{actionsDrop:false,snoozeOpen:false}">
-                            <div class="flex items-center gap-2 flex-1">
+                        <div class="gm-toolbar h-12 flex items-center px-4 justify-between z-10 w-full shrink-0" x-data="{actionsDrop:false, snoozeOpen:false}">
+                            
+                            <div class="flex items-center gap-1">
+                                <button @click="doAction(activeId,'close')" class="gm-iconbtn" title="<?php echo e(__('Archive')); ?>">
+                                    <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'archive','class' => 'w-[18px] h-[18px]']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('icon'); ?>
+<?php if ($component->shouldRender()): ?>
+<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
+<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
+<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
+<?php endif; ?>
+<?php $component->withAttributes(['name' => 'archive','class' => 'w-[18px] h-[18px]']); ?>
+<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
+
+<?php echo $__env->renderComponent(); ?>
+<?php endif; ?>
+<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+                                </button>
+                                <button @click="doAction(activeId,'spam')" class="gm-iconbtn" title="<?php echo e(__('Report spam')); ?>">
+                                    <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'alert-triangle','class' => 'w-[18px] h-[18px]']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('icon'); ?>
+<?php if ($component->shouldRender()): ?>
+<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
+<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
+<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
+<?php endif; ?>
+<?php $component->withAttributes(['name' => 'alert-triangle','class' => 'w-[18px] h-[18px]']); ?>
+<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
+
+<?php echo $__env->renderComponent(); ?>
+<?php endif; ?>
+<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+                                </button>
+                                <button @click="if(confirm('Move to trash?')) doAction(activeId,'trash')" class="gm-iconbtn" title="<?php echo e(__('Delete')); ?>">
+                                    <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'trash','class' => 'w-[18px] h-[18px]']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('icon'); ?>
+<?php if ($component->shouldRender()): ?>
+<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
+<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
+<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
+<?php endif; ?>
+<?php $component->withAttributes(['name' => 'trash','class' => 'w-[18px] h-[18px]']); ?>
+<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
+
+<?php echo $__env->renderComponent(); ?>
+<?php endif; ?>
+<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+                                </button>
+                                <button @click="doAction(activeId,'unread')" class="gm-iconbtn" title="<?php echo e(__('Mark as unread')); ?>">
+                                    <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'mail','class' => 'w-[18px] h-[18px]']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('icon'); ?>
+<?php if ($component->shouldRender()): ?>
+<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
+<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
+<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
+<?php endif; ?>
+<?php $component->withAttributes(['name' => 'mail','class' => 'w-[18px] h-[18px]']); ?>
+<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
+
+<?php echo $__env->renderComponent(); ?>
+<?php endif; ?>
+<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+                                </button>
+
                                 
-                                <div class="relative" @click.away="actionsDrop=false">
-                                    <button @click="actionsDrop=!actionsDrop" class="w-6 h-6 rounded-full border border-[#2d3039] bg-[#1a1d27] hover:bg-white/10 flex items-center justify-center text-gray-400 transition"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+                                <div class="relative" @mouseenter="snoozeOpen=true" @mouseleave="snoozeOpen=false">
+                                    <button class="gm-iconbtn" title="<?php echo e(__('Snooze')); ?>">
+                                        <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'more-horizontal','class' => 'w-3 h-3']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'clock','class' => 'w-[18px] h-[18px]']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('icon'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => 'more-horizontal','class' => 'w-3 h-3']); ?>
+<?php $component->withAttributes(['name' => 'clock','class' => 'w-[18px] h-[18px]']); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
 <?php echo $__env->renderComponent(); ?>
@@ -1124,156 +1311,60 @@ unset($__split);
 <?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
 <?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
 <?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?></button>
-                                    <div x-show="actionsDrop" x-transition class="absolute left-0 top-full mt-1 z-50 w-56 bg-[#1a1d27]/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_15px_40px_rgba(0,0,0,0.6)] py-1.5" style="display:none">
-                                        <button @click="doAction(activeId,'star');actionsDrop=false" class="w-full text-left px-3 py-2 text-[12px] font-medium text-gray-300 hover:bg-white/5 hover:text-white transition flex items-center gap-2.5"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
-<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'star','class' => 'w-3.5 h-3.5 shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
-<?php $component->withName('icon'); ?>
-<?php if ($component->shouldRender()): ?>
-<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
-<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
-<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['name' => 'star','class' => 'w-3.5 h-3.5 shrink-0']); ?>
-<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
-
-<?php echo $__env->renderComponent(); ?>
-<?php endif; ?>
-<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
-<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
-<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?>
-<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
-<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
-<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?> <span x-text="activeConversation.is_starred?'Unstar':'Star'"></span></button>
-                                        <div class="relative" @mouseenter="snoozeOpen=true" @mouseleave="snoozeOpen=false">
-                                            <button class="w-full text-left px-3 py-2 text-[12px] font-medium text-gray-300 hover:bg-white/5 hover:text-white transition flex items-center justify-between"><span class="flex items-center gap-2.5"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
-<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'clock','class' => 'w-3.5 h-3.5 text-gray-500 shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
-<?php $component->withName('icon'); ?>
-<?php if ($component->shouldRender()): ?>
-<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
-<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
-<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php $component->withAttributes(['name' => 'clock','class' => 'w-3.5 h-3.5 text-gray-500 shrink-0']); ?>
-<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
-
-<?php echo $__env->renderComponent(); ?>
-<?php endif; ?>
-<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
-<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
-<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?>
-<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
-<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
-<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?> Snooze</span><svg class="w-3 h-3 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg></button>
-                                            <div x-show="snoozeOpen" x-transition class="absolute left-full top-0 ml-1 w-48 bg-[#1a1d27]/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.5)] py-1.5 z-50" style="display:none">
-                                                <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::openLoop(); ?><?php endif; ?><?php $__currentLoopData = [['1h','1 hour'],['3h','3 hours'],['tomorrow','Tomorrow 9 AM'],['next_week','Next Monday']]; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as [$dur,$lbl]): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::startLoop($loop->index); ?><?php endif; ?>
-                                                <button @click="doAction(activeId,'snooze',{duration:'<?php echo e($dur); ?>'});actionsDrop=false" class="w-full text-left px-3 py-1.5 text-[12px] text-gray-300 hover:bg-white/5 hover:text-white transition"><?php echo e($lbl); ?></button>
-                                                <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::endLoop(); ?><?php endif; ?><?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::closeLoop(); ?><?php endif; ?>
-                                            </div>
-                                        </div>
-                                        <div class="h-px bg-white/5 my-1.5"></div>
-                                        <button x-show="activeConversation.status!=='closed'" @click="doAction(activeId,'close');actionsDrop=false" class="w-full text-left px-3 py-2 text-[12px] font-medium text-gray-300 hover:bg-white/5 hover:text-white transition flex items-center gap-2.5"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
-<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'check','class' => 'w-3.5 h-3.5 text-green-400 shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
-<?php $component->withName('icon'); ?>
-<?php if ($component->shouldRender()): ?>
-<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
-<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
-<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php $component->withAttributes(['name' => 'check','class' => 'w-3.5 h-3.5 text-green-400 shrink-0']); ?>
-<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
-
-<?php echo $__env->renderComponent(); ?>
-<?php endif; ?>
-<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
-<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
-<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?>
-<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
-<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
-<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?> Close conversation</button>
-                                        <button x-show="activeConversation.status==='closed'" @click="doAction(activeId,'reopen');actionsDrop=false" class="w-full text-left px-3 py-2 text-[12px] font-medium text-gray-300 hover:bg-white/5 hover:text-white transition flex items-center gap-2.5"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
-<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'refresh-cw','class' => 'w-3.5 h-3.5 text-blue-400 shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
-<?php $component->withName('icon'); ?>
-<?php if ($component->shouldRender()): ?>
-<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
-<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
-<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php $component->withAttributes(['name' => 'refresh-cw','class' => 'w-3.5 h-3.5 text-blue-400 shrink-0']); ?>
-<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
-
-<?php echo $__env->renderComponent(); ?>
-<?php endif; ?>
-<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
-<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
-<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?>
-<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
-<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
-<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?> Reopen</button>
-                                        <button @click="doAction(activeId,'spam');actionsDrop=false" class="w-full text-left px-3 py-2 text-[12px] font-medium text-gray-300 hover:bg-white/5 hover:text-white transition flex items-center gap-2.5"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
-<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'alert-triangle','class' => 'w-3.5 h-3.5 text-orange-400 shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
-<?php $component->withName('icon'); ?>
-<?php if ($component->shouldRender()): ?>
-<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
-<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
-<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php $component->withAttributes(['name' => 'alert-triangle','class' => 'w-3.5 h-3.5 text-orange-400 shrink-0']); ?>
-<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
-
-<?php echo $__env->renderComponent(); ?>
-<?php endif; ?>
-<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
-<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
-<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?>
-<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
-<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
-<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?> Spam</button>
-                                        <button @click="if(confirm('Move to trash?'))doAction(activeId,'trash');actionsDrop=false" class="w-full text-left px-3 py-2 text-[12px] font-medium text-red-400 hover:bg-red-500/10 hover:text-red-300 transition flex items-center gap-2.5"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
-<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'trash','class' => 'w-3.5 h-3.5 shrink-0']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
-<?php $component->withName('icon'); ?>
-<?php if ($component->shouldRender()): ?>
-<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
-<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
-<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php $component->withAttributes(['name' => 'trash','class' => 'w-3.5 h-3.5 shrink-0']); ?>
-<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
-
-<?php echo $__env->renderComponent(); ?>
-<?php endif; ?>
-<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
-<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
-<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?>
-<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
-<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
-<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?> Trash</button>
+                                    </button>
+                                    <div x-show="snoozeOpen" x-transition class="absolute left-0 top-full mt-1 w-48 bg-[#1a1d27]/98 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl py-1.5 z-50" style="display:none">
+                                        <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if BLOCK]><![endif]--><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::openLoop(); ?><?php endif; ?><?php $__currentLoopData = [['1h','1 hour'],['3h','3 hours'],['tomorrow','Tomorrow 9 AM'],['next_week','Next Monday']]; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as [$dur,$lbl]): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::startLoop($loop->index); ?><?php endif; ?>
+                                        <button @click="doAction(activeId,'snooze',{duration:'<?php echo e($dur); ?>'});snoozeOpen=false" class="w-full text-left px-3 py-1.5 text-[12px] text-gray-300 hover:bg-white/5 hover:text-white transition"><?php echo e($lbl); ?></button>
+                                        <?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::endLoop(); ?><?php endif; ?><?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?><?php if(\Livewire\Mechanisms\ExtendBlade\ExtendBlade::isRenderingLivewireComponent()): ?><!--[if ENDBLOCK]><![endif]--><?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::closeLoop(); ?><?php endif; ?>
                                     </div>
                                 </div>
-                                <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 bg-blue-500/20 text-blue-400" x-text="activeConversation.contact_initials"></div>
-                                <span class="text-[13px] font-semibold text-gray-200 truncate" x-text="activeConversation.contact_name"></span>
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium rounded-full border bg-green-500/10 text-green-400 border-green-500/20"><span class="w-1.5 h-1.5 rounded-full bg-current"></span><span x-text="activeConversation.status?.charAt(0).toUpperCase()+activeConversation.status?.slice(1)"></span></span>
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium rounded-full bg-white/5 text-gray-500 border border-white/10" x-text="activeConversation.channel?.charAt(0).toUpperCase()+activeConversation.channel?.slice(1)"></span>
+
+                                
+                                <button @click="doAction(activeId,'star')" class="gm-iconbtn" :class="activeConversation.is_starred ? 'gm-on' : ''" title="<?php echo e(__('Star')); ?>">
+                                    <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'star','class' => 'w-[18px] h-[18px]']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('icon'); ?>
+<?php if ($component->shouldRender()): ?>
+<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
+<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
+<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
+<?php endif; ?>
+<?php $component->withAttributes(['name' => 'star','class' => 'w-[18px] h-[18px]']); ?>
+<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
+
+<?php echo $__env->renderComponent(); ?>
+<?php endif; ?>
+<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+                                </button>
                             </div>
-                            <button @click="rightPanel=!rightPanel" class="p-1 rounded transition" :class="rightPanel?'text-blue-400':'text-gray-400 hover:text-blue-400'" title="Details"><?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+
+                            
+                            <div class="flex items-center gap-2">
+                                <button type="button" @click="toggleSortOrder()"
+                                        class="gm-textbtn inline-flex items-center gap-1.5"
+                                        title="<?php echo e(__('Toggle thread sorting between newest and oldest')); ?>">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/>
+                                    </svg>
+                                    <span x-text="sortOrder === 'newest' ? 'Newest to Oldest' : 'Oldest to Newest'"></span>
+                                </button>
+
+                                <button type="button" @click="toggleAll()"
+                                        class="gm-textbtn">
+                                    <span x-text="allExpanded ? 'Collapse all' : 'Expand all'"></span>
+                                </button>
+
+                                <button @click="rightPanel=!rightPanel" class="gm-iconbtn" title="Details">
+                                    <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
 <?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'panel-right','class' => 'w-[18px] h-[18px] stroke-[2]']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
 <?php $component->withName('icon'); ?>
@@ -1294,18 +1385,20 @@ unset($__split);
 <?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
 <?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
 <?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
-<?php endif; ?></button>
+<?php endif; ?>
+                                </button>
+                            </div>
                         </div>
 
                         
                         <div class="flex-1 min-h-0 overflow-y-auto" style="scrollbar-gutter:stable" x-ref="messagesContainer">
-                            <div class="px-6 pt-4 pb-6">
+                            <div class="gm-pad">
                                 
-                                <div class="flex items-start justify-between gap-3 mb-6">
-                                    <h1 class="text-[26px] font-bold text-gray-100 flex-1 min-w-0" x-text="activeConversation.subject||'(no subject)'"></h1>
+                                <div class="flex items-start justify-between gap-3 mb-3">
+                                    <h1 class="gm-subject flex-1 min-w-0" x-text="activeConversation.subject||'(no subject)'"></h1>
                                     
                                     <button @click="openAiPanel()" type="button"
-                                            class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold text-white bg-gradient-to-r from-[#3b82f6] to-purple-500 hover:from-[#2563eb] hover:to-purple-600 border border-white/10 transition shadow-lg shadow-purple-500/20"
+                                            class="gm-ai shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-semibold"
                                             title="Open AI Assistant for this conversation">
                                         
                                         <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
@@ -1316,7 +1409,7 @@ unset($__split);
                                 </div>
                                 
                                 <template x-if="activeConversation.tags&&activeConversation.tags.length">
-                                    <div class="flex flex-wrap gap-1.5 mb-6">
+                                    <div class="flex flex-wrap gap-1.5 mb-3">
                                         <template x-for="tag in activeConversation.tags" :key="tag.id">
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border" :style="'background-color:'+tag.color+'15;color:'+tag.color+';border-color:'+tag.color+'30'">
                                                 <span class="w-1.5 h-1.5 rounded-full" :style="'background-color:'+tag.color"></span>
@@ -1327,17 +1420,12 @@ unset($__split);
                                     </div>
                                 </template>
                                 <template x-if="loadingMessages"><div class="flex justify-center py-16"><svg class="w-6 h-6 animate-spin text-[#3b82f6]" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg></div></template>
-                                <div class="space-y-5">
-                                    <template x-for="(msg,idx) in activeMessages" :key="msg.id">
-                                        <div class="msg-appear" :style="'animation-delay:'+(idx*0.1)+'s'">
-                                            
-                                            <template x-if="idx===0||msg.date_group!==activeMessages[idx-1]?.date_group">
-                                                <div class="flex items-center gap-3 py-2"><div class="flex-1 h-px bg-[#2d3039]"></div><span class="text-[11px] text-gray-500 font-medium px-2" x-text="msg.date_group"></span><div class="flex-1 h-px bg-[#2d3039]"></div></div>
-                                            </template>
-
+                                <div>
+                                    <template x-for="(msg,idx) in sortedMessages()" :key="msg.id">
+                                        <div class="msg-appear gm-msg" :data-newest="Number(msg.id) === newestId() ? '1' : '0'" :style="'animation-delay:'+(idx*0.05)+'s'">
                                             
                                             <template x-if="msg.type === 'note'">
-                                                <div class="mx-auto w-full max-w-[92%]">
+                                                <div class="mx-auto w-full max-w-[92%] mb-3">
                                                     <div class="rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-4 py-3">
                                                         <div class="flex items-center gap-2 mb-2">
                                                             <span class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-yellow-500/10 text-yellow-400 uppercase tracking-wider">
@@ -1375,73 +1463,156 @@ unset($__split);
                                             </template>
 
                                             
-                                            <div x-show="msg.type !== 'note'" :class="activeConversation.channel==='email' ? 'flex gap-3 w-full border-b border-[#2d3039] pb-5' : (msg.direction==='outbound'?'flex flex-row-reverse gap-3 max-w-[85%] ml-auto':'flex gap-3 max-w-[92%]')">
-                                                <div class="mail-avatar-initial w-10 h-10 rounded-full flex items-center justify-center text-lg font-semibold shrink-0 mt-0.5" x-text="msg.sender_initials"></div>
-                                                <div class="min-w-0 flex-1">
-                                                    <div class="flex items-center gap-2 mb-1" :class="msg.direction==='outbound'?'justify-end':''">
-                                                        <span class="text-sm font-semibold text-gray-200" x-text="msg.sender_name"></span>
-                                                        <span class="text-[11px] text-gray-600" x-text="'via '+msg.channel"></span>
-                                                        <span class="text-[11px] text-gray-500" x-text="msg.time"></span>
-                                                    </div>
-                                                    <div x-show="msg.from_email" class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-500 mb-2">
-                                                        <span>From: <span class="text-gray-400" x-text="(msg.from_name||'')+' <'+msg.from_email+'>'"></span></span>
-                                                        <template x-if="msg.to_emails&&msg.to_emails.length"><span>To: <span class="text-gray-400" x-text="msg.to_emails.join(', ')"></span></span></template>
-                                                        <span x-text="msg.date"></span>
-                                                    </div>
-                                                    <div :class="activeConversation.channel==='email' ? 'rounded-lg overflow-hidden bg-[#0f1117]' : (msg.direction==='outbound'?'rounded-xl rounded-tr-sm border border-[#3b82f6]/20 overflow-hidden bg-[#0f1117]':'rounded-xl rounded-tl-sm border border-[#2d3039] overflow-hidden bg-[#0f1117]')"
-                                                        >
-                                                         <template x-if="msg.has_html">
-                                                            <div x-data="{loaded:false}" x-init="window.renderEmail($el, msg.id, ()=>{loaded=true})" class="email-shadow-host rounded-lg overflow-auto">
-                                                                <div x-show="!loaded" class="px-4 py-3 text-sm text-gray-300 whitespace-pre-wrap" x-text="msg.body_text"></div>
-                                                            </div>
-                                                        </template>
-                                                        <template x-if="!msg.has_html">
-                                                            <div class="px-4 py-3 text-sm leading-relaxed text-gray-300 whitespace-pre-wrap" x-text="msg.body_text"></div>
-                                                        </template>
-                                                    </div>
-                                                    <template x-if="msg.attachments&&msg.attachments.length">
-                                                        <div class="mt-2 flex flex-wrap gap-1.5">
-                                                            <template x-for="att in msg.attachments" :key="att.id">
-                                                                <a :href="att.url" target="_blank" download class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#2d3039] bg-white/[0.02] text-xs hover:bg-white/[0.05] transition group">
-                                                                    <svg class="w-3.5 h-3.5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
-                                                                    <span class="font-medium truncate max-w-[180px] text-gray-300" x-text="att.filename"></span>
-                                                                    <span class="text-gray-600" x-text="att.size"></span>
-                                                                    <svg class="w-3 h-3 text-[#3b82f6] opacity-0 group-hover:opacity-100 transition" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                                                                </a>
-                                                            </template>
-                                                        </div>
-                                                    </template>
+                                            <template x-if="msg.type !== 'note' && activeConversation.channel === 'email'">
+                                                <div>
                                                     
-                                                    <template x-if="msg.direction==='outbound'">
-                                                        <div class="flex items-center gap-1 justify-end mt-1 text-[10px] leading-none">
-                                                            
-                                                            <template x-if="msg.schedule_status === 'pending'">
-                                                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20 whitespace-nowrap">
-                                                                    <svg class="w-2.5 h-2.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l2.5 2.5"/></svg>
-                                                                    <span x-text="msg.scheduled_at_pretty ? 'Scheduled · ' + msg.scheduled_at_pretty : 'Scheduled'"></span>
-                                                                </span>
+                                                    <div x-show="!isCardExpanded(msg.id)"
+                                                         @click="toggleCard(msg.id)"
+                                                         class="gm-row">
+                                                        <div class="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-white shrink-0"
+                                                             :class="avatarColor(msg.sender_name)"
+                                                             x-text="msg.sender_initials || (msg.sender_name||'?').charAt(0)"></div>
+                                                        <span class="gm-name gm-from" x-text="msg.sender_name"></span>
+                                                        <span class="gm-snip truncate flex-1" x-text="msg.body_text || msg.snippet"></span>
+                                                        <span class="gm-date shrink-0" x-text="msg.time"></span>
+                                                    </div>
+
+                                                    
+                                                    <div x-show="isCardExpanded(msg.id)"
+                                                         class="pb-4">
+                                                        
+                                                        <div class="flex items-start justify-between gap-4 py-3 cursor-pointer select-none"
+                                                             @click="toggleCard(msg.id)">
+                                                            <div class="gm-headmain">
+                                                                <div class="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-white shrink-0"
+                                                                     :class="avatarColor(msg.sender_name)"
+                                                                     x-text="msg.sender_initials || (msg.sender_name||'?').charAt(0)"></div>
+                                                                <div class="min-w-0">
+                                                                    <div class="gm-nameline">
+                                                                        <span class="gm-name" x-text="msg.sender_name"></span>
+                                                                        <span class="gm-addr" x-text="'<' + (msg.from_email || activeConversation.contact_email || 'sender@domain.com') + '>'"></span>
+                                                                    </div>
+                                                                    
+                                                                    <div class="relative mt-0.5" @click.stop>
+                                                                        <button type="button" @click="toMeOpen[msg.id] = !toMeOpen[msg.id]"
+                                                                                class="gm-addr gm-tome flex items-center gap-1">
+                                                                            <span>to me</span>
+                                                                            <svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                                                                        </button>
+                                                                        
+                                                                        <div x-show="toMeOpen[msg.id]" @click.away="toMeOpen[msg.id] = false" x-cloak
+                                                                             class="absolute left-0 top-full mt-2 z-40 w-80 sm:w-96 p-4 rounded-xl bg-[#1c1f2b] border border-white/10 shadow-2xl text-xs space-y-2 text-gray-300">
+                                                                            <div class="flex justify-between items-center pb-2 border-b border-white/5 font-bold text-gray-200">
+                                                                                <span>Security & Details</span>
+                                                                                <button type="button" @click="toMeOpen[msg.id] = false" class="text-gray-400 hover:text-white">&times;</button>
+                                                                            </div>
+                                                                            <div class="grid grid-cols-[60px_1fr] gap-1.5 font-mono text-[11px]">
+                                                                                <span class="text-gray-500">from:</span>
+                                                                                <span class="text-gray-200" x-text="(msg.from_name||msg.sender_name||'') + ' <' + (msg.from_email||'sender@domain.com') + '>'"></span>
+                                                                                <span class="text-gray-500">to:</span>
+                                                                                <span class="text-gray-200" x-text="(msg.to_emails && msg.to_emails.length ? msg.to_emails.join(', ') : 'Support <support@dahimail.com>')"></span>
+                                                                                <span class="text-gray-500">date:</span>
+                                                                                <span class="text-gray-200" x-text="msg.date || msg.time"></span>
+                                                                                <span class="text-gray-500">security:</span>
+                                                                                <span class="flex items-center gap-1 text-emerald-400 font-bold">
+                                                                                    <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                                                                                    Standard encryption (TLS)
+                                                                                </span>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div class="flex items-center gap-1 shrink-0" @click.stop>
+                                                                <span class="gm-date mr-2" x-text="msg.date ? (msg.date.replace(' at ', ', ') + ' (' + msg.time + ')') : msg.time"></span>
+                                                                <button type="button" @click="doAction(activeId, 'star')" class="gm-iconbtn" :class="activeConversation.is_starred ? 'gm-on' : ''" title="Star">
+                                                                    <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'star','class' => 'w-4 h-4']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('icon'); ?>
+<?php if ($component->shouldRender()): ?>
+<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
+<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
+<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
+<?php endif; ?>
+<?php $component->withAttributes(['name' => 'star','class' => 'w-4 h-4']); ?>
+<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
+
+<?php echo $__env->renderComponent(); ?>
+<?php endif; ?>
+<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+                                                                </button>
+                                                                <button type="button" @click="composerOpen = true" class="gm-iconbtn" title="Reply">
+                                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                                                                </button>
+                                                            </div>
+                                                        </div>
+
+                                                        
+                                                        <div class="gm-body pb-2">
+                                                            <template x-if="msg.has_html">
+                                                                <div x-data="{loaded:false}" x-init="window.renderEmail($el, msg.id, ()=>{loaded=true})" class="email-shadow-host overflow-auto">
+                                                                    <div x-show="!loaded" class="whitespace-pre-wrap" x-text="msg.body_text"></div>
+                                                                </div>
                                                             </template>
-                                                            
-                                                            <template x-if="msg.schedule_status === 'cancelled'">
-                                                                <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-gray-500/10 text-gray-400 border border-gray-500/20">Cancelled</span>
+                                                            <template x-if="!msg.has_html">
+                                                                <div class="whitespace-pre-wrap" x-text="msg.body_text"></div>
                                                             </template>
+
                                                             
-                                                            <template x-if="msg.schedule_status !== 'pending' && msg.schedule_status !== 'cancelled' && msg.delivery_status === 'failed'">
-                                                                <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-red-500/10 text-red-400 border border-red-500/20" :title="msg.delivery_error || 'Send failed'">Failed</span>
-                                                            </template>
-                                                            
-                                                            <template x-if="msg.schedule_status === 'sent' || (msg.delivery_status === 'sent' && !msg.schedule_status)">
-                                                                <span class="inline-flex items-center gap-1 text-gray-500">
-                                                                    <svg class="w-2.5 h-2.5 shrink-0 text-green-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                                                                    <span>Sent</span>
-                                                                </span>
+                                                            <template x-if="msg.attachments && msg.attachments.length">
+                                                                <div class="mt-4 flex flex-wrap gap-2">
+                                                                    <template x-for="att in msg.attachments" :key="att.id">
+                                                                        <a :href="att.url" target="_blank" download class="gm-att">
+                                                                            <svg class="w-3.5 h-3.5 text-blue-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
+                                                                            <span class="font-medium truncate max-w-[200px]" x-text="att.filename"></span>
+                                                                            <span class="text-[11px] opacity-60" x-text="att.size"></span>
+                                                                        </a>
+                                                                    </template>
+                                                                </div>
                                                             </template>
                                                         </div>
-                                                    </template>
+                                                    </div>
                                                 </div>
-                                            </div>
+                                            </template>
+
+                                            
+                                            <template x-if="msg.type !== 'note' && activeConversation.channel !== 'email'">
+                                                <div :class="msg.direction==='outbound'?'flex flex-row-reverse gap-3 max-w-[85%] ml-auto':'flex gap-3 max-w-[92%]'">
+                                                    <div class="mail-avatar-initial w-10 h-10 rounded-full flex items-center justify-center text-lg font-semibold shrink-0 mt-0.5" x-text="msg.sender_initials"></div>
+                                                    <div class="min-w-0 flex-1">
+                                                        <div class="flex items-center gap-2 mb-1" :class="msg.direction==='outbound'?'justify-end':''">
+                                                            <span class="text-sm font-bold text-gray-100" x-text="msg.sender_name"></span>
+                                                            <span class="text-[11px] text-gray-500" x-text="'via '+msg.channel"></span>
+                                                            <span class="text-[11px] text-gray-400 font-medium" x-text="msg.time"></span>
+                                                        </div>
+                                                        <div :class="msg.direction==='outbound'?'rounded-xl rounded-tr-sm border border-[#3b82f6]/20 overflow-hidden bg-[#0f1117]':'rounded-xl rounded-tl-sm border border-[#2d3039] overflow-hidden bg-[#0f1117]'">
+                                                            <div class="px-4 py-3 text-sm leading-relaxed text-gray-300 whitespace-pre-wrap" x-text="msg.body_text"></div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </template>
                                         </div>
                                     </template>
+                                </div>
+
+                                
+                                <div x-show="!composerOpen" class="gm-end">
+                                    <button type="button" @click="composerOpen = true" class="gm-pill">
+                                        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                                        <span><?php echo e(__('Reply')); ?></span>
+                                    </button>
+                                    <button type="button" @click="composerOpen = true" class="gm-pill">
+                                        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6-6m6 6l-6 6"/></svg>
+                                        <span><?php echo e(__('Forward')); ?></span>
+                                    </button>
                                 </div>
 
                                 
@@ -1481,9 +1652,41 @@ unset($__split);
                             </div>
                         </div>
 
-                        <section aria-label="<?php echo e(__('Reply')); ?>" class="shrink-0 border-t border-[#2d3039] max-h-[45vh] overflow-y-auto">
-                            <button type="button" @click="composerOpen = !composerOpen" :aria-expanded="composerOpen" aria-controls="email-reply-composer" class="m-3 inline-flex items-center justify-center rounded-full bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 focus-visible:ring-2 focus-visible:ring-blue-300" x-text="composerOpen ? 'Hide reply' : 'Reply'"></button>
+                        <section aria-label="<?php echo e(__('Reply')); ?>" x-show="composerOpen" x-cloak class="shrink-0 border-t border-[#232736] max-h-[45vh] overflow-y-auto">
+                            
                             <div id="email-reply-composer" x-show="composerOpen" x-cloak>
+                                <div class="px-4 py-2 flex items-center justify-between border-b border-[#2d3039] bg-[#0c0e14]/50">
+                                    <div class="flex items-center gap-2 text-xs font-semibold text-gray-200">
+                                        <svg class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                                        <span><?php echo e(__('Replying to')); ?> <strong class="text-white" x-text="activeConversation ? activeConversation.contact_name : 'Sender'"></strong></span>
+                                    </div>
+                                    <button type="button" @click="composerOpen = false"
+                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-700 hover:bg-slate-600 text-white border border-slate-600 transition">
+                                        <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'x','class' => 'w-3.5 h-3.5 text-gray-200']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('icon'); ?>
+<?php if ($component->shouldRender()): ?>
+<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
+<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
+<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
+<?php endif; ?>
+<?php $component->withAttributes(['name' => 'x','class' => 'w-3.5 h-3.5 text-gray-200']); ?>
+<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
+
+<?php echo $__env->renderComponent(); ?>
+<?php endif; ?>
+<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+                                        <span><?php echo e(__('Hide reply')); ?></span>
+                                    </button>
+                                </div>
                                 <?php
 $__split = function ($name, $params = []) {
     return [$name, $params];
@@ -2281,14 +2484,24 @@ unset($__split);
 window.renderEmail = function(el, msgId, onDone) {
     var baseUrl = '<?php echo e(url("")); ?>';
     var fallbackCSS = '<style>body,html{margin:0;padding:0}*{box-sizing:border-box}img{max-width:100%;height:auto}a{color:#3b82f6}table{max-width:100%!important;border-collapse:collapse}td,th{padding:4px 8px}blockquote{border-left:3px solid #e5e7eb;margin:8px 0;padding:4px 12px;color:#6b7280}h1,h2,h3{margin:12px 0 8px}p{margin:0 0 8px}hr{border:none;border-top:1px solid #e5e7eb}</style>';
-    var wrapStyle = 'font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.7;color:#1e293b;word-break:break-word;padding:20px;background:#fff';
+    var isDark = document.documentElement.classList.contains('dark') || document.documentElement.getAttribute('data-theme') === 'dark';
+    // Light mode (Gmail): the message text sits directly on the page, aligned with the sender's name.
+    // Dark mode: keep a light panel, because many HTML e-mails assume a white background.
+    var wrapStyle = isDark
+        ? 'font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.6;color:#1e293b;word-break:break-word;padding:16px;background:#fff;border-radius:8px'
+        : 'font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.55;color:#202124;word-break:break-word;padding:0;background:transparent';
 
     function render(html) {
-        var shadow = el.attachShadow ? el.attachShadow({mode:'open'}) : el;
-        var hasStyle = html.includes('<style') || html.includes('style=');
-        var css = (hasStyle ? '' : fallbackCSS) + '<style>:host{display:block;max-width:100%;overflow:auto}img,video{max-width:100%!important;height:auto!important}table{max-width:100%!important}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>';
-        shadow.innerHTML = css + '<div style="' + wrapStyle + '">' + html + '</div>';
-        window.emailCache[msgId] = html;
+        try {
+            var shadow = el.shadowRoot || (el.attachShadow ? el.attachShadow({mode:'open'}) : el);
+            var hasStyle = html.includes('<style') || html.includes('style=');
+            var css = (hasStyle ? '' : fallbackCSS) + '<style>:host{display:block;max-width:100%;overflow:auto}img,video{max-width:100%!important;height:auto!important}table{max-width:100%!important}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>';
+            shadow.innerHTML = css + '<div style="' + wrapStyle + '">' + html + '</div>';
+            window.emailCache[msgId] = html;
+        } catch (err) {
+            console.warn('renderEmail shadow fallback:', err);
+            el.innerHTML = '<div style="' + wrapStyle + '">' + html + '</div>';
+        }
         if (onDone) onDone();
     }
 
@@ -2299,13 +2512,27 @@ window.renderEmail = function(el, msgId, onDone) {
         fetch(baseUrl + '/messages/' + msgId + '/html?raw=1')
             .then(function(r) { return r.text(); })
             .then(render)
-            .catch(function() { if (onDone) onDone(); });
+            .catch(function(err) {
+                console.warn('HTML email fetch failed:', err);
+                if (onDone) onDone();
+            });
     }
 };
 function inboxApp() {
     const csrf = document.querySelector('meta[name=csrf-token]')?.content || '';
     const baseUrl = '<?php echo e(url("")); ?>';
-    const avatarColors = ['mail-avatar-initial'];
+    const avatarColors = [
+        'avatar-pastel-sky',
+        'avatar-pastel-amber',
+        'avatar-pastel-emerald',
+        'avatar-pastel-indigo',
+        'avatar-pastel-teal',
+        'avatar-pastel-rose',
+        'avatar-pastel-orange',
+        'avatar-pastel-violet',
+        'avatar-pastel-cyan',
+        'avatar-pastel-purple',
+    ];
     const headers = {'Accept':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':csrf};
     window.emailCache = window.emailCache || {};
 
@@ -2329,7 +2556,74 @@ function inboxApp() {
         aiPanel:false, aiSummary:null, summarizingThread:false,
         aiMessages:[], aiInput:'', aiChatLoading:false,
 
-        avatarColor(id) { return avatarColors[id % avatarColors.length]; },
+        // Gmail sorting and collapsible email thread state
+        // Gmail order: oldest first, newest last (right above Reply). The choice is remembered.
+        sortOrder: (localStorage.getItem('dahimail_thread_order') === 'newest') ? 'newest' : 'oldest',
+        allExpanded: false,
+        expandedMsgIds: {},
+        toMeOpen: {},
+        // Gmail behaviour: the newest message is open, older ones are one-line rows.
+        // Click a row to open it, click an open message's header to close it again.
+        newestId() {
+            let max = 0;
+            for (const m of (this.activeMessages || [])) { const n = Number(m.id) || 0; if (n > max) max = n; }
+            return max;
+        },
+        isCardExpanded(id) {
+            if (this.expandedMsgIds[id] !== undefined) return this.expandedMsgIds[id];
+            if (this.allExpanded) return true;
+            return Number(id) === this.newestId();
+        },
+        toggleCard(id) {
+            this.expandedMsgIds[id] = !this.isCardExpanded(id);
+        },
+        toggleAll() {
+            this.allExpanded = !this.allExpanded;
+            this.expandedMsgIds = {};
+        },
+        toggleSortOrder() {
+            this.sortOrder = (this.sortOrder === 'newest' ? 'oldest' : 'newest');
+            try { localStorage.setItem('dahimail_thread_order', this.sortOrder); } catch (e) {}
+            this.scrollToNewest();
+        },
+        // Open the thread at the newest message (Gmail does the same). Retries a few times because
+        // HTML e-mails render after their content has been fetched and change the height.
+        scrollToNewest() {
+            const go = () => {
+                const el = this.$refs.messagesContainer;
+                if (!el) return;
+                if (this.sortOrder !== 'oldest') { el.scrollTop = 0; return; }
+                const n = el.querySelector('[data-newest="1"]');
+                if (n) el.scrollTop = Math.max(0, n.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 12);
+            };
+            this.$nextTick(go);
+            setTimeout(go, 200);
+            setTimeout(go, 700);
+        },
+        sortedMessages() {
+            if (!this.activeMessages || !this.activeMessages.length) return [];
+            const list = [...this.activeMessages];
+            return list.sort((a, b) => {
+                const idA = Number(a.id) || 0;
+                const idB = Number(b.id) || 0;
+                return this.sortOrder === 'newest' ? (idB - idA) : (idA - idB);
+            });
+        },
+
+        // Super Admin configured Undo Send (reads localStorage if available, falls back to setting)
+        undoSendEnabled: <?php echo e(\App\Models\SystemSetting::get('undo_send_enabled', 'true') === 'true' ? 'true' : 'false'); ?>,
+        undoSendDelay: parseInt(localStorage.getItem('dahimail_undo_delay') || '<?php echo e((int) \App\Models\SystemSetting::get("undo_send_delay", 4)); ?>', 10) || 4,
+        undoToast: { show: false, message: '', counting: false, timer: null, secondsLeft: 0, pendingCallback: null },
+
+        avatarColor(val) {
+            if (typeof val === 'string') {
+                let h = 0;
+                for (let i = 0; i < val.length; i++) { h = (h * 31 + val.charCodeAt(i)) & 0x7fffffff; }
+                return avatarColors[h % avatarColors.length];
+            }
+            const num = Number(val) || 0;
+            return avatarColors[Math.abs(num) % avatarColors.length];
+        },
 
         // Returns an inline SVG string for a channel — rendered via x-html
         // on each conversation row so the viewer can tell at a glance
@@ -2391,11 +2685,15 @@ function inboxApp() {
             this.loadTags();
             this.loadTeam();
             this.loadEmailAccounts();
-            this.pollTimer = setInterval(() => this.poll(), 5000);
+            // Light refresh: not while the tab is in the background (realtime events and the return to the tab refresh it).
+            this.pollTimer = setInterval(() => { if (!document.hidden) this.poll(); }, 8000);
+            this._visListener = () => { if (!document.hidden) this.poll(); };
+            document.addEventListener('visibilitychange', this._visListener);
             this.realtimeListener = () => this.poll();
             window.addEventListener('dahi:realtime', this.realtimeListener);
             this.startSyncLoop();
             this.syncBrowserTimezone();
+            this.syncConfig();
             // Sync the (always-mounted) compose component's channel/lock
             // with the current URL filter on first paint, so the tab
             // strip is already correct before the user ever clicks
@@ -2496,10 +2794,12 @@ function inboxApp() {
 
             const self = this;
             let callCount = 0;
-            const IDLE_MS = 10000; // 10s between empty polls
+            const IDLE_MS = 15000; // 15s between empty syncs (each one opens an IMAP session)
 
             async function fetchBatch() {
                 if (self._syncStopped) return;
+                // Background tab: do not open IMAP sessions; the sync resumes the moment the tab is visible again.
+                if (document.hidden) { self._syncTimer = setTimeout(fetchBatch, 5000); return; }
                 callCount++;
                 let nextDelay = IDLE_MS;
                 try {
@@ -2534,6 +2834,8 @@ function inboxApp() {
 
             console.log('[InboxSync] loop starting → ' + baseUrl + '/inbox/api/sync');
             this._syncTimer = setTimeout(fetchBatch, 100);
+            this._syncVis = () => { if (!document.hidden && !self._syncStopped) { clearTimeout(self._syncTimer); self._syncTimer = setTimeout(fetchBatch, 200); } };
+            document.addEventListener('visibilitychange', this._syncVis);
         },
 
         destroy() {
@@ -2541,6 +2843,8 @@ function inboxApp() {
             clearTimeout(this._syncTimer);
             window.removeEventListener('conversations-updated', this.conversationListener);
             clearInterval(this.pollTimer);
+            document.removeEventListener('visibilitychange', this._visListener);
+            document.removeEventListener('visibilitychange', this._syncVis);
             window.removeEventListener('dahi:realtime', this.realtimeListener);
         },
         async loadConversations(append=false, silent=false) {
@@ -2626,7 +2930,7 @@ function inboxApp() {
                 // Sort ascending by id so the oldest message appears at the
                 // top and the newest at the bottom, regardless of the order
                 // the API returns them in.
-                this.activeMessages = [...j.messages].sort((a,b) => a.id - b.id);
+                this.activeMessages = [...j.messages].sort((a,b) => b.id - a.id);
                 this.totalMessages = j.total_messages;
                 this.hasMoreMessages = j.has_more;
                 this.msgOffset = j.messages.length;
@@ -2641,10 +2945,11 @@ function inboxApp() {
                     if (!jN.messages || !jN.messages.length) break;
                     const byId = new Map();
                     [...this.activeMessages, ...jN.messages].forEach(m => byId.set(m.id, m));
-                    this.activeMessages = [...byId.values()].sort((a,b) => a.id - b.id);
+                    this.activeMessages = [...byId.values()].sort((a,b) => b.id - a.id);
                     this.hasMoreMessages = jN.has_more;
                     this.msgOffset += jN.messages.length;
                 }
+                this.scrollToNewest();
                 Livewire.dispatch('conversation-selected', {conversationId:id});
 
                 // Belt-and-braces: also directly set conversationId on any
@@ -2969,9 +3274,110 @@ function inboxApp() {
                 this.selectedIds=[]; this.selectAll=false; this.refreshConversations(); this.loadSidebar();
             } catch(e) { console.error('Bulk failed:',e); }
         },
+
+        async syncConfig() {
+            try {
+                const r = await fetch(baseUrl + '/inbox/api/config', { headers });
+                const cfg = await r.json();
+                if (cfg && cfg.undo_send_delay !== undefined) {
+                    const d = parseInt(cfg.undo_send_delay, 10);
+                    if (!isNaN(d)) {
+                        this.undoSendDelay = d;
+                        localStorage.setItem('dahimail_undo_delay', String(d));
+                    }
+                    this.undoSendEnabled = Boolean(cfg.undo_send_enabled);
+                }
+            } catch (e) { console.warn('Config sync failed:', e); }
+        },
+
+        triggerSendWithUndo(sendCallback) {
+            const rawStored = localStorage.getItem('dahimail_undo_delay');
+            const delay = rawStored !== null ? (parseInt(rawStored, 10) || 0) : parseInt(this.undoSendDelay, 10);
+            if (!this.undoSendEnabled || delay <= 0 || isNaN(delay)) {
+                if (typeof sendCallback === 'function') sendCallback();
+                return;
+            }
+            if (this.undoToast.timer) clearInterval(this.undoToast.timer);
+            this.undoToast.secondsLeft = delay;
+            this.undoToast.counting = true;
+            this.undoToast.message = `Email sending in ${this.undoToast.secondsLeft} seconds...`;
+            this.undoToast.show = true;
+            this.undoToast.pendingCallback = sendCallback;
+
+            this.undoToast.timer = setInterval(() => {
+                this.undoToast.secondsLeft--;
+                if (this.undoToast.secondsLeft > 0) {
+                    this.undoToast.message = `Email sending in ${this.undoToast.secondsLeft} seconds...`;
+                } else {
+                    clearInterval(this.undoToast.timer);
+                    this.undoToast.counting = false;
+                    this.undoToast.message = 'Email sent.';
+                    if (this.undoToast.pendingCallback) {
+                        this.undoToast.pendingCallback();
+                        this.undoToast.pendingCallback = null;
+                    }
+                    setTimeout(() => { this.undoToast.show = false; }, 4000);
+                }
+            }, 1000);
+        },
+
+        cancelUndoSend() {
+            if (this.undoToast.timer) clearInterval(this.undoToast.timer);
+            this.undoToast.counting = false;
+            this.undoToast.pendingCallback = null;
+            this.undoToast.message = 'Sending undone. Draft restored.';
+            this.composerOpen = true;
+            setTimeout(() => { this.undoToast.show = false; }, 3500);
+        },
     };
 }
 </script>
+
+
+<div x-show="undoToast.show"
+     x-transition:enter="transition ease-out duration-300"
+     x-transition:enter-start="opacity-0 translate-y-6"
+     x-transition:enter-end="opacity-100 translate-y-0"
+     x-transition:leave="transition ease-in duration-200"
+     x-transition:leave-start="opacity-100 translate-y-0"
+     x-transition:leave-end="opacity-0 translate-y-6"
+     class="fixed bottom-6 left-6 z-50 flex items-center gap-4 px-4 py-3 rounded-lg bg-[#202124] text-white text-xs font-medium shadow-[0_4px_20px_rgba(0,0,0,0.6)] border border-white/10"
+     style="display:none">
+    <div class="flex items-center gap-2">
+        <svg class="w-4 h-4 text-emerald-400 animate-spin" x-show="undoToast.counting" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+        <span x-text="undoToast.message"></span>
+    </div>
+    <template x-if="undoToast.counting">
+        <button type="button" @click="cancelUndoSend()" class="text-amber-400 hover:text-amber-300 font-bold uppercase tracking-wider underline transition">
+            <?php echo e(__('Undo')); ?>
+
+        </button>
+    </template>
+    <button type="button" @click="undoToast.show = false" class="text-gray-400 hover:text-gray-200 ml-2" aria-label="Dismiss">
+        <?php if (isset($component)) { $__componentOriginalce262628e3a8d44dc38fd1f3965181bc = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.icon','data' => ['name' => 'x','class' => 'w-3.5 h-3.5']] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('icon'); ?>
+<?php if ($component->shouldRender()): ?>
+<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
+<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
+<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
+<?php endif; ?>
+<?php $component->withAttributes(['name' => 'x','class' => 'w-3.5 h-3.5']); ?>
+<?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
+
+<?php echo $__env->renderComponent(); ?>
+<?php endif; ?>
+<?php if (isset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $attributes = $__attributesOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__attributesOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+<?php if (isset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc)): ?>
+<?php $component = $__componentOriginalce262628e3a8d44dc38fd1f3965181bc; ?>
+<?php unset($__componentOriginalce262628e3a8d44dc38fd1f3965181bc); ?>
+<?php endif; ?>
+    </button>
+</div>
  <?php echo $__env->renderComponent(); ?>
 <?php endif; ?>
 <?php if (isset($__attributesOriginal2ab2cc048625081c619b6594189a5127)): ?>

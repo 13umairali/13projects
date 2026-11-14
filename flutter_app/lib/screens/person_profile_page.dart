@@ -1,4 +1,5 @@
 import '../core/cached_image.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/api.dart';
@@ -7,6 +8,8 @@ import '../core/friend_home_widget.dart';
 import '../core/theme.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
+import '../core/app_permissions.dart';
+import '../core/call_audio.dart';
 import 'compose_page.dart';
 import 'meetings_screens.dart';
 import 'friend_chat_page.dart';
@@ -23,6 +26,14 @@ class PersonProfilePage extends StatefulWidget {
 class _PersonProfilePageState extends State<PersonProfilePage> {
   final int _v = 0;
   bool _pinning = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(AppPermissions.microphone().then((allowed) {
+      if (allowed) unawaited(CallAudio().prepare());
+    }));
+  }
 
   Future<void> _addWidget(Map<String, dynamic> p) async {
     if (_pinning) return;

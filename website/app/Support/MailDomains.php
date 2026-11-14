@@ -36,4 +36,24 @@ class MailDomains
 
         return in_array($domain, self::all(), true) ? $user : null;
     }
+
+    /** The part after the "@" (lower-case), or null when there is none. */
+    public static function domainOf(string $address): ?string
+    {
+        $address = strtolower(trim($address));
+        $at = strrpos($address, '@');
+
+        return $at === false || $at === strlen($address) - 1 ? null : substr($address, $at + 1);
+    }
+
+    /**
+     * True for a full address on a domain that is neither the main one nor an
+     * old one -- i.e. a mailbox hosted in CyberPanel for some other domain.
+     */
+    public static function isExternalAddress(string $address): bool
+    {
+        $domain = self::domainOf($address);
+
+        return $domain !== null && ! in_array($domain, self::all(), true);
+    }
 }

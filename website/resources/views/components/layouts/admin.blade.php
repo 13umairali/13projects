@@ -20,15 +20,9 @@
     @php $__siteName = \App\Models\SystemSetting::get('site_name', config('app.name', 'MailTrixy')); $__favicon = \App\Models\SystemSetting::get('favicon'); @endphp
     <title>{{ $title }} — {{ $__siteName }} Admin</title>
 
-    {{-- Favicon --}}
-    @if($__favicon)
-    <link rel="icon" href="{{ asset('storage/' . $__favicon) }}" type="image/png">
-    <link rel="apple-touch-icon" href="{{ asset('storage/' . $__favicon) }}">
-    @else
-    <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
-    <link rel="icon" href="{{ asset('images/dahimail-logo.png') }}" type="image/png">
-    <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
-    @endif
+    {{-- Dynamic Brand Favicon & Apple Touch Icon --}}
+    <link rel="icon" href="{{ \App\Support\BrandLogo::url('favicon') }}" sizes="any">
+    <link rel="apple-touch-icon" href="{{ \App\Support\BrandLogo::url('apple_touch_icon') }}">
 
     {{-- Dynamic brand colors from admin settings --}}
 

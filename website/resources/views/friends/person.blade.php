@@ -1,4 +1,4 @@
-<x-layouts.app :title="$p['name']">
+<x-layouts.inbox-friends :title="$p['name']">
     <div class="max-w-3xl mx-auto space-y-6" data-person data-user-id="{{ $p['id'] }}" data-name="{{ $p['name'] }}">
         <a href="{{ url('/people') }}" class="text-sm text-muted hover:text-ink">&larr; {{ __('Friends') }}</a>
 
@@ -123,4 +123,4 @@
     </script>
     <script src="{{ asset('js/call-tones.js') }}?v=20261021-sounds" defer></script>
     <script src="{{ asset('js/friend-call.js') }}?v=20261021-saas" defer></script>
-</x-layouts.app>
+</x-layouts.inbox-friends>

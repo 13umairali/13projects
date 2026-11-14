@@ -65,14 +65,6 @@ class MeetingEngine extends ChangeNotifier {
     return e != null && !e._closed && !e._accepted && e.peerReachable != true;
   }
 
-  /// The local user already answered this call (callee side) before the room opened: show "Connecting…" at once
-  /// and never play a calling / ringing tone for it.
-  void markAnswered() {
-    if (_closed || _accepted) return;
-    _accepted = true;
-    _tones.accepted();
-  }
-
   void _setReachable(bool v) {
     if (_closed || v == peerReachable || (peerReachable == true && !v)) return;
     peerReachable = v;
@@ -102,9 +94,17 @@ class MeetingEngine extends ChangeNotifier {
   final audio = CallAudio();
   final _tones = CallTones();
   bool get speaker => audio.speaker;
+
   bool _mediaConnected = false;
   DateTime? connectedAt; // when the audio/video link came up (call timer)
   bool get mediaConnected => _mediaConnected;
+
+  void markAnswered() {
+    if (_closed || _accepted) return;
+    _accepted = true;
+    _tones.accepted();
+  }
+
   /// Text under the name on the call screen while the call is not connected yet.
   String get callStatus => _accepted ? 'Connecting…' : (peerReachable == true ? 'Ringing…' : 'Calling…');
   String get callProgress => _mediaConnected ? 'Connected' : _accepted ? 'Accepted · Connecting audio…' : (peerReachable == true ? 'Ringing…' : 'Calling…');
@@ -832,7 +832,7 @@ class MeetingEngine extends ChangeNotifier {
     'sdpSemantics': 'unified-plan',
     'bundlePolicy': 'max-bundle',
     'rtcpMuxPolicy': 'require',
-    'iceCandidatePoolSize': 2,
+    'iceCandidatePoolSize': 10,
     if (relay) 'iceTransportPolicy': 'relay',
   };
 

@@ -65,7 +65,8 @@ class LoginResponse implements LoginResponseContract
             if ($user->activeWorkspace && !$user->activeWorkspace->onboarding_completed) {
                 $user->activeWorkspace->update(['onboarding_completed' => true, 'onboarding_step' => 5]);
             }
-            $home = url('/dashboard');
+            // Land in the inbox area (Inbox, or Friends if that was the last section used).
+            $home = url(\App\Support\LandingPage::area($user));
         }
 
         // FIX-121: Use explicit redirect instead of intended() to prevent open redirect
@@ -77,6 +78,12 @@ class LoginResponse implements LoginResponseContract
         $intended = session()->pull('url.intended', $home);
         if (!str_starts_with($intended, '/') || str_starts_with($intended, '//')) {
             $intended = $home;
+        }
+
+        // First login with a mailbox on another domain: show the recovery phrase
+        // once, exactly like registration does for main-domain users.
+        if ($phrase = app(\App\Services\ExternalRecoveryPhrase::class)->stage($request, $user, $intended)) {
+            return $phrase;
         }
 
         return redirect($intended);

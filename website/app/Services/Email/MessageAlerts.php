@@ -29,13 +29,23 @@ class MessageAlerts
                     && preg_match('/undeliver|delivery.*fail|delivery status notification.*failure|returned mail/i', (string) $message->subject);
                 $type = $bounce ? 'email_bounced' : 'email_received';
             } elseif ($message->direction === 'outbound' && (!$created && $message->wasChanged('delivery_status'))) {
+                // Senders must NEVER receive self-push or banner notifications when an email is sent successfully.
+                // Only alert the user on critical delivery issues (failed or bounced).
                 $type = match ($message->delivery_status) {
-                    'sent' => 'email_sent', 'delivered' => 'email_delivered', 'failed' => 'email_failed', 'bounced' => 'email_bounced', default => null,
+                    'failed' => 'email_failed',
+                    'bounced' => 'email_bounced',
+                    default => null,
                 };
             }
             if (!$type) return;
             $recipient = User::find($message->direction === 'outbound' ? ($message->sender_id ?: $account->user_id) : $account->user_id);
             if (!$recipient) return;
+
+            // Deduplicate email push dispatch at service layer (ensures 1 push per email event)
+            $pushDedupeKey = "email_push_dispatched:{$recipient->id}:{$message->id}:{$type}";
+            if (!\Illuminate\Support\Facades\Cache::add($pushDedupeKey, true, 300)) {
+                return;
+            }
             if (\Illuminate\Support\Facades\Schema::hasTable('email_notification_mutes') && \Illuminate\Support\Facades\DB::table('email_notification_mutes')->where('user_id', $recipient->id)->where('conversation_id', $conversation->id)->exists()) return;
             $prefs = $recipient->notification_preferences ?? [];
             if (($prefs['inAppNotifs'] ?? true) === false || ($prefs['events']['contactReply']['inApp'] ?? true) === false) return;

@@ -1,4 +1,4 @@
-<x-layouts.app :title="__('Friends & chats')">
+<x-layouts.inbox-friends :title="__('Friends & chats')" :bleed="true">
     <x-friends.workspace>
         <div class="messenger-empty">
             <x-action-icon name="chat" />
@@ -6,4 +6,4 @@
             <p class="text-muted">{{ __('Choose a chat on the left, or select New chat to message a friend.') }}</p>
         </div>
     </x-friends.workspace>
-</x-layouts.app>
+</x-layouts.inbox-friends>

@@ -13,6 +13,14 @@ return Application::configure(basePath: dirname(__DIR__))
         channels: __DIR__.'/../routes/channels.php',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Signed-in people who open /login, /register ... are sent to the inbox area
+        // (Inbox, or Friends when that was their last section), not the workspace dashboard.
+        $middleware->redirectUsersTo(function (\Illuminate\Http\Request $request) {
+            $user = $request->user();
+
+            return $user ? url(\App\Support\LandingPage::home($user)) : '/';
+        });
+
         // Cookies set by client-side JS (via document.cookie) are plain-text.
         // Laravel's EncryptCookies middleware tries to decrypt every cookie on
         // request and returns null when decryption fails — so without this
@@ -56,7 +64,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('api', [
             \App\Http\Middleware\EnsureIpNotBlocked::class,
             \App\Http\Middleware\SyncDeviceTimezone::class,   // account timezone + IP follow this phone (X-Timezone header)
-            \App\Http\Middleware\LogSlowRequests::class,       // Server-Timing header + log of slow API requests
         ]);
 
         // Installer guard — MUST run before session starts so it can

@@ -410,5 +410,5 @@
     document.removeEventListener('livewire:navigating', dispose);
   }
   document.addEventListener('livewire:navigating', dispose);
-  load(); var pollTimer = setInterval(load, 3000);
+  load(); var pollTimer = setInterval(function () { if (!document.hidden) load(); }, 3000);
 })();

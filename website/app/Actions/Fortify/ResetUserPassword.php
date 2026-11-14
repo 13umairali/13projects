@@ -29,7 +29,7 @@ class ResetUserPassword implements ResetsUserPasswords
         $user->forceFill(['password' => Hash::make($input['password'])])->save();
 
         if ($user->username) {
-            $this->mailbox->updatePassword($user->username, $input['password']);
+            $this->mailbox->updatePassword($user->email, $input['password']);
 
             EmailAccount::where('user_id', $user->id)
                 ->where('email', $user->email)

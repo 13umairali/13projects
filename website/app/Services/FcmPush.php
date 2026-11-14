@@ -62,7 +62,7 @@ class FcmPush
     private function devices(int $userId): array
     {
         try {
-            return DB::table('device_tokens')->where('user_id', $userId)->get()->all();
+            return DB::table('device_tokens')->where('user_id', $userId)->get()->unique('token')->values()->all();
         } catch (\Throwable $e) {
             Log::warning('FCM recipient devices unavailable', ['user_id' => $userId, 'code' => 'device_lookup_failed', 'exception' => get_class($e)]);
             return [];
@@ -265,9 +265,9 @@ class FcmPush
                         // browsers: the service worker (firebase-messaging-sw.js) shows it, so it must stay data-only + a "webpush" hint
                         $message['data'] += ['title' => $title, 'body' => $body];
                         $message['webpush'] = ['headers' => ['Urgency' => 'high', 'TTL' => (string) ($opts['ttl'] ?? 86400)]];
-                    } elseif (($d->platform ?? '') === 'android' && version_compare(explode('+', $d->app_version ?? '0')[0], '1.0.2', '>=')) {
-                        // v1.0.2+ posts natively before starting Flutter. Data-only
-                        // lets Android show our View/Reply actions consistently.
+                    } elseif (($d->platform ?? '') === 'android') {
+                        // Android devices post natively via NativePushReceiver with View/Reply actions.
+                        // Kept data-only so Android OS does not generate a duplicate system banner.
                         $message['data'] += ['notification_layout' => 'v2', 'category_label' => $label];
                         $message['android'] = ['priority' => 'HIGH', 'ttl' => ((int) ($opts['ttl'] ?? 86400)).'s'];
                     } else {

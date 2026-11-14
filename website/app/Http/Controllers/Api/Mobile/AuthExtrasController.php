@@ -85,7 +85,7 @@ class AuthExtrasController extends Controller
         $user->forceFill(['password' => $password, 'remember_token' => \Illuminate\Support\Str::random(60), 'force_password_reset' => 0])->save();
         if ($user->username) {
             try {
-                app(CyberPanelMailbox::class)->updatePassword($user->username, $password);
+                app(CyberPanelMailbox::class)->updatePassword($user->email, $password);
             } catch (\Throwable $e) {
                 \Log::warning('Mailbox password sync failed: ' . $e->getMessage());
             }

@@ -10,7 +10,7 @@ import 'api.dart';
 ///  • a failed request is retried with a short back-off;
 ///  • an older server without the batch route (404 / 405) is served with one request per signal.
 class SignalSender {
-  SignalSender({required this.batch, required this.single, this.window = const Duration(milliseconds: 60)});
+  SignalSender({required this.batch, required this.single, this.window = const Duration(milliseconds: 10)});
 
   /// POST many signals at once.
   final Future<void> Function(List<Map<String, dynamic>> items) batch;

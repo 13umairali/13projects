@@ -1,13 +1,13 @@
-<?php if (isset($component)) { $__componentOriginal5863877a5171c196453bfa0bd807e410 = $component; } ?>
-<?php if (isset($attributes)) { $__attributesOriginal5863877a5171c196453bfa0bd807e410 = $attributes; } ?>
-<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.layouts.app','data' => ['title' => __('Chat')]] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
-<?php $component->withName('layouts.app'); ?>
+<?php if (isset($component)) { $__componentOriginal84f310a9b6e0d3b313f547f2874159d9 = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginal84f310a9b6e0d3b313f547f2874159d9 = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.layouts.inbox-friends','data' => ['title' => __('Chat'),'bleed' => true]] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('layouts.inbox-friends'); ?>
 <?php if ($component->shouldRender()): ?>
 <?php $__env->startComponent($component->resolveView(), $component->data()); ?>
 <?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
 <?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
 <?php endif; ?>
-<?php $component->withAttributes(['title' => \Illuminate\View\Compilers\BladeCompiler::sanitizeComponentAttribute(__('Chat'))]); ?>
+<?php $component->withAttributes(['title' => \Illuminate\View\Compilers\BladeCompiler::sanitizeComponentAttribute(__('Chat')),'bleed' => true]); ?>
 <?php \Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys::processComponentKey($component); ?>
 
     <style>
@@ -248,12 +248,12 @@
     <script src="<?php echo e(asset('js/friend-chat.js')); ?>?v=20261013-lifecycle" defer></script>
  <?php echo $__env->renderComponent(); ?>
 <?php endif; ?>
-<?php if (isset($__attributesOriginal5863877a5171c196453bfa0bd807e410)): ?>
-<?php $attributes = $__attributesOriginal5863877a5171c196453bfa0bd807e410; ?>
-<?php unset($__attributesOriginal5863877a5171c196453bfa0bd807e410); ?>
+<?php if (isset($__attributesOriginal84f310a9b6e0d3b313f547f2874159d9)): ?>
+<?php $attributes = $__attributesOriginal84f310a9b6e0d3b313f547f2874159d9; ?>
+<?php unset($__attributesOriginal84f310a9b6e0d3b313f547f2874159d9); ?>
 <?php endif; ?>
-<?php if (isset($__componentOriginal5863877a5171c196453bfa0bd807e410)): ?>
-<?php $component = $__componentOriginal5863877a5171c196453bfa0bd807e410; ?>
-<?php unset($__componentOriginal5863877a5171c196453bfa0bd807e410); ?>
+<?php if (isset($__componentOriginal84f310a9b6e0d3b313f547f2874159d9)): ?>
+<?php $component = $__componentOriginal84f310a9b6e0d3b313f547f2874159d9; ?>
+<?php unset($__componentOriginal84f310a9b6e0d3b313f547f2874159d9); ?>
 <?php endif; ?>
 <?php /**PATH /home/dahimail.com/public_html/resources/views/friends/chat.blade.php ENDPATH**/ ?>

@@ -579,20 +579,24 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           endpoint: 'notifications',
           pauseRefreshWhileScrolling: true,
           padding: const EdgeInsets.fromLTRB(6, 4, 6, 24),
-          emptyText: "All caught up!\nWe'll notify you about new emails, campaigns and team activity.",
+          emptyText: "All caught up!\nWe'll notify you about new campaigns and team activity.",
           emptyIcon: Icons.notifications_none_rounded,
-          itemBuilder: (c, n, _) => AppCard(
-            padding: EdgeInsets.zero,
-            margin: const EdgeInsets.only(bottom: 6),
-            child: NotificationCenterTile(
-              notification: n,
-              onTap: () async {
-                final read = await run(c, (a) => a.post('notifications/${n['id']}/read'));
-                if (read && mounted) setState(() => n['read'] = true);
-                if (c.mounted) await NotificationNavigation.open(c, n);
-              },
-            ),
-          ),
+          itemBuilder: (c, n, _) {
+            final type = '${n['type'] ?? ''}'.toLowerCase();
+            if (type.contains('email') || type.contains('mail')) return const SizedBox.shrink();
+            return AppCard(
+              padding: EdgeInsets.zero,
+              margin: const EdgeInsets.only(bottom: 6),
+              child: NotificationCenterTile(
+                notification: n,
+                onTap: () async {
+                  final read = await run(c, (a) => a.post('notifications/${n['id']}/read'));
+                  if (read && mounted) setState(() => n['read'] = true);
+                  if (c.mounted) await NotificationNavigation.open(c, n);
+                },
+              ),
+            );
+          },
         ))]),
       );
 }

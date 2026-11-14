@@ -41,9 +41,11 @@ class NotifyService with WidgetsBindingObserver {
   /// Token registered and server push configured. Provider/device delivery still depends on connectivity and permissions.
   bool pushActive = false;
 
-  // Polling can observe the same chat immediately after its foreground push.
+  // Polling can observe the same chat/email immediately after its foreground push.
   final Set<String> _shownChatMessages = {};
   bool hasShownChatMessage(int id) => _shownChatMessages.contains('$id');
+  final Set<String> _shownEmailMessages = {};
+  bool hasShownEmailMessage(dynamic id) => _shownEmailMessages.contains('$id');
 
   /// Incremented when the user taps a notification – the shell opens the notification list.
   final ValueNotifier<int> tapped = ValueNotifier(0);
@@ -177,6 +179,11 @@ class NotifyService with WidgetsBindingObserver {
   bool _catOn(String c, AppPrefs p) => switch (c) { 'messages' => p.notifMessages, 'billing' => p.notifBilling, _ => p.notifActivity };
 
   Future<void> show({required int id, required String title, required String body, required String category, required AppPrefs prefs, Map? notification, bool foreground = false}) async {
+    final notifType = '${notification?['type'] ?? ''}'.toLowerCase();
+    // Never show banner notification when an email is sent by the user
+    if (notifType == 'email_sent' || notifType == 'email_delivered' || title.toLowerCase().contains('email accepted') || title.toLowerCase().contains('email sent')) {
+      return;
+    }
     if (!_ready) await init();
     final presentation = notification == null ? null : NotificationPresentation.from(notification);
     final sender = notification == null ? '' : NotificationPresentation.sender(notification);
@@ -254,6 +261,13 @@ class NotifyService with WidgetsBindingObserver {
 
   void showBanner(Map data) {
     if (state != AppLifecycleState.resumed) return;
+    final type = '${data['type'] ?? ''}'.toLowerCase();
+    final title = '${data['title'] ?? ''}'.toLowerCase();
+    final body = '${data['body'] ?? ''}'.toLowerCase();
+    // Never show banner notification when an email is sent
+    if (type.contains('sent') || type.contains('deliver') || title.contains('sent') || body.contains('sent') || title.contains('email accepted') || title.contains('message sent')) {
+      return;
+    }
     _bannerTimer?.cancel();
     banner.value = Map<String, dynamic>.from(data);
     _bannerTimer = Timer(const Duration(seconds: 6), dismissBanner);
@@ -273,13 +287,39 @@ class NotifyService with WidgetsBindingObserver {
   /// Native/OS banners already displayed while Dart was asleep must not be
   /// announced again when the foreground notification poll resumes.
   Future<void> rememberRemote(Map<String, dynamic> data, {String? messageId}) => _present(() async {
-    final key = '${data['notification_id'] ?? messageId ?? ''}${NotificationIdentity.emailVersion(data)}';
-    if (key.isEmpty || key.startsWith(':v')) return;
+    final notifId = '${data['notification_id'] ?? data['id'] ?? ''}'.trim();
+    final msgId = '${data['message_id'] ?? messageId ?? ''}'.trim();
+    final version = NotificationIdentity.emailVersion(data);
+    
+    final toRemember = <String>[];
+    if (notifId.isNotEmpty) {
+      toRemember.add(notifId);
+      if (version.isNotEmpty) toRemember.add('$notifId$version');
+    }
+    if (msgId.isNotEmpty) {
+      toRemember.add(msgId);
+      toRemember.add('email_msg:$msgId');
+      if (version.isNotEmpty) toRemember.add('email_msg:$msgId$version');
+    }
+    if (messageId != null && messageId.isNotEmpty && !toRemember.contains(messageId)) {
+      toRemember.add(messageId);
+    }
+    
+    if (toRemember.isEmpty) return;
+    
     final storage = SharedPreferencesAsync();
     final seen = await storage.getStringList('push_shown_ids') ?? [];
-    if (!seen.contains(key)) {
-      await storage.setStringList('push_shown_ids', [...seen.skip(seen.length > 99 ? seen.length - 99 : 0), key]);
+    final updated = {...seen, ...toRemember}.toList();
+    if (updated.length > 100) {
+      updated.removeRange(0, updated.length - 100);
     }
+    await storage.setStringList('push_shown_ids', updated);
+    
+    try {
+      final prefs = AppPrefs();
+      await prefs.load();
+      await prefs.rememberShown(toRemember);
+    } catch (_) {}
   });
 
   Future<void> showRemote(Map<String, dynamic> data, {String? messageId, bool foreground = false}) =>
@@ -288,6 +328,43 @@ class NotifyService with WidgetsBindingObserver {
   Future<void> _showRemote(Map<String, dynamic> data, {String? messageId, bool foreground = false}) async {
     final title = '${data['title'] ?? ''}';
     if (title.isEmpty || data['type'] == 'call' || data['type'] == 'call_cancel') return;
+    
+    // Fast-path 1: On Android, NativePushReceiver.kt handles OS notification delivery natively in background.
+    // If the app is in background or killed, NativePushReceiver ALREADY posted the OS system notification.
+    // The Flutter background isolate MUST NEVER post a duplicate OS banner!
+    if (!kIsWeb && Platform.isAndroid && !foreground) {
+      await rememberRemote(data, messageId: messageId);
+      return;
+    }
+
+    if (data['dm_native_shown'] == '1' || data['native_shown'] == '1' || data['dm_native_shown'] == true) {
+      await rememberRemote(data, messageId: messageId);
+      return;
+    }
+
+    final msgId = '${data['message_id'] ?? messageId ?? ''}'.trim();
+    final notifId = '${data['notification_id'] ?? data['id'] ?? ''}'.trim();
+    final type = '${data['type'] ?? ''}';
+    final isEmail = type.contains('email') || type.contains('mail');
+    if (isEmail && msgId.isNotEmpty && _shownEmailMessages.contains(msgId)) {
+      return;
+    }
+
+    // Fast-path 2: Check persistent boolean flags written by Android native layer (checking both un-prefixed and prefixed)
+    final storage = SharedPreferencesAsync();
+    if (notifId.isNotEmpty && (
+        await storage.getBool('shown_native_$notifId') == true ||
+        await storage.getBool('flutter.shown_native_$notifId') == true)) {
+      return;
+    }
+    if (msgId.isNotEmpty && (
+        await storage.getBool('shown_email_$msgId') == true ||
+        await storage.getBool('flutter.shown_email_$msgId') == true ||
+        await storage.getBool('shown_msg_$msgId') == true ||
+        await storage.getBool('flutter.shown_msg_$msgId') == true)) {
+      return;
+    }
+
     final prefs = AppPrefs();
     await prefs.load();
     final category = categoryOf(data);
@@ -297,9 +374,9 @@ class NotifyService with WidgetsBindingObserver {
     final key = notificationId.isNotEmpty ? '$notificationId$version' :
         '${messageId ?? '${data['type']}:${data['message_id'] ?? DateTime.now().microsecondsSinceEpoch}'}$version';
     if (notificationId.isNotEmpty && prefs.shownIds.contains('$notificationId$version')) return;
-    final storage = SharedPreferencesAsync();
+    if (await storage.getBool('shown_native_$key') == true || await storage.getBool('flutter.shown_native_$key') == true) return;
     final seen = await storage.getStringList('push_shown_ids') ?? [];
-    if (seen.contains(key)) return;
+    if (seen.contains(key) || (msgId.isNotEmpty && seen.contains('email_msg:$msgId'))) return;
     final id = key.codeUnits.fold<int>(0, (hash, c) => ((hash * 31) + c) & 0x7fffffff);
     if (foreground && inForeground && bannerHostReady) {
       // The open app uses the sender-avatar layout, with no duplicate OS banner.
@@ -311,7 +388,11 @@ class NotifyService with WidgetsBindingObserver {
       _shownChatMessages.add('${data['message_id']}');
       if (_shownChatMessages.length > 100) _shownChatMessages.remove(_shownChatMessages.first);
     }
-    await storage.setStringList('push_shown_ids', [...seen.skip(seen.length > 99 ? seen.length - 99 : 0), key]);
+    if (isEmail && msgId.isNotEmpty) {
+      _shownEmailMessages.add(msgId);
+      if (_shownEmailMessages.length > 100) _shownEmailMessages.remove(_shownEmailMessages.first);
+    }
+    await storage.setStringList('push_shown_ids', [...seen.skip(seen.length > 99 ? seen.length - 99 : 0), key, if (msgId.isNotEmpty) 'email_msg:$msgId']);
     if (data['notification_id'] != null) await prefs.rememberShown(['${data['notification_id']}$version', '${data['notification_id']}']);
   }
 
@@ -332,12 +413,22 @@ class NotifyService with WidgetsBindingObserver {
       await prefs.markBaseline();
       return;
     }
-    final fresh = [for (final n in unread) if (!shown.contains('${n['id']}')) n];
+    final fresh = [
+      for (final n in unread)
+        if (!shown.contains('${n['id']}') &&
+            !shown.any((k) =>
+                k == '${n['id']}' ||
+                k.startsWith('${n['id']}:v') ||
+                (n['message_id'] != null &&
+                    (k == '${n['message_id']}' ||
+                     k == 'email_msg:${n['message_id']}' ||
+                     k.startsWith('email_msg:${n['message_id']}:v')))))
+          n
+    ];
     if (fresh.isEmpty) return;
-    // Registration is not a delivery receipt. Let polling post a missing alert;
-    // native receipt IDs deduplicate a push that already reached Android.
-    // APNs owns iOS background banners; do not double-post them from polling.
-    if (pushActive && defaultTargetPlatform != TargetPlatform.android && state != AppLifecycleState.resumed) return;
+    // Registration with FCM / APNs delivers high-priority push alerts to both Android and iOS.
+    // Polling must never post a duplicate OS system banner while the app is in the background!
+    if (pushActive && state != AppLifecycleState.resumed) return;
 
     if (state == AppLifecycleState.resumed) {
       if (!prefs.inQuietHours) {
@@ -509,3 +600,155 @@ class NotifyService with WidgetsBindingObserver {
     if (_ready) await _plugin.cancelAll();
   }
 }
+
+/// Dynamic Super Admin connected "Undo Send" & Grace Period service for Flutter Mobile App.
+/// Fetches `undo_send_delay` and `undo_send_enabled` from `/inbox/api/config`
+/// and provides countdown banner / SnackBar with [UNDO] action.
+class EmailUndoService {
+  EmailUndoService._();
+  static final EmailUndoService I = EmailUndoService._();
+
+  bool enabled = true;
+  int delaySeconds = 4; // Dynamic default (e.g. 4s, 5s, 11s), synced from server /inbox/api/config
+  bool _initialized = false;
+  Timer? _activeTimer;
+  int _secondsRemaining = 0;
+
+  /// Sync settings with Super Admin config on server
+  Future<void> syncConfig([String? baseUrl]) async {
+    try {
+      final storage = SharedPreferencesAsync();
+      final cachedEnabled = await storage.getBool('undo_send_enabled');
+      final cachedDelay = await storage.getInt('undo_send_delay');
+      if (cachedEnabled != null) enabled = cachedEnabled;
+      if (cachedDelay != null && cachedDelay > 0) delaySeconds = cachedDelay;
+
+      final serverHost = baseUrl ??
+          await storage.getString('server_url') ??
+          await storage.getString('base_url') ??
+          await storage.getString('api_base_url');
+
+      if (serverHost != null && serverHost.isNotEmpty) {
+        final cleanBase = serverHost.endsWith('/') ? serverHost.substring(0, serverHost.length - 1) : serverHost;
+        final uri = Uri.parse('$cleanBase/inbox/api/config');
+        final response = await http.get(uri, headers: {
+          'Accept': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        }).timeout(const Duration(seconds: 4));
+
+        if (response.statusCode == 200) {
+          final res = jsonDecode(response.body);
+          if (res is Map) {
+            if (res['undo_send_enabled'] != null) {
+              enabled = res['undo_send_enabled'] == true || res['undo_send_enabled'] == 'true';
+              await storage.setBool('undo_send_enabled', enabled);
+            }
+            if (res['undo_send_delay'] != null) {
+              final parsed = int.tryParse('${res['undo_send_delay']}');
+              if (parsed != null && parsed >= 0) {
+                delaySeconds = parsed;
+                await storage.setInt('undo_send_delay', delaySeconds);
+              }
+            }
+          }
+        }
+      }
+      _initialized = true;
+    } catch (_) {
+      // Fallback to cached or defaults gracefully
+    }
+  }
+
+  /// Directly configure or update delay duration
+  void setDuration(int seconds, {bool? isEnabled}) {
+    if (seconds >= 0) delaySeconds = seconds;
+    if (isEnabled != null) enabled = isEnabled;
+    _initialized = true;
+  }
+
+  /// Dispatch an email with dynamic undo countdown buffer on Mobile UI
+  void sendWithUndo({
+    required BuildContext context,
+    required Future<void> Function() onSend,
+    required VoidCallback onUndone,
+    String? subject,
+  }) async {
+    if (!_initialized) await syncConfig();
+
+    if (!enabled || delaySeconds <= 0) {
+      // Direct send without delay - no banner notification shown as requested
+      await onSend();
+      return;
+    }
+
+    _activeTimer?.cancel();
+    _secondsRemaining = delaySeconds;
+    bool isUndone = false;
+
+    // Show initial dynamic snackbar with countdown and UNDO button
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+
+    void updateSnackBar() {
+      if (isUndone || !context.mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 1),
+          backgroundColor: const Color(0xFF202124),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          content: Row(
+            children: [
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFBBF24)),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                'Email sending in $_secondsRemaining seconds...',
+                style: const TextStyle(fontSize: 13, color: Colors.white, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
+          action: SnackBarAction(
+            label: 'UNDO',
+            textColor: const Color(0xFFFBBF24),
+            onPressed: () {
+              isUndone = true;
+              _activeTimer?.cancel();
+              onUndone();
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('Sending undone. Message kept as draft.'),
+                  duration: Duration(seconds: 3),
+                  behavior: SnackBarBehavior.floating,
+                  backgroundColor: Color(0xFF202124),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    updateSnackBar();
+
+    _activeTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      _secondsRemaining--;
+      if (isUndone) {
+        timer.cancel();
+        return;
+      }
+      if (_secondsRemaining > 0) {
+        updateSnackBar();
+      } else {
+        timer.cancel();
+        messenger.hideCurrentSnackBar();
+        await onSend();
+        // Removed self 'Email sent.' banner notification per user instruction
+      }
+    });
+  }
+}
+

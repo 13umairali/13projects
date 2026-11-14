@@ -1,4 +1,4 @@
-<div wire:poll.5s.visible class="chat-list">
+<div wire:poll.10s.visible class="chat-list">
     <header class="messenger-sidebar-header">
         <div class="flex items-center gap-2">
             @if($newChat)<button type="button" wire:click="closePicker" class="messenger-icon" aria-label="{{ __('Back to chats') }}"><x-icon name="arrow-left" class="w-5 h-5" /></button>@endif

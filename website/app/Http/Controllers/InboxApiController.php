@@ -80,9 +80,16 @@ class InboxApiController extends Controller
         // applied no extra filter and SoftDeletes filtered everything
         // back out).
         match ($folder) {
-            'inbox' => $query->whereIn('status', ['open', 'pending']),
+            // Inbox = conversations that contain something RECEIVED. An e-mail you only sent (a new
+            // message to someone) lives in Sent only, like Gmail / Outlook. A reply inside a received
+            // thread keeps the thread in the Inbox and is also listed in Sent.
+            'inbox' => $query->whereIn('status', ['open', 'pending'])
+                ->where(fn ($q) => $q->where('channel', '!=', 'email')
+                    ->orWhereHas('messages', fn ($m) => $m->where('direction', 'inbound'))),
+            // Sent = e-mail threads with a message you sent (an e-mail cancelled with Undo does not count).
             'sent' => $query->where('channel', 'email')
-                ->whereHas('messages', fn ($q) => $q->where('direction', 'outbound')),
+                ->whereHas('messages', fn ($q) => $q->where('direction', 'outbound')
+                    ->where(fn ($s) => $s->whereNull('schedule_status')->orWhere('schedule_status', '!=', 'cancelled'))),
             'starred' => $query->where('is_starred', true),
             'snoozed' => $query->where('status', 'snoozed'),
             'spam' => $query->where('status', 'spam'),
@@ -258,10 +265,10 @@ class InboxApiController extends Controller
 
         $messages = $baseQuery
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->skip($offset)
             ->take($limit)
             ->get()
-            ->reverse()
             ->values()
             ->map(fn (Message $m) => [
                 'id' => $m->id,
@@ -496,13 +503,15 @@ class InboxApiController extends Controller
         // Channel counts use the same open/pending filter as the Inbox
         // folder so the sidebar numbers add up (email+whatsapp+sms+…
         // should equal Inbox, not inflate it with snoozed/closed rows).
+        // "Received something" -- same rule as the Inbox folder list (sent-only e-mails are not Inbox).
+        $inbound = "EXISTS (SELECT 1 FROM messages WHERE messages.conversation_id = conversations.id AND messages.direction = 'inbound' AND messages.deleted_at IS NULL)";
         $stats = Conversation::where('workspace_id', $workspaceId)
             ->selectRaw("
-                SUM(CASE WHEN status IN ('open','pending') THEN 1 ELSE 0 END) as inbox,
+                SUM(CASE WHEN status IN ('open','pending') AND (channel <> 'email' OR {$inbound}) THEN 1 ELSE 0 END) as inbox,
                 SUM(CASE WHEN is_starred = 1 THEN 1 ELSE 0 END) as starred,
                 SUM(CASE WHEN status = 'snoozed' THEN 1 ELSE 0 END) as snoozed,
                 SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) as archive,
-                SUM(CASE WHEN channel = 'email'    AND status IN ('open','pending') THEN 1 ELSE 0 END) as ch_email,
+                SUM(CASE WHEN channel = 'email'    AND status IN ('open','pending') AND {$inbound} THEN 1 ELSE 0 END) as ch_email,
                 SUM(CASE WHEN channel = 'whatsapp' AND status IN ('open','pending') THEN 1 ELSE 0 END) as ch_whatsapp,
                 SUM(CASE WHEN channel = 'sms'      AND status IN ('open','pending') THEN 1 ELSE 0 END) as ch_sms,
                 SUM(CASE WHEN channel = 'telegram' AND status IN ('open','pending') THEN 1 ELSE 0 END) as ch_telegram,
@@ -516,7 +525,8 @@ class InboxApiController extends Controller
         // status field, so it can't be folded into the SUM(CASE) above.
         $sentCount = Conversation::where('workspace_id', $workspaceId)
             ->where('channel', 'email')
-            ->whereHas('messages', fn ($q) => $q->where('direction', 'outbound'))
+            ->whereHas('messages', fn ($q) => $q->where('direction', 'outbound')
+                ->where(fn ($s) => $s->whereNull('schedule_status')->orWhere('schedule_status', '!=', 'cancelled')))
             ->count();
 
         return response()->json([
@@ -942,6 +952,10 @@ class InboxApiController extends Controller
             ->whereIn('status', ['connected', 'error'])
             ->get();
 
+        // Every open tab / device asks every few seconds and each call opens an IMAP session. Right after a
+        // sync that found nothing more to fetch, leave that account alone for a few seconds.
+        $accounts = $accounts->reject(fn ($a) => \Illuminate\Support\Facades\Cache::has('inbox_sync_idle:' . $a->id))->values();
+
         if ($accounts->isEmpty()) {
             return response()->json(['synced' => 0, 'has_more' => false]);
         }
@@ -961,7 +975,12 @@ class InboxApiController extends Controller
             try {
                 [$count, $more] = $syncService->syncBatch($account, $perCall);
                 $totalSynced += $count;
-                if ($more) $hasMore = true;
+                if ($more) {
+                    $hasMore = true;
+                    \Illuminate\Support\Facades\Cache::forget('inbox_sync_idle:' . $account->id);
+                } else {
+                    \Illuminate\Support\Facades\Cache::put('inbox_sync_idle:' . $account->id, 1, 8);
+                }
 
                 // Fire MessageReceived for inbound messages saved in this batch
                 // so workflows/AI/auto-reply trigger from inbox-driven syncs too,
@@ -1244,5 +1263,20 @@ class InboxApiController extends Controller
             ]);
 
         return response()->json($accounts);
+    }
+
+    /**
+     * Expose client settings including Super Admin Undo Send controls
+     * to Web and Mobile applications.
+     */
+    public function config(): JsonResponse
+    {
+        return response()->json([
+            'undo_send_enabled' => \App\Models\SystemSetting::get('undo_send_enabled', 'true') === 'true',
+            'undo_send_delay'   => (int) \App\Models\SystemSetting::get('undo_send_delay', 4),
+            // Effective window: 0 when the Super Admin switched Undo Send off.
+            'undo_send_seconds' => \App\Support\UndoSendPolicy::seconds(),
+            'site_name'         => \App\Models\SystemSetting::get('site_name', 'Dahimail'),
+        ]);
     }
 }

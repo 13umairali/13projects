@@ -10,7 +10,7 @@ return [
     'username' => 'email',
     'email' => 'email',
     'views' => true,
-    'home' => '/dashboard',
+    'home' => '/inbox',
     'prefix' => '',
     'domain' => null,
     'limiters' => [
@@ -19,11 +19,11 @@ return [
         'registration' => 'registration',
     ],
     'redirects' => [
-        'login' => '/dashboard',
+        'login' => '/inbox',
         'logout' => '/login',
         'password-confirmation' => null,
         'register' => '/onboarding/step-1',
-        'email-verification' => '/dashboard',
+        'email-verification' => '/inbox',
         'password-reset' => '/login',
     ],
     'features' => [

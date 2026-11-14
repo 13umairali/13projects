@@ -28,28 +28,60 @@ class SystemSetting extends Model
     ];
 
     /**
+     * Per-request copy of the settings table. The service provider and every layout read dozens of
+     * settings on EVERY request (including the 1-second call / chat polls); before, each read was a cache
+     * lookup (a database query with the database cache driver) plus unserializing the whole table and
+     * decrypting again. Kept on the container, so it also resets for every request and every test.
+     */
+    private static function memo(): \ArrayObject
+    {
+        $app = app();
+        if (! $app->bound('dahi.settings.memo')) {
+            $app->instance('dahi.settings.memo', new \ArrayObject(['all' => null, 'plain' => []]));
+        }
+
+        return $app->make('dahi.settings.memo');
+    }
+
+    private static function allSettings(): array
+    {
+        $memo = static::memo();
+        if ($memo['all'] === null) {
+            $memo['all'] = Cache::remember('system_settings_all', 60, function () {
+                try {
+                    return DB::table('system_settings')->pluck('value', 'key')->toArray();
+                } catch (\Exception) {
+                    return [];
+                }
+            });
+        }
+
+        return $memo['all'];
+    }
+
+    /**
      * Retrieve a setting value with optional default.
-     * Results are cached for 60 seconds to avoid repeated DB hits.
+     * Cached for 60 seconds (shared) and kept in memory for the rest of the request.
      */
     public static function get(string $key, mixed $default = ''): string
     {
-        $all = Cache::remember('system_settings_all', 60, function () {
-            try {
-                return DB::table('system_settings')->pluck('value', 'key')->toArray();
-            } catch (\Exception) {
-                return [];
-            }
-        });
+        $value = static::allSettings()[$key] ?? $default;
 
-        $value = $all[$key] ?? $default;
-
-        // Decrypt encrypted values
+        // Decrypt encrypted values (once per request)
         if (in_array($key, static::ENCRYPTED_KEYS) && !empty($value) && $value !== $default) {
-            try {
-                $value = decrypt($value);
-            } catch (\Exception) {
-                // Value may not be encrypted yet (legacy), return as-is
+            $memo = static::memo();
+            $plain = $memo['plain'];
+            $raw = (string) $value;
+            if (! isset($plain[$key]) || $plain[$key][0] !== $raw) {
+                try {
+                    $plain[$key] = [$raw, decrypt($raw)];
+                } catch (\Exception) {
+                    // Value may not be encrypted yet (legacy), return as-is
+                    $plain[$key] = [$raw, $raw];
+                }
+                $memo['plain'] = $plain;
             }
+            $value = $plain[$key][1];
         }
 
         return (string) $value;
@@ -72,6 +104,7 @@ class SystemSetting extends Model
         );
 
         Cache::forget('system_settings_all');
+        static::forgetMemo();
     }
 
     /**
@@ -89,5 +122,13 @@ class SystemSetting extends Model
     public static function clearCache(): void
     {
         Cache::forget('system_settings_all');
+        static::forgetMemo();
+    }
+
+    private static function forgetMemo(): void
+    {
+        $memo = static::memo();
+        $memo['all'] = null;
+        $memo['plain'] = [];
     }
 }

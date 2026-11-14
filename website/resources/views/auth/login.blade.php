@@ -17,14 +17,14 @@
         {{-- Username only: "@domain" is added automatically (same as registration). The field is still posted as "email"
              (Fortify's credential field); a full address typed by the user is accepted too. --}}
         <div x-data="{ v: @js(old('email', '')) }">
-            <label for="email" class="block text-sm font-medium text-muted mb-1">{{ __('Username') }}</label>
+            <label for="email" class="block text-sm font-medium text-muted mb-1">{{ __('Username or email') }}</label>
             <div class="relative">
                 <input id="email" type="text" name="email" required autofocus x-model="v"
                        autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"
                        x-on:input="v = v.toLowerCase()"
                        :class="v.indexOf('@') === -1 ? 'pr-40' : ''"
                        class="input @error('email') !border-danger !ring-danger/20 @enderror"
-                       placeholder="{{ __('username') }}">
+                       placeholder="{{ __('username or email') }}">
                 <span x-show="v.indexOf('@') === -1" class="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted pointer-events-none">{{ '@' . config('dahify.domain') }}</span>
             </div>
             @error('email') <p class="mt-1 text-xs text-danger">{{ $message }}</p> @enderror

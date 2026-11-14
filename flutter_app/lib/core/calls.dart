@@ -1,6 +1,7 @@
 import 'utility_notice.dart';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -227,8 +228,20 @@ class CallSession extends ChangeNotifier {
       }
     });
     _sig?.cancel();
-    _sig = Timer.periodic(const Duration(milliseconds: 350), (_) => _pull());
+    _scheduleSigPull();
     _pull();
+  }
+
+  /// Signalling pull: quick while the call is being set up, relaxed once it is connected (hang-ups and new signals
+  /// also arrive through the realtime socket; this is the safety net). It used to run every 100 ms for the whole call,
+  /// i.e. several requests per second per phone.
+  void _scheduleSigPull() {
+    if (_closed) return;
+    _sig?.cancel();
+    _sig = Timer(Duration(milliseconds: state == 'connected' ? 2000 : 250), () async {
+      await _pull();
+      _scheduleSigPull();
+    });
   }
 
   Future<void> _pull() async {
@@ -482,7 +495,10 @@ class CallManager with WidgetsBindingObserver {
     // so this general poll slows to every 5 s (events still trigger it at once through _tick()).
     _poll = Timer.periodic(const Duration(seconds: 1), (_) {
       final inCall = inRoom || active != null || RoomHost.I.engine != null;
-      if (inCall && DateTime.now().difference(_lastTickAt) < const Duration(seconds: 5)) return;
+      // Idle: the realtime socket pushes new calls, so this safety-net poll relaxes to 10 s while it is connected
+      // (2 s when it is not). In a call it stays at 5 s as before.
+      final gap = inCall ? const Duration(seconds: 5) : (Realtime.I.isConnected ? const Duration(seconds: 10) : const Duration(seconds: 2));
+      if (DateTime.now().difference(_lastTickAt) < gap) return;
       _tick();
     });
     Future.microtask(_tick); // a call that is already ringing shows at once (e.g. opened from the notification)
@@ -820,14 +836,36 @@ class CallManager with WidgetsBindingObserver {
   Future<void> startVideoCall(BuildContext context, int friendId, String name, {bool audioOnly = false, String? avatar}) async {
     final s = _session;
     if (s == null || active != null || inRoom) return;
+    HapticFeedback.mediumImpact();
+    unawaited(CallAudio().prepare().catchError((_) {}));
+
+    bool navigating = false;
+    unawaited(showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        content: Row(children: [
+          const CircularProgressIndicator(strokeWidth: 2.5),
+          const SizedBox(width: 20),
+          Expanded(child: Text('Calling ${name.isEmpty ? 'friend' : name}…', style: const TextStyle(fontWeight: FontWeight.w600))),
+        ]),
+      ),
+    ));
+
     try {
       final raw = await Api(s).post('friends/$friendId/video-call', {'audio_only': audioOnly});
       final data = raw is Map ? raw['data'] : null;
       final code = data is Map ? data['meeting'] : null;
       if (code == null) throw ApiException(422, raw is Map ? '${raw['message'] ?? 'Could not start the video call'}' : 'Could not start the video call');
       _trackReachability(s, '$code', friendId, data);
-      if (context.mounted) await Navigator.of(context).push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => MeetingRoomPage(code: '$code', title: name.isEmpty ? '${audioOnly ? 'Audio' : 'Video'} call' : '${audioOnly ? 'Audio' : 'Video'} call with $name', autoJoin: true, audioOnly: audioOnly, call: true, peerAvatar: avatar)));
+      
+      navigating = true;
+      if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        await Navigator.of(context).push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => MeetingRoomPage(code: '$code', title: name.isEmpty ? '${audioOnly ? 'Audio' : 'Video'} call' : '${audioOnly ? 'Audio' : 'Video'} call with $name', autoJoin: true, audioOnly: audioOnly, call: true, peerAvatar: avatar)));
+      }
     } on ApiException catch (e) {
+      if (!navigating && context.mounted) Navigator.of(context, rootNavigator: true).pop();
       if (context.mounted) UtilityNotice.show(context, e.message, error: true);
     }
   }

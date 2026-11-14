@@ -1,4 +1,4 @@
-<x-layouts.app :title="__('Call history')">
+<x-layouts.inbox-friends :title="__('Call history')">
     @php($calls = app(\App\Services\Friends\FriendCallService::class)->history(auth()->user()))
     @php($calls = request('user_id') ? array_values(array_filter($calls, fn ($call) => $call['peer']['id'] === (int) request('user_id'))) : $calls)
     <div class="max-w-3xl mx-auto space-y-4">
@@ -29,4 +29,4 @@
     </div>
     <script src="{{ asset('js/call-tones.js') }}?v=20261021-sounds" defer></script>
     <script src="{{ asset('js/friend-call.js') }}?v=20261021-saas" defer></script>
-</x-layouts.app>
+</x-layouts.inbox-friends>

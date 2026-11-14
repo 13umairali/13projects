@@ -1,5 +1,83 @@
+@php
+    $pastelAvatarClasses = [
+        'avatar-pastel-sky',
+        'avatar-pastel-amber',
+        'avatar-pastel-emerald',
+        'avatar-pastel-indigo',
+        'avatar-pastel-teal',
+        'avatar-pastel-rose',
+        'avatar-pastel-orange',
+        'avatar-pastel-violet',
+        'avatar-pastel-cyan',
+        'avatar-pastel-purple',
+    ];
+    $avatarColorFor = function($str) use ($pastelAvatarClasses) {
+        $hash = abs(crc32((string) $str));
+        return $pastelAvatarClasses[$hash % count($pastelAvatarClasses)];
+    };
+    $undoSendEnabled = \App\Models\SystemSetting::get('undo_send_enabled', 'true') === 'true';
+    $undoSendDelay = (int) \App\Models\SystemSetting::get('undo_send_delay', 4);
+@endphp
 <div class="flex-1 flex min-w-0 min-h-0 h-full bg-[#07090e] overflow-hidden" wire:poll.5s.visible="pollMessages"
-     x-data="{ actionsDrop: false, snoozeOpen: false, rightPanel: false }">
+     x-data="{ 
+         actionsDrop: false, 
+         snoozeOpen: false, 
+         rightPanel: false,
+         sortOrder: 'newest',
+         allExpanded: false,
+         expandedMsgIds: {},
+         toMeOpen: {},
+         quotedOpen: {},
+         composerOpen: false,
+         toggleCard(id) {
+             this.expandedMsgIds[id] = !this.expandedMsgIds[id];
+         },
+         isCardExpanded(id, isLast) {
+             if (this.allExpanded) return true;
+             if (this.expandedMsgIds[id] !== undefined) return this.expandedMsgIds[id];
+             return isLast;
+         },
+         undoSendEnabled: {{ $undoSendEnabled ? 'true' : 'false' }},
+         undoSendDelay: parseInt(localStorage.getItem('dahimail_undo_delay') || '{{ (int) $undoSendDelay }}', 10) || 4,
+         undoToast: { show: false, message: '', counting: false, timer: null, secondsLeft: 0, pendingCallback: null },
+         triggerSendWithUndo(sendCallback) {
+             const rawStored = localStorage.getItem('dahimail_undo_delay');
+             const delay = rawStored !== null ? (parseInt(rawStored, 10) || 0) : parseInt(this.undoSendDelay, 10);
+             if (!this.undoSendEnabled || delay <= 0 || isNaN(delay)) {
+                 if (typeof sendCallback === 'function') sendCallback();
+                 return;
+             }
+             if (this.undoToast.timer) clearInterval(this.undoToast.timer);
+             this.undoToast.secondsLeft = delay;
+             this.undoToast.counting = true;
+             this.undoToast.message = 'Email sending in ' + this.undoToast.secondsLeft + ' seconds...';
+             this.undoToast.show = true;
+             this.undoToast.pendingCallback = sendCallback;
+             this.undoToast.timer = setInterval(() => {
+                 this.undoToast.secondsLeft--;
+                 if (this.undoToast.secondsLeft > 0) {
+                     this.undoToast.message = 'Email sending in ' + this.undoToast.secondsLeft + ' seconds...';
+                 } else {
+                     clearInterval(this.undoToast.timer);
+                     this.undoToast.counting = false;
+                     this.undoToast.message = 'Email sent.';
+                     if (this.undoToast.pendingCallback) {
+                         this.undoToast.pendingCallback();
+                         this.undoToast.pendingCallback = null;
+                     }
+                     setTimeout(() => { this.undoToast.show = false; }, 4000);
+                 }
+             }, 1000);
+         },
+         cancelUndoSend() {
+             if (this.undoToast.timer) clearInterval(this.undoToast.timer);
+             this.undoToast.counting = false;
+             this.undoToast.pendingCallback = null;
+             this.undoToast.message = 'Sending undone. Draft restored.';
+             this.composerOpen = true;
+             setTimeout(() => { this.undoToast.show = false; }, 3500);
+         }
+     }">
 
     @if(!$conversation)
     {{-- Empty state: select a conversation --}}
@@ -34,158 +112,164 @@
         </div>
         @endif
 
-        {{-- Header actions --}}
-        <div class="h-12 flex items-center px-6 justify-between pt-2 z-10 w-full shrink-0">
-            <div class="flex items-center gap-2 flex-1">
-                {{-- Back button (mobile) --}}
-                <button wire:click="$dispatch('close-conversation')" class="md:hidden p-1 text-gray-400 hover:text-gray-200 rounded-md" aria-label="Back">
+        {{-- Gmail-Style Action Toolbar (Sticky Top) --}}
+        <div class="h-12 border-b border-[#232736] bg-[#0c0e14]/95 backdrop-blur-md flex items-center px-4 justify-between z-10 w-full shrink-0">
+            <div class="flex items-center gap-1 sm:gap-2">
+                {{-- Back button (Gmail style) --}}
+                <button wire:click="$dispatch('close-conversation')" class="p-2 text-gray-400 hover:text-gray-100 hover:bg-white/5 rounded-full transition" title="{{ __('Back to inbox') }}">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
                 </button>
 
-                {{-- More actions button --}}
+                <div class="h-4 w-px bg-white/10 mx-1 hidden sm:block"></div>
+
+                {{-- Archive --}}
+                <button wire:click="closeConversation" class="p-2 text-gray-400 hover:text-gray-100 hover:bg-white/5 rounded-full transition" title="{{ __('Archive') }}">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+                </button>
+
+                {{-- Report Spam --}}
+                <button wire:click="moveToSpam" class="p-2 text-gray-400 hover:text-amber-400 hover:bg-white/5 rounded-full transition" title="{{ __('Report spam') }}">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </button>
+
+                {{-- Delete / Move to Trash --}}
+                <button wire:click="moveToTrash" wire:confirm="Move this conversation to trash?" class="p-2 text-gray-400 hover:text-red-400 hover:bg-white/5 rounded-full transition" title="{{ __('Delete') }}">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+
+                <div class="h-4 w-px bg-white/10 mx-1 hidden sm:block"></div>
+
+                {{-- Mark as unread --}}
+                <button wire:click="markAsUnread" class="p-2 text-gray-400 hover:text-gray-100 hover:bg-white/5 rounded-full transition" title="{{ __('Mark as unread') }}">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                </button>
+
+                {{-- Snooze --}}
+                <div class="relative" @mouseenter="snoozeOpen = true" @mouseleave="snoozeOpen = false">
+                    <button class="p-2 text-gray-400 hover:text-gray-100 hover:bg-white/5 rounded-full transition" title="{{ __('Snooze') }}">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    </button>
+                    <div x-show="snoozeOpen" x-transition
+                         class="absolute left-0 top-full mt-1 w-48 bg-[#1a1d27]/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.5)] py-1.5 z-50"
+                         style="display: none;">
+                        <button wire:click="snoozeConversation('1h')" @click="snoozeOpen = false" class="w-full text-left px-3 py-1.5 text-[12px] text-gray-300 hover:bg-white/5 hover:text-white transition">{{ __('1 hour') }}</button>
+                        <button wire:click="snoozeConversation('3h')" @click="snoozeOpen = false" class="w-full text-left px-3 py-1.5 text-[12px] text-gray-300 hover:bg-white/5 hover:text-white transition">{{ __('3 hours') }}</button>
+                        <button wire:click="snoozeConversation('tomorrow')" @click="snoozeOpen = false" class="w-full text-left px-3 py-1.5 text-[12px] text-gray-300 hover:bg-white/5 hover:text-white transition">{{ __('Tomorrow 9 AM') }}</button>
+                        <button wire:click="snoozeConversation('next_week')" @click="snoozeOpen = false" class="w-full text-left px-3 py-1.5 text-[12px] text-gray-300 hover:bg-white/5 hover:text-white transition">{{ __('Next Monday') }}</button>
+                    </div>
+                </div>
+
+                <div class="h-4 w-px bg-white/10 mx-1 hidden sm:block"></div>
+
+                {{-- Star toggle --}}
+                <button wire:click="toggleStar" class="p-2 text-gray-400 hover:text-yellow-400 hover:bg-white/5 rounded-full transition" title="{{ $conversation->is_starred ? __('Unstar') : __('Star') }}">
+                    <svg class="w-4 h-4 {{ $conversation->is_starred ? 'text-yellow-400 fill-yellow-400' : '' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/></svg>
+                </button>
+
+                {{-- More options dropdown --}}
                 <div class="relative" @click.away="actionsDrop = false">
-                    <button @click="actionsDrop = !actionsDrop"
-                            class="w-6 h-6 rounded-full border border-[#2d3039] bg-[#1a1d27] hover:bg-white/10 flex items-center justify-center text-gray-400 transition">
-                        <x-icon name="more-horizontal" class="w-3 h-3" />
+                    <button @click="actionsDrop = !actionsDrop" class="p-2 text-gray-400 hover:text-gray-100 hover:bg-white/5 rounded-full transition" title="{{ __('More actions') }}">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z"/></svg>
                     </button>
                     <div x-show="actionsDrop" x-transition
-                         class="absolute left-0 top-full mt-1 z-50 w-56 bg-[#1a1d27]/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_15px_40px_rgba(0,0,0,0.6)] py-1.5"
+                         class="absolute left-0 top-full mt-1 z-50 w-52 bg-[#1a1d27]/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_15px_40px_rgba(0,0,0,0.6)] py-1.5"
                          style="display: none;">
-
-                        {{-- Star --}}
-                        <button wire:click="toggleStar" @click="actionsDrop = false"
-                                class="w-full text-left px-3 py-2 text-[12px] font-medium text-gray-300 hover:bg-white/5 hover:text-white transition flex items-center gap-2.5">
-                            <x-icon name="star" class="w-3.5 h-3.5 shrink-0 {{ $conversation->is_starred ? 'text-yellow-400 fill-yellow-400' : 'text-gray-500' }}" />
-                            {{ $conversation->is_starred ? __('Unstar') : __('Star') }}
-                        </button>
-
-                        {{-- Snooze submenu --}}
-                        <div class="relative" @mouseenter="snoozeOpen = true" @mouseleave="snoozeOpen = false">
-                            <button class="w-full text-left px-3 py-2 text-[12px] font-medium text-gray-300 hover:bg-white/5 hover:text-white transition flex items-center justify-between">
-                                <span class="flex items-center gap-2.5">
-                                    <x-icon name="clock" class="w-3.5 h-3.5 text-gray-500 shrink-0" />
-                                    {{ __('Snooze') }}
-                                </span>
-                                <svg class="w-3 h-3 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                            </button>
-                            <div x-show="snoozeOpen" x-transition
-                                 class="absolute left-full top-0 ml-1 w-48 bg-[#1a1d27]/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.5)] py-1.5 z-50"
-                                 style="display: none;">
-                                <button wire:click="snoozeConversation('1h')" @click="actionsDrop = false" class="w-full text-left px-3 py-1.5 text-[12px] text-gray-300 hover:bg-white/5 hover:text-white transition">{{ __('1 hour') }}</button>
-                                <button wire:click="snoozeConversation('3h')" @click="actionsDrop = false" class="w-full text-left px-3 py-1.5 text-[12px] text-gray-300 hover:bg-white/5 hover:text-white transition">{{ __('3 hours') }}</button>
-                                <button wire:click="snoozeConversation('tomorrow')" @click="actionsDrop = false" class="w-full text-left px-3 py-1.5 text-[12px] text-gray-300 hover:bg-white/5 hover:text-white transition">{{ __('Tomorrow 9 AM') }}</button>
-                                <button wire:click="snoozeConversation('next_week')" @click="actionsDrop = false" class="w-full text-left px-3 py-1.5 text-[12px] text-gray-300 hover:bg-white/5 hover:text-white transition">{{ __('Next Monday') }}</button>
-                            </div>
-                        </div>
-
-                        <div class="h-px bg-white/5 my-1.5"></div>
-
-                        {{-- Close/Reopen --}}
                         @if($conversation->status !== 'closed')
-                        <button wire:click="closeConversation" @click="actionsDrop = false"
-                                class="w-full text-left px-3 py-2 text-[12px] font-medium text-gray-300 hover:bg-white/5 hover:text-white transition flex items-center gap-2.5">
-                            <x-icon name="check" class="w-3.5 h-3.5 text-green-400 shrink-0" />
-                            {{ __('Close conversation') }}
+                        <button wire:click="closeConversation" @click="actionsDrop = false" class="w-full text-left px-3 py-2 text-[12px] text-gray-300 hover:bg-white/5 hover:text-white transition flex items-center gap-2">
+                            <x-icon name="check" class="w-3.5 h-3.5 text-green-400 shrink-0" /> {{ __('Close conversation') }}
                         </button>
                         @else
-                        <button wire:click="reopenConversation" @click="actionsDrop = false"
-                                class="w-full text-left px-3 py-2 text-[12px] font-medium text-gray-300 hover:bg-white/5 hover:text-white transition flex items-center gap-2.5">
-                            <x-icon name="refresh-cw" class="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                            {{ __('Reopen conversation') }}
+                        <button wire:click="reopenConversation" @click="actionsDrop = false" class="w-full text-left px-3 py-2 text-[12px] text-gray-300 hover:bg-white/5 hover:text-white transition flex items-center gap-2">
+                            <x-icon name="refresh-cw" class="w-3.5 h-3.5 text-blue-400 shrink-0" /> {{ __('Reopen conversation') }}
                         </button>
                         @endif
-
-                        <button wire:click="moveToSpam" @click="actionsDrop = false"
-                                class="w-full text-left px-3 py-2 text-[12px] font-medium text-gray-300 hover:bg-white/5 hover:text-white transition flex items-center gap-2.5">
-                            <x-icon name="alert-triangle" class="w-3.5 h-3.5 text-orange-400 shrink-0" />
-                            {{ __('Move to spam') }}
+                        <button wire:click="moveToSpam" @click="actionsDrop = false" class="w-full text-left px-3 py-2 text-[12px] text-gray-300 hover:bg-white/5 hover:text-white transition flex items-center gap-2">
+                            <x-icon name="alert-triangle" class="w-3.5 h-3.5 text-orange-400 shrink-0" /> {{ __('Move to spam') }}
                         </button>
-
-                        <button wire:click="moveToTrash" wire:confirm="Move this conversation to trash?" @click="actionsDrop = false"
-                                class="w-full text-left px-3 py-2 text-[12px] font-medium text-red-400 hover:bg-red-500/10 hover:text-red-300 transition flex items-center gap-2.5">
-                            <x-icon name="trash" class="w-3.5 h-3.5 shrink-0" />
-                            {{ __('Move to trash') }}
+                        <button wire:click="moveToTrash" wire:confirm="Move this conversation to trash?" @click="actionsDrop = false" class="w-full text-left px-3 py-2 text-[12px] text-red-400 hover:bg-red-500/10 transition flex items-center gap-2">
+                            <x-icon name="trash" class="w-3.5 h-3.5 shrink-0" /> {{ __('Move to trash') }}
                         </button>
                     </div>
-                </div>
-
-                {{-- Contact name + status --}}
-                <div class="flex items-center gap-2 min-w-0 ml-2">
-                    @php
-                        $avatarColors = ['bg-pink-500/20 text-pink-400', 'bg-blue-500/20 text-blue-400', 'bg-emerald-500/20 text-emerald-400', 'bg-amber-500/20 text-amber-400', 'bg-violet-500/20 text-violet-400'];
-                        $colorIndex = ($conversation->contact_id ?? 0) % count($avatarColors);
-                    @endphp
-                    <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 {{ $avatarColors[$colorIndex] }}">
-                        {{ $conversation->contact?->initials ?? '??' }}
-                    </div>
-                    <span class="text-[13px] font-semibold text-gray-200 truncate">{{ $conversation->contact?->full_name ?? __('Unknown') }}</span>
-
-                    {{-- Status --}}
-                    @php
-                    $statusColors = [
-                        'open' => 'bg-green-500/10 text-green-400 border-green-500/20',
-                        'closed' => 'bg-white/5 text-gray-500 border-white/10',
-                        'pending' => 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20',
-                        'snoozed' => 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-                        'spam' => 'bg-orange-500/10 text-orange-400 border-orange-500/20',
-                    ];
-                    $sColor = $statusColors[$conversation->status] ?? $statusColors['open'];
-                    @endphp
-                    <span class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium rounded-full border {{ $sColor }}">
-                        <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
-                        {{ ucfirst($conversation->status) }}
-                    </span>
-
-                    {{-- Channel --}}
-                    <span class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium rounded-full bg-white/5 text-gray-500 border border-white/10">
-                        <x-icon name="mail" class="w-[10px] h-[10px]" />
-                        {{ ucfirst($conversation->channel ?? __('Email')) }}
-                    </span>
                 </div>
             </div>
-            <div class="flex items-center gap-1">
-                {{-- Toggle right panel --}}
-                <button @click="rightPanel = !rightPanel" class="p-1 rounded transition" :class="rightPanel ? 'text-blue-400' : 'text-gray-400 hover:text-blue-400'" title="{{ __('Details') }}">
-                    <x-icon name="panel-right" class="w-[18px] h-[18px] stroke-[2]" />
+
+            {{-- Right: Gmail Thread Controls: Sorting, Expand All, Pagination, Details Panel --}}
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                {{-- Thread Sorting Toggle (Gmail-style) --}}
+                <button type="button" @click="sortOrder = (sortOrder === 'newest' ? 'oldest' : 'newest')"
+                        class="px-2.5 py-1 text-xs rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white border border-white/10 transition flex items-center gap-1.5"
+                        :title="sortOrder === 'newest' ? '{{ __('Currently showing newest first. Click to sort oldest first.') }}' : '{{ __('Currently showing oldest first. Click to sort newest first.') }}'">
+                    <svg class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
+                    <span class="text-[11px] font-medium" x-text="sortOrder === 'newest' ? '{{ __('Newest first') }}' : '{{ __('Oldest first') }}'"></span>
+                </button>
+
+                {{-- Expand / Collapse All Toggle --}}
+                <button type="button" @click="allExpanded = !allExpanded"
+                        class="p-1.5 rounded-lg text-gray-400 hover:text-gray-100 hover:bg-white/5 transition"
+                        :title="allExpanded ? '{{ __('Collapse earlier messages') }}' : '{{ __('Expand all messages') }}'">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+                </button>
+
+                <div class="h-4 w-px bg-white/10 mx-1 hidden sm:block"></div>
+
+                <span class="text-xs text-gray-400 font-medium hidden sm:inline">{{ $messages->count() }} {{ __('messages') }}</span>
+                <button @click="rightPanel = !rightPanel" class="p-1.5 rounded-lg transition" :class="rightPanel ? 'text-blue-400 bg-blue-500/10' : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'" title="{{ __('Toggle Details') }}">
+                    <x-icon name="panel-right" class="w-[18px] h-[18px]" />
                 </button>
             </div>
         </div>
 
-        {{-- Content Area Scrollable --}}
+        {{-- Content Area Scrollable (Gmail Layout) --}}
         <div class="flex-1 min-h-0 overflow-y-auto" id="messages-container" aria-live="polite" aria-relevant="additions">
-            <div class="px-6 pt-4 pb-6 text-gray-300 antialiased font-sans">
+            <div class="max-w-5xl mx-auto px-6 pt-5 pb-8 text-gray-200 antialiased font-sans space-y-6">
 
-                {{-- Subject + AI Recap button --}}
-                <div class="flex items-start justify-between gap-3 mb-6">
-                    <h1 class="text-[26px] font-bold text-gray-100 font-sans flex-1 min-w-0">
-                        {{ $conversation->subject ?? __('(no subject)') }}
-                    </h1>
-                    {{-- AI Recap — generates a 2-line summary of the entire
-                         thread so an agent can catch up instantly. Cached
-                         for 30 min server-side so re-clicking on an
-                         unchanged thread is free. --}}
-                    @if($this->isAiConfigured)
-                    <button wire:click="summarizeThread"
-                            wire:loading.attr="disabled"
-                            wire:target="summarizeThread"
-                            type="button"
-                            class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold text-brand bg-brand/10 border border-brand/20 hover:bg-brand/20 transition disabled:opacity-60 disabled:cursor-wait"
-                            title="{{ __('Get a 2-line AI summary of this thread') }}">
-                        <svg wire:loading.remove wire:target="summarizeThread"
-                             class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                  d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m12.728 12.728l-.707-.707M5.636 18.364l.707-.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
-                        </svg>
-                        <svg wire:loading wire:target="summarizeThread"
-                             class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
-                            <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"/>
-                            <path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
-                        </svg>
-                        <span wire:loading.remove wire:target="summarizeThread">{{ __('AI Recap') }}</span>
-                        <span wire:loading wire:target="summarizeThread">{{ __('Summarizing…') }}</span>
-                    </button>
-                    @endif
+                {{-- TOP MAIN HEADER: Email Heading (Subject Line) --}}
+                <div class="pb-4 border-b border-[#232736]">
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2.5 mb-2">
+                                <span class="px-2.5 py-0.5 rounded text-[11px] font-medium bg-white/10 text-gray-300 border border-white/10 uppercase tracking-wider">
+                                    {{ ucfirst($conversation->channel ?? 'Inbox') }}
+                                </span>
+                                @if($conversation->tagModels->isNotEmpty())
+                                    @foreach($conversation->tagModels as $tag)
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium border"
+                                          style="background-color: {{ $tag->color ?? '#6B7280' }}15; color: {{ $tag->color ?? '#6B7280' }}; border-color: {{ $tag->color ?? '#6B7280' }}30;">
+                                        <span class="w-1.5 h-1.5 rounded-full" style="background-color: {{ $tag->color ?? '#6B7280' }}"></span>
+                                        {{ $tag->name }}
+                                    </span>
+                                    @endforeach
+                                @endif
+                            </div>
+                            <h1 class="text-2xl sm:text-[26px] font-normal text-gray-100 tracking-tight leading-snug">
+                                {{ $conversation->subject ?: __('(no subject)') }}
+                            </h1>
+                        </div>
+
+                        {{-- Header Utility Icons (Print, In New Window, AI Recap) --}}
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button onclick="window.print()" class="p-2 text-gray-400 hover:text-gray-100 hover:bg-white/5 rounded-full transition" title="{{ __('Print all') }}">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                            </button>
+                            <a href="{{ url('/inbox?cid='.$conversation->id) }}" target="_blank" class="p-2 text-gray-400 hover:text-gray-100 hover:bg-white/5 rounded-full transition" title="{{ __('In new window') }}">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                            </a>
+                            @if($this->isAiConfigured)
+                            <button wire:click="summarizeThread"
+                                    wire:loading.attr="disabled"
+                                    wire:target="summarizeThread"
+                                    type="button"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-brand bg-brand/10 border border-brand/20 hover:bg-brand/20 transition disabled:opacity-60"
+                                    title="{{ __('Get a 2-line AI summary of this thread') }}">
+                                <x-icon name="sparkles" class="w-3.5 h-3.5" />
+                                <span wire:loading.remove wire:target="summarizeThread">{{ __('AI Recap') }}</span>
+                                <span wire:loading wire:target="summarizeThread">{{ __('Summarizing…') }}</span>
+                            </button>
+                            @endif
+                        </div>
+                    </div>
                 </div>
+
 
                 {{-- AI Recap result panel --}}
                 @if($aiSummary)
@@ -347,107 +431,133 @@
                             </div>
                         </div>
 
-                        @elseif($message->direction === 'outbound')
-                        {{-- Outgoing message --}}
-                        <div class="flex gap-3 max-w-[85%] ml-auto flex-row-reverse">
-                            <div class="w-8 h-8 rounded-full bg-[var(--color-control)] text-[var(--color-ink)] flex items-center justify-center text-xs font-semibold shrink-0 mt-0.5">
-                                {{ $message->sender?->initials ?? __('Me') }}
-                            </div>
-                            <div class="min-w-0">
-                                <div class="flex items-center gap-2 mb-1 justify-end">
-                                    <span class="text-[11px] text-gray-500" title="{{ $message->created_at->format('M j, Y g:i A') }}">{{ $message->created_at->diffForHumans() }}</span>
-                                    <span class="text-[11px] text-gray-600">{{ __('via') }} {{ ucfirst($conversation->channel ?? __('email')) }}</span>
-                                    <span class="text-sm font-semibold text-gray-200">{{ $message->sender?->name ?? __('You') }}</span>
-                                </div>
-                                <div class="rounded-xl rounded-tr-sm bg-white border border-[var(--color-border)] overflow-hidden" wire:ignore>
-                                    <iframe
-                                        src="{{ route('message.html', $message->id) }}"
-                                        class="w-full border-0"
-                                        title="Email content" style="height:60vh;min-height:240px;max-height:800px;background:#fff;"
-                                    ></iframe>
-                                </div>
-                                @php $realAttachments = $message->attachments?->filter(fn ($a) => empty($a->content_id)) ?? collect(); @endphp
-                                @if($realAttachments->isNotEmpty())
-                                <div class="mt-2 space-y-1.5">
-                                    @foreach($realAttachments as $attachment)
-                                    <div class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#2d3039] bg-white/[0.02] text-xs group">
-                                        <x-icon name="file" class="w-3.5 h-3.5 text-gray-500 shrink-0" />
-                                        <span class="font-medium truncate max-w-[180px] text-gray-300">{{ $attachment->original_filename }}</span>
-                                        <span class="text-gray-600">{{ $attachment->size_for_humans }}</span>
-                                        <a href="{{ asset('storage/' . $attachment->storage_path) }}" target="_blank" class="text-[#3b82f6] hover:text-blue-300 ml-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <x-icon name="download" class="w-[13px] h-[13px]" />
-                                        </a>
-                                    </div>
-                                    @endforeach
-                                </div>
-                                @endif
-                                <div class="flex items-center gap-1 justify-end mt-1 text-[11px] text-gray-500">
-                                    <x-icon name="check-check" class="w-[13px] h-[13px] text-green-400" />
-                                    {{ __('Sent') }}
-                                </div>
-                            </div>
-                        </div>
-
                         @else
-                        {{-- Incoming Message --}}
-                        <div class="flex gap-3 max-w-[92%]">
-                            <div class="w-8 h-8 rounded-full {{ $avatarColors[$colorIndex] }} flex items-center justify-center text-xs font-semibold shrink-0 mt-0.5">
-                                {{ $conversation->contact?->initials ?? '??' }}
-                            </div>
-                            <div class="min-w-0 flex-1">
-                                <div class="flex items-center gap-2 mb-1">
-                                    <span class="text-sm font-semibold text-gray-200">{{ $message->senderName ?? $conversation->contact?->full_name ?? __('Unknown') }}</span>
-                                    <span class="text-[11px] text-gray-600">{{ __('via') }} {{ ucfirst($conversation->channel ?? __('email')) }}</span>
-                                    <span class="text-[11px] text-gray-500" title="{{ $message->created_at->format('M j, Y g:i A') }}">{{ $message->created_at->diffForHumans() }}</span>
-                                </div>
-                                @if($message->subject && $message->subject !== $conversation->subject && $index === 0)
-                                <div class="text-sm font-semibold text-gray-200 mb-1.5">{{ $message->subject }}</div>
-                                @endif
-                                @if($message->from_email)
-                                <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-500 mb-2">
-                                    <span>{{ __('From:') }} <span class="text-gray-400">{{ $message->from_name ?? '' }} &lt;{{ $message->from_email }}&gt;</span></span>
-                                    @if($message->to_emails)
-                                    <span>{{ __('To:') }} <span class="text-gray-400">{{ is_array($message->to_emails) ? implode(', ', $message->to_emails) : $message->to_emails }}</span></span>
-                                    @endif
-                                    <span>{{ $message->created_at->format('M j, Y \\a\\t g:i A') }}</span>
-                                </div>
-                                @endif
-                                <div class="rounded-xl rounded-tl-sm bg-white border border-[#2d3039] overflow-hidden" wire:ignore>
-                                    <iframe
-                                        src="{{ route('message.html', $message->id) }}"
-                                        class="w-full border-0"
-                                        title="Email content" style="height:60vh;min-height:240px;max-height:800px;background:#fff;"
-                                    ></iframe>
-                                </div>
-                                @php $realAttachments = $message->attachments?->filter(fn ($a) => empty($a->content_id)) ?? collect(); @endphp
-                                @if($realAttachments->isNotEmpty())
-                                <div class="mt-2 space-y-1.5">
-                                    @foreach($realAttachments as $attachment)
-                                    <div class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#2d3039] bg-white/[0.02] text-xs group">
-                                        <x-icon name="file" class="w-3.5 h-3.5 text-gray-500 shrink-0" />
-                                        <span class="font-medium truncate max-w-[180px] text-gray-300">{{ $attachment->original_filename }}</span>
-                                        <span class="text-gray-600">{{ $attachment->size_for_humans }}</span>
-                                        <a href="{{ asset('storage/' . $attachment->storage_path) }}" target="_blank" class="text-[#3b82f6] hover:text-blue-300 ml-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <x-icon name="download" class="w-[13px] h-[13px]" />
-                                        </a>
+                        {{-- Authentic Gmail Conversation Card (Inbound & Outbound) --}}
+                        <div class="space-y-2">
+                            {{-- Collapsed Card Preview (Earlier / Read Messages) --}}
+                            <div x-show="!isCardExpanded('{{ $message->id }}', {{ $index === ($messages->count() - 1) ? 'true' : 'false' }})"
+                                 @click="toggleCard('{{ $message->id }}')"
+                                 class="gmail-thread-collapsed px-4 py-3 rounded-xl border border-white/5 hover:border-white/15 bg-white/[0.02] hover:bg-white/[0.05] flex items-center justify-between gap-4 cursor-pointer transition select-none">
+                                <div class="flex items-center gap-3 min-w-0 flex-1">
+                                    <div class="w-8 h-8 rounded-full {{ $avatarColorFor($message->from_email ?? $message->sender?->name ?? 'User') }} flex items-center justify-center text-xs font-bold shrink-0">
+                                        {{ $message->direction === 'outbound' ? 'Me' : ($conversation->contact?->initials ?? '??') }}
                                     </div>
-                                    @endforeach
-                                </div>
-                                @endif
-                                @if($message->sentiment && $message->direction === 'inbound')
-                                @php
-                                    $sentimentStyle = match($message->sentiment) {
-                                        'positive' => 'text-green-400 bg-green-500/10',
-                                        'negative' => 'text-red-400 bg-red-500/10',
-                                        default => 'text-gray-500 bg-white/5',
-                                    };
-                                @endphp
-                                <div class="mt-1.5">
-                                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded {{ $sentimentStyle }}">
-                                        {{ ucfirst($message->sentiment) }}
+                                    <span class="font-bold text-gray-200 text-[13px] shrink-0">
+                                        {{ $message->direction === 'outbound' ? ($message->sender?->name ?? __('You')) : ($message->from_name ?: $conversation->contact?->full_name ?: $message->from_email) }}
                                     </span>
+                                    <p class="text-[13px] text-gray-400 truncate font-normal flex-1">
+                                        {{ \Illuminate\Support\Str::limit(strip_tags($message->body_text ?: $message->body_html ?: ''), 110) }}
+                                    </p>
                                 </div>
-                                @endif
+                                <div class="flex items-center gap-3 shrink-0 text-xs text-gray-400">
+                                    @if($message->attachments && $message->attachments->isNotEmpty())
+                                    <x-icon name="paperclip" class="w-3.5 h-3.5 text-gray-500" />
+                                    @endif
+                                    <span class="text-[11px] text-gray-400">{{ $message->created_at->format('g:i A') }}</span>
+                                </div>
+                            </div>
+
+                            {{-- Expanded Card (Full Gmail Header & 14px Body) --}}
+                            <div x-show="isCardExpanded('{{ $message->id }}', {{ $index === ($messages->count() - 1) ? 'true' : 'false' }})"
+                                 class="gmail-card rounded-2xl border border-white/10 bg-[#0d1017] shadow-lg transition overflow-hidden">
+                                {{-- Card Header --}}
+                                <div class="p-4 sm:p-5 pb-3 flex items-start justify-between gap-4 border-b border-white/5 cursor-pointer select-none"
+                                     @click="toggleCard('{{ $message->id }}')">
+                                    <div class="flex items-start gap-3 min-w-0">
+                                        <div class="w-10 h-10 rounded-full {{ $avatarColorFor($message->from_email ?? $message->sender?->name ?? 'User') }} flex items-center justify-center font-bold text-sm shrink-0 shadow-sm">
+                                            {{ $message->direction === 'outbound' ? 'Me' : ($conversation->contact?->initials ?? '??') }}
+                                        </div>
+                                        <div class="min-w-0">
+                                            <div class="flex flex-wrap items-baseline gap-2">
+                                                <span class="font-bold text-gray-100 text-[14px]">
+                                                    {{ $message->direction === 'outbound' ? ($message->sender?->name ?? __('You')) : ($message->from_name ?: $conversation->contact?->full_name ?: $message->from_email) }}
+                                                </span>
+                                                <span class="text-[12px] text-gray-400 font-mono">
+                                                    &lt;{{ $message->from_email ?: ($message->sender?->email ?? '') }}&gt;
+                                                </span>
+                                                @if($index === ($messages->count() - 1) && $messages->count() > 1)
+                                                <span class="px-2 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
+                                                    {{ __('Latest') }}
+                                                </span>
+                                                @endif
+                                            </div>
+
+                                            {{-- 'to me' dropdown trigger with Gmail security info --}}
+                                            <div class="relative mt-1" @click.stop>
+                                                <button type="button" @click="toMeOpen['{{ $message->id }}'] = !toMeOpen['{{ $message->id }}']"
+                                                        class="text-[12px] text-gray-400 hover:text-gray-200 px-1.5 py-0.5 rounded hover:bg-white/5 inline-flex items-center gap-1 transition">
+                                                    <span>{{ __('to me') }}</span>
+                                                    <svg class="w-3 h-3 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                                                </button>
+
+                                                <div x-show="toMeOpen['{{ $message->id }}']" @click.away="toMeOpen['{{ $message->id }}'] = false" x-transition
+                                                     class="absolute left-0 top-full mt-1.5 z-30 w-80 sm:w-96 p-4 rounded-xl bg-[#161922] border border-white/10 shadow-2xl text-[12px] space-y-2 text-gray-300"
+                                                     style="display:none">
+                                                    <div class="grid grid-cols-[70px_1fr] gap-1.5">
+                                                        <span class="text-gray-500 font-medium">{{ __('from:') }}</span>
+                                                        <span class="font-mono text-gray-200">{{ $message->from_name ? $message->from_name . ' <' . $message->from_email . '>' : ($message->from_email ?: ($message->sender?->email ?? '')) }}</span>
+                                                        <span class="text-gray-500 font-medium">{{ __('to:') }}</span>
+                                                        <span class="font-mono text-gray-200">{{ is_array($message->to_emails) ? implode(', ', $message->to_emails) : ($message->to_emails ?: 'me') }}</span>
+                                                        <span class="text-gray-500 font-medium">{{ __('date:') }}</span>
+                                                        <span>{{ $message->created_at->format('M j, Y, g:i A') }} ({{ $message->created_at->diffForHumans() }})</span>
+                                                        <span class="text-gray-500 font-medium">{{ __('subject:') }}</span>
+                                                        <span class="text-gray-200">{{ $conversation->subject }}</span>
+                                                        <span class="text-gray-500 font-medium">{{ __('security:') }}</span>
+                                                        <span class="flex items-center gap-1 text-emerald-400 font-medium">
+                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                                                            {{ __('Standard encryption (TLS)') }}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex items-center gap-2 text-[12px] text-gray-400 shrink-0" @click.stop>
+                                        <span>{{ $message->created_at->format('M j, g:i A') }}</span>
+                                        <button wire:click="toggleStar" class="p-1.5 hover:bg-white/5 rounded-full text-gray-400 hover:text-amber-400 transition">
+                                            <x-icon name="star" class="w-3.5 h-3.5" />
+                                        </button>
+                                        <button type="button" @click="composerOpen = true" class="p-1.5 hover:bg-white/5 rounded-full text-gray-400 hover:text-gray-200 transition" title="{{ __('Reply') }}">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                                        </button>
+                                        <button type="button" @click="toggleCard('{{ $message->id }}')" class="p-1.5 hover:bg-white/5 rounded-lg text-gray-400 hover:text-white transition" title="{{ __('Collapse message') }}">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"/></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {{-- Email Body in Standard Gmail 14px Typography --}}
+                                <div class="p-5 sm:p-6 text-[14px] leading-relaxed text-[#202124] dark:text-[#e8eaed] font-['Roboto',Arial,sans-serif]">
+                                    @if($message->body_html)
+                                    <div class="rounded-xl overflow-hidden bg-white text-gray-900 border border-gray-200 dark:border-white/10 p-4" wire:ignore>
+                                        <iframe src="{{ route('message.html', $message->id) }}" class="w-full border-0 min-h-[180px] max-h-[700px]" title="Email content"></iframe>
+                                    </div>
+                                    @else
+                                    <div class="whitespace-pre-wrap font-normal text-gray-200">
+                                        {!! $message->safe_body_html !!}
+                                    </div>
+                                    @endif
+
+                                    {{-- Attachments --}}
+                                    @php $realAttachments = $message->attachments?->filter(fn ($a) => empty($a->content_id)) ?? collect(); @endphp
+                                    @if($realAttachments->isNotEmpty())
+                                    <div class="mt-4 pt-4 border-t border-white/10 flex flex-wrap gap-2.5">
+                                        @foreach($realAttachments as $attachment)
+                                        <div class="inline-flex items-center gap-2.5 px-3 py-2 rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.06] text-xs transition group">
+                                            <x-icon name="file" class="w-4 h-4 text-blue-400 shrink-0" />
+                                            <div class="min-w-0">
+                                                <p class="font-medium text-gray-200 truncate max-w-[180px]">{{ $attachment->original_filename }}</p>
+                                                <p class="text-[11px] text-gray-500">{{ $attachment->size_for_humans }}</p>
+                                            </div>
+                                            <a href="{{ asset('storage/' . $attachment->storage_path) }}" target="_blank" class="p-1 rounded hover:bg-white/10 text-[#3b82f6] transition ml-1" title="{{ __('Download') }}">
+                                                <x-icon name="download" class="w-3.5 h-3.5" />
+                                            </a>
+                                        </div>
+                                        @endforeach
+                                    </div>
+                                    @endif
+                                </div>
                             </div>
                         </div>
                         @endif
@@ -473,18 +583,94 @@
         </div>
         @endif
 
-        {{-- Reply Composer with toggle --}}
-        <div wire:key="composer-toggle-{{ $conversationId }}" x-data="{ composerOpen: false }" class="shrink-0">
-            <button @click="composerOpen = !composerOpen"
-                    class="m-3 inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-6 py-2.5 text-white hover:bg-blue-500 transition-colors text-sm font-semibold">
-                <svg class="w-3.5 h-3.5 transition-transform" :class="composerOpen ? '' : 'rotate-180'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5"/>
-                </svg>
-                <span x-text="composerOpen ? 'Hide reply' : 'Reply'"></span>
-            </button>
+        {{-- Reply Composer with toggle and Gmail Template Cards --}}
+        <div wire:key="composer-toggle-{{ $conversationId }}" class="shrink-0 p-4 border-t border-[#232736] bg-[#0c0e14]/95 backdrop-blur-md space-y-3">
+            {{-- Gmail Quick Template Cards / Smart Replies (Horizontal Card Strip) --}}
+            <div class="flex flex-wrap items-center gap-2" x-show="!composerOpen">
+                <span class="text-[11px] font-semibold text-gray-400 flex items-center gap-1.5 mr-1">
+                    <svg class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    {{ __('Templates:') }}
+                </span>
+                @foreach([
+                    __('Thanks for the update, will review shortly.'),
+                    __('Sounds good, approved to proceed.'),
+                    __('Received with thanks. Confirming Thursday at 10 AM.'),
+                    __('Could you provide additional specifications?')
+                ] as $tpl)
+                <button type="button" 
+                        @click="composerOpen = true; $dispatch('reply-composer-set-mode', {mode: 'reply', template: '{{ addslashes($tpl) }}'})"
+                        class="gmail-template-card inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-gray-300 bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-blue-500/40 hover:text-white transition shadow-sm">
+                    <span class="w-1.5 h-1.5 rounded-full bg-blue-400/60"></span>
+                    <span>{{ $tpl }}</span>
+                </button>
+                @endforeach
+            </div>
+
+            {{-- Authentic Gmail Rounded Pill Action Buttons --}}
+            <div class="flex flex-wrap items-center justify-between gap-3" x-show="!composerOpen">
+                <div class="flex items-center gap-3">
+                    <button type="button" @click="composerOpen = true; $dispatch('reply-composer-set-mode', {mode: 'reply'})"
+                            class="gmail-pill-btn inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-medium shadow-sm transition">
+                        <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                        <span>{{ __('Reply') }}</span>
+                    </button>
+                    @if($conversation->channel === 'email')
+                    <button type="button" @click="composerOpen = true; $dispatch('reply-composer-set-mode', {mode: 'forward'})"
+                            class="gmail-pill-btn inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-medium shadow-sm transition">
+                        <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6-6m6 6l-6 6"/></svg>
+                        <span>{{ __('Forward') }}</span>
+                    </button>
+                    @endif
+                    <button type="button" @click="composerOpen = true; $dispatch('reply-composer-set-mode', {mode: 'note'})"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/20 text-amber-300 font-medium text-xs transition">
+                        <x-icon name="sticky-note" class="w-3.5 h-3.5 text-amber-400" />
+                        <span>{{ __('Add Note') }}</span>
+                    </button>
+                </div>
+                <div class="text-[11px] text-gray-400 flex items-center gap-2">
+                    <span class="font-medium text-gray-200">{{ $messages->count() }}</span> {{ __('messages in thread') }}
+                    <span class="text-gray-600">•</span>
+                    <span class="font-mono text-[11px] text-blue-400/90" x-text="'Sorted: ' + (sortOrder === 'newest' ? 'Newest first' : 'Oldest first')"></span>
+                </div>
+            </div>
             <div x-show="composerOpen" x-cloak x-collapse>
+                <div class="mb-3 flex items-center justify-between pb-2 border-b border-[#232736]">
+                    <span class="text-xs font-semibold text-gray-200 flex items-center gap-2">
+                        <svg class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                        {{ __('Reply to') }} <strong class="text-white">{{ $conversation->contact?->full_name ?? __('Sender') }}</strong>
+                    </span>
+                    {{-- High-contrast Hide reply button (crisp white text on dark background) --}}
+                    <button type="button" @click="composerOpen = false" class="text-xs font-semibold text-gray-100 hover:text-white transition flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-700 hover:bg-slate-600 border border-slate-600">
+                        <x-icon name="x" class="w-3.5 h-3.5 text-gray-200" />
+                        <span>{{ __('Hide reply') }}</span>
+                    </button>
+                </div>
                 <livewire:inbox.reply-composer :conversationId="$conversationId" :key="'reply-'.$conversationId" />
             </div>
+        </div>
+
+        {{-- Gmail-Style Undo Send Snackbar Toast --}}
+        <div x-show="undoToast.show"
+             x-transition:enter="transition ease-out duration-300"
+             x-transition:enter-start="opacity-0 translate-y-6"
+             x-transition:enter-end="opacity-100 translate-y-0"
+             x-transition:leave="transition ease-in duration-200"
+             x-transition:leave-start="opacity-100 translate-y-0"
+             x-transition:leave-end="opacity-0 translate-y-6"
+             class="fixed bottom-6 left-6 z-50 flex items-center gap-4 px-4 py-3 rounded-lg bg-[#202124] text-white text-xs font-medium shadow-[0_4px_20px_rgba(0,0,0,0.6)] border border-white/10"
+             style="display:none">
+            <div class="flex items-center gap-2">
+                <svg class="w-4 h-4 text-emerald-400 animate-spin" x-show="undoToast.counting" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+                <span x-text="undoToast.message"></span>
+            </div>
+            <template x-if="undoToast.counting">
+                <button type="button" @click="cancelUndoSend()" class="text-amber-400 hover:text-amber-300 font-bold uppercase tracking-wider underline transition">
+                    {{ __('Undo') }}
+                </button>
+            </template>
+            <button type="button" @click="undoToast.show = false" class="text-gray-400 hover:text-gray-200 ml-2" aria-label="Dismiss">
+                <x-icon name="x" class="w-3.5 h-3.5" />
+            </button>
         </div>
     </div>
 

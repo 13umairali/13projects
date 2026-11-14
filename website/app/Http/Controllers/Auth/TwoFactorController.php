@@ -227,13 +227,17 @@ class TwoFactorController extends Controller
         $request->session()->regenerate();
 
         // Determine redirect
-        if ($user->is_admin) {
-            return redirect()->intended('/admin/dashboard');
-        } elseif (!$user->hasWorkspace()) {
-            return redirect()->intended('/onboarding/step-1');
+        $home = $user->is_admin
+            ? '/admin/dashboard'
+            : (!$user->hasWorkspace() ? '/onboarding/step-1' : \App\Support\LandingPage::area($user));
+
+        // First login with a mailbox on another domain: show the recovery phrase
+        // once (same as registration), then continue to $home.
+        if ($phrase = app(\App\Services\ExternalRecoveryPhrase::class)->stage($request, $user, $home)) {
+            return $phrase;
         }
 
-        return redirect()->intended('/dashboard');
+        return redirect()->intended($home);
     }
 
     /**

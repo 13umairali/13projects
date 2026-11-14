@@ -1,4 +1,4 @@
-<x-layouts.app :title="__('Chat')">
+<x-layouts.inbox-friends :title="__('Chat')" :bleed="true">
     <style>
         .fc-wrap { display:flex; flex-direction:column; height: 100%; min-height: 0; }
         .fc-list { flex:1; overflow-y:auto; padding:1rem; display:flex; flex-direction:column; gap:.4rem; }
@@ -131,4 +131,4 @@
     <script src="{{ asset('js/call-tones.js') }}?v=20261021-sounds" defer></script>
     <script src="{{ asset('js/friend-call.js') }}?v=20261021-saas" defer></script>
     <script src="{{ asset('js/friend-chat.js') }}?v=20261013-lifecycle" defer></script>
-</x-layouts.app>
+</x-layouts.inbox-friends>

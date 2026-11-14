@@ -269,6 +269,9 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'throttle:api'])->group(functio
     Route::get('inbox/attachments/{id}',           [Mobile\SendController::class, 'attachment']);
     Route::post('inbox/send',                      [Mobile\SendController::class, 'compose']);
     Route::post('inbox/conversations/{id}/send',   [Mobile\SendController::class, 'reply']);
+    Route::post('inbox/messages/{id}/undo',        [Mobile\SendController::class, 'undo'])->whereNumber('id');
+    Route::post('inbox/messages/{id}/confirm',     [Mobile\SendController::class, 'confirm'])->whereNumber('id');
+    Route::get('inbox/config',                     [InboxApiController::class, 'config']);   // Super Admin undo-send settings
     Route::get('temp-mail-domains',                [Mobile\ContentController::class, 'tempMailDomains']);
     Route::get('quick-replies',                    [Mobile\InboxExtrasController::class, 'quickReplies']);
     Route::post('quick-replies',                   [Mobile\InboxExtrasController::class, 'storeQuickReply']);

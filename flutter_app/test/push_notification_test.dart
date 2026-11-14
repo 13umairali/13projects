@@ -176,6 +176,26 @@ void main() {
     prefs.dispose();
   });
 
+  test('a natively shown email push is not announced again by the poll', () async {
+    SharedPreferences.setMockInitialValues({'n_baseline': true});
+    final prefs = AppPrefs();
+    await prefs.load();
+    NotifyService.I.state = AppLifecycleState.resumed;
+    NotifyService.I.bannerHostReady = true;
+    NotifyService.I.dismissBanner();
+    await NotifyService.I.rememberRemote({
+      'notification_id': 'email-uuid-1', 'type': 'email_received', 'title': 'New email',
+      'body': 'Hello there', 'created_at_iso': '2026-10-23T10:00:00+00:00', 'dm_native_shown': '1',
+    });
+    await NotifyService.I.process({'notifications': [
+      {'id': 'email-uuid-1', 'type': 'email_received', 'title': 'New email', 'body': 'Hello there', 'read': false},
+    ]}, prefs);
+    expect(NotifyService.I.banner.value, isNull);
+    expect(shown, isEmpty);
+    NotifyService.I.bannerHostReady = false;
+    prefs.dispose();
+  });
+
   test('registered push cannot suppress a background email poll before delivery', () async {
     SharedPreferences.setMockInitialValues({'n_baseline': true});
     final prefs = AppPrefs(); await prefs.load();

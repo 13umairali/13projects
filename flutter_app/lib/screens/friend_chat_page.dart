@@ -21,6 +21,8 @@ import '../core/theme.dart';
 import '../core/util.dart';
 import '../core/voice.dart';
 import '../core/widgets.dart';
+import '../core/app_permissions.dart';
+import '../core/call_audio.dart';
 import 'chat_media.dart';
 import 'person_profile_page.dart';
 
@@ -61,7 +63,7 @@ class _FriendChatPageState extends State<FriendChatPage> with ConversationVisibi
   bool get _calls => widget.features['calls'] == true && !_readOnly;
   int get _maxMb => (widget.features['max_mb'] as int?) ?? 10;
 
-  @override
+    @override
   void initState() {
     super.initState();
     _readOnly = widget.friend['former'] == true;
@@ -70,7 +72,12 @@ class _FriendChatPageState extends State<FriendChatPage> with ConversationVisibi
     _cacheAccount = ChatCache.accountKey(AppConfig.apiBase, session.userId, session.token);
     _restore();
     AppRefresh.tick.addListener(_load);
-    _timer = Timer.periodic(const Duration(seconds: 3), (_) => _load());
+    _timer = Timer.periodic(const Duration(seconds: 6), (_) => _load());
+
+    // Pre-warm audio engine and mic permission in the background for instant call latency
+    unawaited(AppPermissions.microphone().then((allowed) {
+      if (allowed) unawaited(CallAudio().prepare());
+    }));
   }
 
   @override

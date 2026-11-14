@@ -13,7 +13,7 @@
     } catch (_) { /* Keep the current list during a network interruption. */ }
     finally { busy = false; }
   }
-  setInterval(refresh, 3000);
+  setInterval(function () { if (!document.hidden) refresh(); }, 5000);
   window.addEventListener('dahi:sync', refresh);
   window.addEventListener('online', refresh);
   document.addEventListener('visibilitychange', refresh);

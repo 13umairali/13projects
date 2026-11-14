@@ -1,4 +1,4 @@
-<div wire:poll.5s.visible="$refresh">
+<div wire:poll.10s.visible="$refresh">
     @if(count($recentChats))
         <div class="max-w-5xl mx-auto mb-4">
             <div class="bg-surface-2 rounded-2xl border border-border overflow-hidden">
