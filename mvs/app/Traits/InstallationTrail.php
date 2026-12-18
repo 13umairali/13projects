@@ -419,4 +419,37 @@ trait InstallationTrail
 
         file_put_contents($envPath, implode(PHP_EOL, $newLines) . PHP_EOL);
     }
+
+    public function cleanupEnvFileContext(): void
+    {
+        $envPath = base_path('.env');
+        if (!file_exists($envPath)) {
+            return;
+        }
+
+        $lines = preg_split('/\r\n|\r|\n/', file_get_contents($envPath));
+        $seen = [];
+        $result = [];
+
+        // Walk from the bottom so the last value of a duplicated key wins
+        foreach (array_reverse($lines) as $line) {
+            $trimmed = trim($line);
+            if ($trimmed === '') {
+                continue;
+            }
+            if (str_starts_with($trimmed, '#')) {
+                $result[] = $trimmed;
+                continue;
+            }
+            if (preg_match('/^([A-Za-z_][A-Za-z0-9_.]*)\s*=/', $trimmed, $m)) {
+                if (isset($seen[$m[1]])) {
+                    continue;
+                }
+                $seen[$m[1]] = true;
+            }
+            $result[] = $trimmed;
+        }
+
+        file_put_contents($envPath, implode(PHP_EOL, array_reverse($result)) . PHP_EOL);
+    }
 }
