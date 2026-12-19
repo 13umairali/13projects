@@ -1,0 +1,17 @@
+/********** Footer Socials **********/
+.footer {
+    .wrapper-socials {
+        margin: -7px -5.5px;
+        li {
+            margin: 7px 5.5px;
+        }
+        a {
+            @include border-radius(50%);
+            border: solid 1px;
+            width: 28px;
+            height: 28px;
+            font-size: 13px;
+            line-height: 28px;
+        }
+    }
+}

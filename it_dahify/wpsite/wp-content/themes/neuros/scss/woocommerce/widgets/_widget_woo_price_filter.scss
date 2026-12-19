@@ -1,0 +1,130 @@
+/********** WooCommerce Price Filter Widget **********/
+.wp-block-woocommerce-price-filter {
+    @include border-radius(0);
+    .wc-block-components-price-slider {
+        &:last-child {
+            margin-bottom: 0;
+        }
+    }
+    .wc-block-components-price-slider__range-input-wrapper {
+        height: 6px;
+        margin: 7px 0;
+        @include border-radius(0);
+        &:before {
+            opacity: 0.3;
+        }
+    }
+    .wc-block-components-price-slider__range-input {
+        height: 0;
+        &::-webkit-slider-thumb {
+            width: 10px;
+            height: 10px;
+            border-width: 1px;
+            border-style: solid;
+            margin: -2px 0 0;
+        }
+        &::-moz-range-thumb {
+            width: 10px;
+            height: 10px;
+            border-width: 1px;
+            border-style: solid;
+            margin: -2px 0 0;
+        }
+        &::-ms-thumb {
+            width: 10px;
+            height: 10px;
+            border-width: 1px;
+            border-style: solid;
+            margin: -2px 0 0;
+        }
+        &:focus::-ms-thumb {
+            width: 10px;
+            height: 10px;
+            border-width: 1px;
+            border-style: solid;
+            margin: -2px 0 0;
+        }
+        &.wc-block-components-price-slider__range-input--min {
+            &::-webkit-slider-thumb {
+                margin-left: -1px;
+            }
+            &::-moz-range-thumb {
+                margin-left: -1px;
+            }
+            &::-ms-thumb {
+                margin-left: -1px;
+            }
+            &:focus::-ms-thumb {
+                margin-left: -1px;
+            }
+        }
+        &.wc-block-components-price-slider__range-input--max {
+            &::-webkit-slider-thumb {
+                margin-left: 1px;
+            }
+            &::-moz-range-thumb {
+                margin-left: 1px;
+            }
+            &::-ms-thumb {
+                margin-left: 1px;
+            }
+            &:focus::-ms-thumb {
+                margin-left: 1px;
+            }
+        }
+    }
+    .wc-block-components-price-slider__range-input-progress {
+        height: 6px;
+    }
+    .wc-block-components-price-slider__range-text {
+        margin: 0 0 25px;
+        .wc-block-components-formatted-money-amount {
+            font-size: 0.875em;
+            line-height: 1.7857em;
+        }
+    }
+    .wc-block-components-price-slider__actions {
+        @include justify-content(flex-start);
+        button {
+            padding: 6px 19px 6px calc(16px + 1.42857em);
+            &:hover {
+                padding: 6px calc(16px + 1.42857em) 6px 19px;
+                @include box-shadow(0 6px 15px rgba(0, 0, 0, .15));
+                span {
+                    &:before {
+                        opacity: 0;
+                        @include transform(translateY(-50%) translateX(-1em));
+                    }
+                    &:after {
+                        opacity: 1;
+                        @include transform(translateY(-50%) translateX(0));
+                    }
+                }                
+            }
+            span {
+                &:before,
+                &:after {
+                    content: '\e82d';
+                    font: 400 normal 0.642857em 'fontello';
+                    display: block;
+                    position: absolute;
+                    left: 16px;
+                    top: 50%;
+                    @include transform(translateY(-50%));
+                    @include transition(opacity .3s, transform .3s);            
+                }
+                &:after {
+                    opacity: 0;
+                    right: 16px;
+                    left: initial;
+                    bottom: initial;
+                    z-index: initial;
+                    padding: 0;
+                    background: none;
+                    @include mask-border(none, none);
+                    @include transform(translateY(-50%) translateX(1em));
+                }
+            }            
+        }
+    }
+}

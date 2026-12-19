@@ -1,0 +1,113 @@
+/********** Step Elementor Widget **********/
+.neuros-step-widget {
+    .step-item {
+        &.step-item-type-standard {
+            position: relative;
+            @include border-radius(25px 25px 25px 0px);
+            padding: 40px 30px 40px 34px;
+            overflow: hidden;
+            .step-bg-number {
+                position: absolute;
+                display: inline-block;
+                vertical-align: top;
+                font-size: 72px;
+                line-height: 1;
+                font-weight: 900;
+                bottom: -.2083em;
+                left: initial;
+                right: .3194em;
+            }
+            .step-number {
+                font-size: 20px;
+                line-height: 1.5em;
+                font-weight: 700;
+            }
+        }
+        &.step-item-type-extended {
+            .step-image {
+                position: relative;
+                display: inline-block;
+                vertical-align: top;
+                &:not(:last-child) {
+                    margin-bottom: 39px;
+                }
+                img,
+                &:before,
+                .step-image-box,
+                .step-image-box:after {
+                    @include border-radius(25px 25px 25px 0);
+                }
+                &:before {
+                    content: '';
+                    position: absolute;
+                    display: block;
+                    top: 58px;
+                    bottom: -14px;
+                    left: 13px;
+                    right: -13px;
+                    border-width: 1px;
+                    border-style: solid;
+                }
+                .step-image-box {
+                    position: relative;
+                    overflow: hidden;
+                    &:after {
+                        content: '';
+                        position: absolute;
+                        left: 0;
+                        right: 0;
+                        top: 0;
+                        bottom: 0;
+                        z-index: 2;
+                    }
+                }
+                img {
+                    position: relative;
+                    @include transition(transform .5s);
+                }
+                .step-number {
+                    position: absolute;
+                    display: block;
+                    left: 0;
+                    right: 0;
+                    top: 0;
+                    bottom: 0;
+                    overflow: hidden;
+                }
+                .step-number-inner {
+                    position: absolute;
+                    display: inline-block;
+                    vertical-align: top;
+                    font-size: 120px;
+                    line-height: 1;
+                    font-weight: 700;
+                    bottom: -.3em;
+                    left: -.2667em;
+                    right: initial;
+                    z-index: 3;
+                }
+            }
+            &:hover {
+                .step-image{
+                    img {
+                        @include transform(scale(1.05, 1.05));
+                    }
+                }
+            }
+        }
+    }
+    .step-title {
+        margin: 0;
+        line-height: 1.8em;
+        @include transition(color .3s);
+        &:not(:first-child) {
+            margin-top: 8px;
+        }
+    }
+    .step-description {
+        letter-spacing: -0.003em;
+        &:not(:first-child) {
+            margin-top: 9px;
+        }
+    }
+}

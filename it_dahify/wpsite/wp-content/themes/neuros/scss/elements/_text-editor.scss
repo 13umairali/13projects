@@ -1,0 +1,23 @@
+/********** Text Editor Elementor Widget **********/
+.elementor-widget-text-editor {
+    .elementor-widget-container {
+        p {
+            line-height: inherit;
+        }
+        a {
+        	span[style*="text-decoration: underline"] {
+        		text-decoration: none !important;
+        		background-image: linear-gradient(to right, currentColor 0, currentColor 100%);
+    			background-position: 100% 100%;
+    			background-repeat: no-repeat;
+    			background-size: 100% 1px;
+    			@include transition(background-size .4s);
+        	}
+        	&:hover {
+        		span[style*="text-decoration: underline"] {
+        			background-size: 0 1px;
+        		}
+        	}
+        }
+    }
+}

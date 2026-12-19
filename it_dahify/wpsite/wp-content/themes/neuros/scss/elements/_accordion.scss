@@ -1,0 +1,71 @@
+/********** Accordion Elementor Widget **********/
+.elementor-widget-accordion {
+    &.elementor-accordion-style-counter {
+        counter-reset: accordion-counter;
+        .elementor-accordion {
+            .elementor-accordion-item {
+                counter-increment: accordion-counter;
+            }
+            .elementor-accordion-title {
+                position: relative;
+                padding: 0 0 0 11.6%;
+                &:before {
+                    content: counter(accordion-counter, decimal-leading-zero);
+                    position: absolute;
+                    top: 0;
+                    left: 0;
+                }
+            }            
+        }   
+        .elementor-tab-content {
+            padding-left: 11.6%;
+        }     
+    }
+    .elementor-accordion {
+        .elementor-accordion-item {
+            border: none;
+            border-bottom-style: solid;
+            border-bottom-width: 1px;
+            padding: 0;
+            .elementor-tab-content {
+                border-top: none;
+            }
+        }
+        .elementor-accordion-title {
+            font-size: 16px;
+            letter-spacing: -0.03em;
+        }
+        .elementor-tab-title {
+            padding: 20px 0;
+            @include flex(row, nowrap, flex-start, center);            
+            line-height: 1.166666;
+            font-weight: 400;            
+            border: none;
+            @include transition(background-color .3s);            
+            .elementor-accordion-icon {
+                margin-top: 0.6em;
+                font-size: 10px;
+                width: 1em;
+                @include flex-shrink(0);
+                &.elementor-accordion-icon-right,
+                &.elementor-accordion-icon-left {
+                    text-align: center;
+                }
+                &.elementor-accordion-icon-right {
+                    margin-left: 20px;
+                    order: 2;
+                }
+                &.elementor-accordion-icon-left {
+                    margin-right: 20px;
+                    order: 0;
+                }
+            }
+            .elementor-accordion-title {
+                width: 100%;
+            }
+        }
+        .elementor-tab-content {
+            padding: 0 35px 20px 0;
+        }
+    }
+}

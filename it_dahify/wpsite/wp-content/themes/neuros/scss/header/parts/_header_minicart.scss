@@ -1,0 +1,364 @@
+/* ---------- Header Minicart ---------- */
+.mini-cart {
+    position: relative;
+    text-align: end;
+    .mini-cart-trigger {
+        display: inline-block;
+        text-align: center;
+        position: relative;
+        z-index: 3;
+        .elementor-widget-neuros_cart &,
+        .header & {
+            min-height: 50px;
+            min-width: 50px;
+            @include inline-flex(center, center);
+            @include border-radius(50%);
+        }
+    }
+    .mini-cart-count {
+        &:before {
+            content: '\e82c';
+            font: 400 normal 20px/1em 'fontello';
+        }
+        & > span {
+            position: absolute;
+            display: inline-block;
+            display: none;
+            vertical-align: top;
+            bottom: -10px;
+            right: -8px;
+            left: initial;
+            min-width: 10px;
+            height: 16px;
+            @include border-radius(50%);
+            font-size: 10px;
+            line-height: 16px;
+            font-weight: 500;
+            font-style: normal;
+            padding: 0 3px;
+            border-width: 2px;
+            border-style: solid;
+        }
+    }
+    .mini-cart-panel {
+        position: absolute;
+        right: -6px;
+        top: -6px;
+        width: 371px;
+        white-space: normal;
+        @include box-shadow(0px 7px 38px rgba(0, 0, 0, 0.13));
+        @include transition(opacity .3s, visibility .3s);
+        @include border-radius(25px);
+        opacity: 0 !important;
+        visibility: hidden;
+        z-index: 2;
+        padding: 24px 35px 46px 39px;
+        overflow: hidden;
+        box-sizing: content-box;
+        text-align: initial;
+        &:before {
+            content: '';
+            position: absolute;
+            display: block;
+            width: 50px;
+            height: 50px;
+            right: 0;
+            top: 0;
+            left: initial;
+        }
+        .woocommerce-mini-cart__empty-message {
+            margin: 0;
+        }
+        .mini-cart-title {
+            margin: 0 40px 26px 0;
+            letter-spacing: -0.03em;
+        }
+        .cart_list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: block;
+            &:not(:first-child) {
+                padding: 0;
+            }
+            li {
+                @include flex(row, nowrap, flex-start, center);
+                padding: 0;
+                &:not(:first-child) {
+                    margin: 30px 0 0;
+                }
+                &:before {
+                    display: none;
+                    content: none;
+                }
+                a {
+                    font-weight: inherit;
+                    display: inline;
+                }
+                .thumbnail-woocommerce_wrapper {
+                    @include flex-shrink(0);
+                    margin: 0 16px 0 0;
+                    position: static;
+                    order: 1;
+                    img {
+                        display: block;
+                        position: relative;
+                        margin: 0;
+                        float: none;
+                        width: 75px;
+                        height: auto;
+                        @include border-radius(10px);
+                    }
+                }
+                .content-woocommerce-wrapper {
+                    display: block;
+                    width: 100%;
+                    order: 2;
+                    margin-top: -5px;
+                    h6 {
+                        margin: 0;
+                        font-size: 18px;
+                        line-height: 1.388888em;
+                        letter-spacing: -0.03em;
+                        a {
+                            &:hover {
+                                text-decoration: underline;
+                            }
+                        }
+                    }
+                    .quantity {
+                        display: block;
+                        font-size: 14px;
+                        line-height: 30px;
+                        &:not(:first-child) {
+                            margin-top: 2px;
+                        }
+                        &:before,
+                        &:after {
+                            content: '/';
+                            display: inline-block;
+                            margin: 0 2px;
+                        }
+                    }
+                    .product-rating-wrapper {
+                        &:not(:first-child) {
+                            margin-top: 4px;
+                        }
+                    }
+                }
+                .subtotal {
+                    margin: 6px 12% 0 0;
+                    font-size: 14px;
+                    line-height: 30px;
+                    order: 3;
+                }
+                a.remove_from_cart_button {
+                    position: static;
+                    font-size: 0;
+                    margin: 6px 0 0 0;
+                    background: none;
+                    @include flex-shrink(0);
+                    order: 4;
+                    &:before {
+                        content: '\e803';
+                        font: 400 normal 14px/1em 'fontello';
+                        font-weight: 600;
+                    }
+                }
+            }
+        }
+        .total {
+            position: relative;
+            --button-border-gradient-angle: 262deg;
+            --button-gradient-colorstop-1: 14.51%;
+            --button-gradient-colorstop-2: 95.96%;
+            margin: 42px 0 0;
+            padding: 12px 0 0;
+            border-width: 0;
+            font-size: 18px;
+            &:before {
+                content: '';
+                display: block;
+                position: absolute;
+                top: 0;
+                left: 0;
+                height: 1px;
+                width: 100%;
+            }
+            strong {
+                font-weight: inherit;
+            }
+        }
+        .woocommerce-mini-cart-buttons {
+            position: relative;
+            z-index: 2;
+            padding: 10px 0 0;
+            margin: 0 -5px;
+            font-size: 0;
+            line-height: 1;
+            @include flex(row, wrap, space-between, flex-start);
+            &:before,
+            &:after {
+                content: none;
+                display: none;
+            }
+            a.button {
+                margin: 20px 5px 0;
+                @include flex-shrink(0);
+                &:not(.checkout) {
+                    --button-border-width: 1px;
+                    --button-border-gradient-angle: 262deg;
+                    --button-gradient-colorstop-1: 14.51%;
+                    --button-gradient-colorstop-2: 95.96%;
+                    border-width: var(--button-border-width);
+                    border-style: solid;
+                    border-color: transparent;
+                    &:before {
+                        display: none;
+                    }
+                    &:after {
+                        content: '';
+                        position: absolute;
+                        z-index: -1;
+                        top: calc(-1 * var(--button-border-width));
+                        left: calc(-1 * var(--button-border-width));
+                        right: calc(-1 * var(--button-border-width));
+                        bottom: calc(-1 * var(--button-border-width));
+                        padding: var(--button-border-width);
+                        @include border-radius(inherit);
+                        @include mask-border(linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0));
+                        -webkit-mask-composite: xor;
+                        mask-composite: exclude;
+                        opacity: 1;
+                        @include box-sizing;
+                        @include transform(none);
+                    }
+                    &:not(:disabled):hover {
+                        &:after {
+                            @include transform(none);
+                        }
+                        .button-inner {
+                            &:before {
+                                opacity: 0;
+                            }
+                            &:after {            
+                                opacity: 1;
+                            }
+                        }
+                        span[class^="icon"] {
+                            &.right {
+                                opacity: 1;
+                                @include transform(translateY(-50%) translateX(0));
+                            }
+                            &.left {
+                                opacity: 0;
+                                @include transform(translateY(-50%) translateX(-1em));
+                            }
+                        }
+                    }
+                    span[class^="icon"] {
+                        font: 400 normal 0.642857em 'fontello';
+                        position: absolute;
+                        left: 23px;
+                        top: 50%;
+                        @include transform(translateY(-50%));
+                        @include transition(opacity .3s, transform .3s);        
+                        &.right {
+                            opacity: 0;
+                            right: 24px;
+                            left: initial;
+                            @include transform(translateY(-50%) translateX(1em));
+                        }
+                    }
+                    .button-inner {
+                        position: absolute;
+                        top: calc(-1 * var(--button-border-width));
+                        left: calc(-1 * var(--button-border-width));
+                        right: calc(-1 * var(--button-border-width));
+                        bottom: calc(-1 * var(--button-border-width));
+                        padding: inherit;
+                        background: none;
+                        @include border-radius(inherit);
+                        @include box-sizing;
+                        overflow: hidden;
+                        z-index: -1;
+                        &:before,
+                        &:after {
+                            content: '';
+                            position: absolute;
+                            top: 0;
+                            left: 0;
+                            right: 0;
+                            bottom: 0;
+                            @include transition(opacity .3s);
+                            @include border-radius(inherit);
+                            padding: inherit;
+                            @include box-sizing;
+                        }
+                        &:before {      
+                            opacity: 1;
+                        }
+                        &:after {   
+                            opacity: 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    &:hover {
+        .mini-cart-panel {
+            opacity: 1 !important;
+            visibility: visible;
+        }
+    }
+}
+
+.neuros-button-border-style-gradient {
+    .woocommerce-mini-cart-buttons {
+        a.button:not(.checkout) {
+            border-color: transparent !important;
+            .button-inner {
+                top: calc(-1 * var(--button-border-width));
+                left: calc(-1 * var(--button-border-width));
+                right: calc(-1 * var(--button-border-width));
+                bottom: calc(-1 * var(--button-border-width));
+            }
+        }
+    }
+}
+.neuros-button-border-style-solid {
+    .woocommerce-mini-cart-buttons {
+        a.button:not(.checkout) {
+            &:after,
+            &:hover:after {
+                background: none;
+            }            
+            .button-inner {
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+            }
+        }
+    }
+}
+.neuros-button-bakground-style-solid {
+    .woocommerce-mini-cart-buttons {
+        a.button:not(.checkout) {
+            .button-inner {
+                display: none;
+            }            
+        }
+    }
+}
+.neuros-button-bakground-style-gradient {
+    .woocommerce-mini-cart-buttons {
+        a.button:not(.checkout) {
+            &,
+            &:hover {
+                background-color: transparent !important;
+            }            
+        }
+    }  
+}

@@ -1,0 +1,274 @@
+/*********** Blog Single Layout ***********/
+// Quote
+.single-post {
+    .post-quote:not(:last-child) {
+        margin-bottom: 25px;
+    }
+}
+
+// Media
+.single-post {
+    .post-media-wrapper {
+        position: relative;
+        overflow: hidden;
+        @include border-radius(25px);
+    }
+}
+
+// Categories
+.single-post {
+    .post-labels {
+        margin: 0;
+        position: relative;
+        z-index: 4;
+        &:not(:first-child) {
+            margin: -15px 20px 0;
+        }
+    }    
+}
+.post-meta-items-wrapper {
+    position: relative;
+    display: inline-block;
+    vertical-align: top;
+    padding-right: 1.428571em;
+    margin-right: -1.2142857em;
+    overflow: hidden;
+    &:after {
+        content: "";
+        position: absolute;
+        background-color: transparent;
+        bottom: 1px;
+        right: 0;
+        min-height: 40px;
+        width: 1.428571em;
+        aspect-ratio: 1/2;
+        border-bottom-left-radius: 20px;
+    }
+}
+.post-meta-items {        
+    padding: 10px 24px 3px;
+    @include border-radius(25px 25px 0 0);        
+}
+
+// Meta Header
+.post-meta-header {
+    position: relative;
+    font-size: 14px;
+    line-height: 1;
+    z-index: 1;
+    &:not(:first-child) {
+        margin: calc(-1 * (2.1428em + 12px)) 2px 0;
+    }
+    &:first-child {
+        .post-meta-items-wrapper,
+        .post-categories {
+            vertical-align: middle;
+            &:after {
+                display: none;
+            }
+        }
+        .post-meta-items {
+            padding: 0 24px 0 0;
+        }
+    }
+    .post-meta-item {
+        display: inline-block;
+        vertical-align: top;
+        line-height: 2.1428em;
+        font-weight: 500;
+        &:not(:last-child) {
+            &:after {
+                content: '/';
+                display: inline-block;
+                vertical-align: top;
+                margin: 0 3px;
+            }
+        }
+    }
+}
+
+// Title
+.single-post {
+    > .post-title {
+        margin: 0;
+        letter-spacing: -0.03em;
+        &:not(:first-child) {
+            margin: 16px 0 0;
+        }
+    }
+}
+
+// Content
+.single-post {
+    .post-content {
+        @include clearfix;
+        &:not(:first-child) {
+            margin: 30px 0 0;
+        }
+    }
+}
+
+// Meta Footer
+.single-post {
+    .post-meta-footer {
+        --button-border-gradient-angle: 262deg;
+        --button-gradient-colorstop-1: 14.51%;
+        --button-gradient-colorstop-2: 95.96%;
+        position: relative;
+        margin: 0 -15px;
+        @include flex(column, nowrap, flex-start, center);
+        &:not(:first-child) {
+            margin: 39px -15px 0;
+            padding: 17px 0 0;
+            position: relative;
+
+            &:before {
+                content: '';
+                position: absolute;
+                display: block;
+                left: 15px;
+                right: 15px;
+                top: 0;
+                height: 1px;
+            }
+        }
+        .post-meta-item {
+            margin: 0 15px;
+            font-weight: 500;
+            &:not(:last-child) {
+                margin-bottom: 20px;
+            }
+            &.post-meta-item-tags {
+                text-align: center;
+                margin: -10px 10px 0;
+                font-size: 0;
+                line-height: 1;
+                &:not(:last-child) {
+                    margin-bottom: 20px;
+                }
+                a {
+                    display: inline-block;
+                    vertical-align: top;
+                    margin: 10px 5px 0;
+                    position: relative;
+                    @include border-radius(9999px);
+                    font-size: 14px;
+                    line-height: 20px;
+                    padding: 7.5px 13px;
+                    @include transition(color .3s, background-color .3s);
+                    &:before,
+                    &:after {
+                        content: '/';
+                        display: inline-block;
+                        margin-right: 3px;
+                    }
+                    &:after {
+                        margin-right: 0;
+                        margin-left: 3px;
+                    }
+                }
+            }
+            &.post-meta-item-socials {
+                text-align: center;
+            }
+            &.post-meta-item-author {
+                line-height: 2.1875em;
+                font-weight: 600;
+                @include flex-shrink(0);
+            }
+        }
+    }
+}
+
+// Password Form
+.post-password-form {
+    margin: 2rem 0;
+    position: relative;
+    z-index: 2;
+    label {
+        display: block;
+        font-size: 0;
+        line-height: 1;
+        width: 100%;
+    }
+    input[type="submit"],
+    button {
+        width: 100%;
+        margin: 10px 0 0;
+    }
+}
+
+@media screen and (min-width: 576px) {
+    // Password Form
+    .post-password-form {
+        p {
+            @include flex(row, nowrap, flex-start, flex-end);
+            position: relative;
+        }
+        label {
+            width: 50%;
+        }
+        input[type="submit"],
+        button {
+            @include flex-shrink(0);
+            margin: 0 0 0 20px;
+            width: auto;
+        }
+        button {
+            min-width: 120px !important;
+        }
+    }
+}
+
+@media screen and (min-width: 768px) {
+
+    // Categories
+    .single-post {
+        .post-labels {
+            &:not(:first-child) {
+                margin-top: -15px 30px 0;
+            }
+        }
+    }
+
+    // Meta Footer
+    .single-post {
+        .post-meta-footer {
+            @include flex(row, nowrap, space-between, center);
+            .post-meta-item {
+                &:not(:last-child) {
+                    margin-bottom: 0;
+                }
+                &.post-meta-item-socials {
+                    text-align: right;
+                }
+                &.post-meta-item-tags {
+                    text-align: left;
+                    &:not(:last-child) {
+                        margin-bottom: 0;
+                    }
+                }
+            }
+        }
+    }
+}
+
+@media screen and (min-width: 992px) {
+    .single-post {
+        > .post-title {
+            &:not(:first-child) {
+                margin: 50px 0 0;
+            }
+        }
+        .post-content {
+            &:not(:first-child) {
+                margin: 66px 0 0;
+            }
+        }
+        .post-meta-footer {
+            &:not(:first-child) {
+                margin-top: 73px;
+            }
+        }
+    }
+}

@@ -1,0 +1,121 @@
+/********** Slider Title with Navigation **********/
+.elementor-widget {
+    .neuros-heading.heading-with-pagination {
+        @include flex(column, nowrap, flex-start, stretch);
+        text-align: left;
+        .neuros-heading-inner {
+            display: block;
+        }
+        &:not(:last-child) {
+            margin-bottom: 20px;
+        }
+        .owl-nav {
+            @include flex-shrink(0);
+            @include align-self(flex-start);
+            margin: 0.625em 0 0;
+        }
+    }
+    &.title-alignment-left {
+        .neuros-heading.heading-with-pagination {
+            text-align: left;
+            .owl-nav {
+	            @include align-self(flex-start);
+	        }
+        }
+    }
+    &.title-alignment-right {
+        .neuros-heading.heading-with-pagination {
+            text-align: right;
+            .owl-nav {
+	            @include align-self(flex-end);
+	        }
+        }
+    }
+    &.title-alignment-center {
+        .neuros-heading.heading-with-pagination {
+            text-align: center;
+            .owl-nav {
+                @include align-self(center);
+            }
+        }
+    }
+    .owl-dots-desktop {
+        display: none;
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .elementor-widget {
+        .neuros-heading.heading-with-pagination {
+            margin: 0 auto;
+            width: 100%;
+            max-width: 1340px;
+            &:not(:last-child) {
+                margin-bottom: 50px;
+            }
+            .neuros-heading-inner {
+                width: calc(100% - 30px);
+            }
+            .owl-dots {
+                @include flex-shrink(0);
+            }
+            .owl-nav {
+                @include align-self(flex-start);
+                margin: 0 0 0.25em;
+            }
+        }
+        &.title-alignment-left {
+            .neuros-heading.heading-with-pagination {
+                @include flex(row, nowrap, space-between, flex-end);
+                text-align: left;
+                .neuros-heading-inner {
+                    margin: 0 15px 0 0;
+                }
+                .owl-dots {
+                    margin: 0 -13px 0.275em 2px;
+                }
+                .owl-nav {
+	                @include align-self(initial);
+	            }
+            }
+        }
+        &.title-alignment-right {
+            .neuros-heading.heading-with-pagination {
+                @include flex(row-reverse, nowrap, space-between, flex-end);
+                text-align: right;
+                .neuros-heading-inner {
+                    margin: 0 0 0 15px;
+                }
+                .owl-dots {
+                    margin: 0 2px 0.275em -13px;
+                }
+                .owl-nav {
+	                @include align-self(initial);
+	            }
+            }
+        }
+        &.title-alignment-center {
+            .neuros-heading.heading-with-pagination {
+                @include flex(column, nowrap, flex-start, stretch);
+                text-align: center;
+                .neuros-heading-inner {
+                    margin: 0;
+                    width: 100%;
+                }
+                .owl-dots,
+                .owl-nav {
+                    margin-top: 30px;
+                }
+                .owl-nav {
+                    @include align-self(center);
+                }
+            }
+        }
+        .owl-dots-desktop {
+            display: block;
+        }
+        .owl-dots-mobile {
+            display: none;
+        }
+    }
+}

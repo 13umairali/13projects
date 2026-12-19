@@ -1,0 +1,211 @@
+/********** Single Project **********/
+.single-project-wrapper {
+    &.project-view-advanced {
+        .project-post-gallery {
+            order: initial;
+        }
+        .project-post-content {
+            &:not(:first-child) {
+                padding: 65px 0 0;
+            }
+        }
+    }
+}
+.single-project {
+    @include flex(column, nowrap, flex-start, flex-start);
+    .project-post-gallery {
+        width: 100%;
+        order: 2;
+        @include box-sizing;
+        .single-post-gallery-image-item {
+            &:not(:first-child) {
+                margin: 30px 0 0;
+            }
+            img {
+                position: relative;
+                width: 100%;
+                @include border-radius(25px);
+            }
+        }
+        .wp-video {
+            position: relative;
+            padding-bottom: 78.26%;
+            .mejs-container {
+                position: absolute;
+                left: 0;
+                top: 0;
+                height: 100% !important;
+                width: 100% !important;
+                @include border-radius(25px);
+                overflow: hidden;
+            }
+            video.wp-video-shortcode {
+                width: 100% !important;
+                height: 100% !important;
+                object-fit: cover;
+            }
+            iframe {
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                min-height: 100%;
+                min-width: 100%;
+                transform: translate(-50%, -50%);                
+                width: 177.77777778vh;
+                max-width: initial;
+            }
+            .mejs-poster {
+                @include border-radius(25px);
+            }
+            .mejs-controls {
+                height: 45px;
+                padding: 0 20px;
+                @include border-radius(0 0 25px 25px);
+            }
+        }
+    }
+    .project-post-content {
+        width: 100%;
+        order: 1;
+        @include box-sizing;
+        &:not(:first-child) {
+            padding: 0 0 65px;
+        }
+        .project-post-title {
+            //margin-bottom: 0.65em;
+            -ms-word-wrap: break-word;
+            word-wrap: break-word;
+        }
+        .project-post-meta-wrapper {
+            border-top-style: solid;
+            border-top-width: 1px;
+            &:not(:first-child) {
+                margin-top: 35px;
+            }
+        }
+        .project-post-meta {
+            margin: 0 -15px;
+            .project-post-meta-label {
+                font-weight: 400;
+                font-size: 20px;                
+                line-height: 1.25em;
+                letter-spacing: -0.03em;
+                margin: 0 0 7px;
+            }
+        }
+        .project-post-meta-item {            
+            padding: 37px 0 0;
+            margin: 0 15px;
+            br {
+                display: none;
+            }
+        }
+        .project-post-button {
+            font-size: 0;
+            line-height: 1;
+            &:not(:first-child) {
+                margin-top: 40px;
+            }
+            .neuros-button {
+                padding-right: 34px;
+                &:hover {
+                    padding-left: 34px;
+                    padding-right: 43px;
+                }
+            }
+        }
+    }
+}
+.single-project-wrapper {
+    .post-navigation {
+        margin: 0;
+        &:not(:first-child) {
+            margin: 60px 0 0;
+        }
+    }
+}
+
+@media only screen and (min-width: 576px) {
+    .single-project {
+        .project-post-content {
+            .project-post-meta {
+                @include flex(row, nowrap, flex-start, flex-start);
+                margin-top: 0;
+            }
+            .project-post-meta-item {
+                width: calc(33.3333% - 30px);
+                padding: 32px 0 0;
+                &:not(:first-child) {
+                    margin-top: 0;
+                }
+                br {
+                    display: initial;
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 768px) {
+    .single-project-wrapper {
+        &.project-view-advanced {
+            .project-post-content {
+                &:not(:first-child) {
+                    padding: 0;
+                }
+            }
+        }
+    }
+    .single-project {
+        @include flex-direction(row);
+        .project-post-gallery {
+            width: 50%;
+            order: 1;
+            padding: 0;
+        }
+        .project-post-content {
+            width: 50%;
+            order: 2;
+            &:not(:first-child) {
+                padding: 0;
+                h2:first-child,
+                .project-post-title {
+                    margin-top: -11px;
+                }
+            }
+        }
+        .project-post-gallery {
+            padding: 0 30px 0 0;
+        }
+    }
+    .single-project-wrapper {
+        .post-navigation {
+            &:not(:first-child) {
+                margin: 100px 0 0;
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .single-project {
+        .project-post-gallery {
+            padding: 0 45px 0 0;
+        }
+    }
+    .single-project-wrapper {
+        .post-navigation {
+            &:not(:first-child) {
+                margin: 150px 0 0;
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 1200px) {
+    .single-project {
+        .project-post-gallery {
+            padding: 0 95px 0 0;
+        }
+    }
+}

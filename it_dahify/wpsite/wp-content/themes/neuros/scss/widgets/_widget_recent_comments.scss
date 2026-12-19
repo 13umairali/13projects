@@ -1,0 +1,62 @@
+/********** WordPress Standard Recent Comments Widget **********/
+.widget_recent_comments {
+    ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        &:not(:first-child) {
+            padding: 2px 0 0;
+        }
+        .recentcomments {
+            position: relative;
+            padding: 0;
+            font-size: 1.125em;
+            line-height: 1.6666em;
+            letter-spacing: -0.03em;
+            font-weight: 600;
+            &:not(:first-child) {
+                margin: 23px 0 0;
+            }
+            &:before {
+                display: none;
+            }
+            a {
+                &:hover {
+                    text-decoration: underline;
+                }
+            }
+        }
+    }
+}
+
+body .content-wrapper .wp-block-latest-comments,
+.wp-block-latest-comments {
+    list-style: none;
+    margin: 0;
+    padding: 2px 0 0;
+    &:not(:last-child) {
+        margin-bottom: 2rem;
+    }
+    li {
+        position: relative;
+        font-size: 1.125em;
+        line-height: 1.6666em;
+        letter-spacing: -0.03em;
+        font-weight: 600;
+        &:not(:first-child) {
+            margin: 23px 0 0;
+        }
+        .wp-block-latest-comments__comment-date {
+            display: block;
+            font-size: 87.5%;
+            line-height: 1.5em;
+            font-weight: 500;
+            margin: 8px 0 0;
+        }
+        a {
+            &:hover {
+                text-decoration: underline;
+            }
+        }
+    }
+}

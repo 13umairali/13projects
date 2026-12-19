@@ -1,0 +1,154 @@
+/********** Single Service **********/
+.single-service {
+    .post-media-wrapper {
+        position: relative;
+        &:not(:last-child) {
+            margin-bottom: 25px;
+        }
+    }
+    .benefits-wrapper {
+        margin: 0 -5px;
+        font-size: 0;
+        line-height: 1;
+        .benefit-item-wrapper {
+            width: calc(100% - 10px);
+            padding: 0 5px 10px;
+            display: inline-block;
+            vertical-align: top;
+        }
+        .benefit-item {
+            border-width: 1px;
+            border-style: solid;
+            position: relative;
+            @include border-radius(25px 25px 25px 0);
+            @include transition(box-shadow .3s);
+            padding: 45px 35px;
+            @include flex(row, nowrap, center, center);
+            @include box-sizing;
+            cursor: default;
+            &:hover {
+                @include box-shadow(0px 18px 43px rgba(0, 0, 0, 0.05));
+            }
+        }
+        .benefit-item-icon {
+            width: 37px;
+            height: 37px;
+            text-align: center;
+            position: relative;
+            @include flex-shrink(0);
+            i {
+                font-size: 37px;
+                line-height: 1;
+                position: relative;
+                z-index: 2;
+            }
+            .benefit-item-icon-bg {
+                width: 52px;
+                height: 52px;
+                position: absolute;
+                left: 50%;
+                top: 50%;
+                right: initial;
+                margin: -26px 0 0 -26px;
+                opacity: .07;
+                overflow: hidden;
+                -webkit-mask-image: url(../img/service-icon-bg2.svg);
+                -webkit-mask-position: center center;
+                -webkit-mask-size: contain;
+                -webkit-mask-repeat: no-repeat;
+            }
+        }
+        .benefit-item-title {
+            width: 100%;
+            h6 {
+                font-weight: 600;
+                letter-spacing: -0.02em;
+            }
+            &:not(:first-child) {
+                margin: 0 0 0 25px;
+            }
+        }
+    }
+    .help-item {
+        margin: 10px 0 0;
+        .help-item-title {
+            padding: 11px 50px 11px 20px;
+            position: relative;
+            cursor: pointer;
+            font-weight: 600;
+            @include border-radius(2px);
+            @include transition(color .3s, background-color .3s);
+            &:after {
+                content: '\e801';
+                width: 20px;
+                height: 20px;
+                position: absolute;
+                display: block;
+                right: 15px;
+                left: initial;
+                top: 50%;
+                margin: -10px 0 0;
+                font: 400 normal 7px/20px 'fontello';
+                text-align: center;
+                @include transition(transform .3s, margin .3s);
+            }
+        }
+        .help-item-content {
+            padding: 20px;
+            display: none;
+        }
+        &.active {
+            .help-item-title {
+                &:after {
+                    @include transform(rotate(180deg));
+                    margin: -12px 0 0;
+                }
+            }
+        }
+    }
+}
+
+.single-neuros_service {
+    .sidebar {
+        .widget {
+            & + .widget {
+                margin-top: 30px;
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 576px) {
+    .single-service {
+        .benefits-wrapper {
+            .benefit-item-wrapper {
+                width: calc(50% - 10px);
+                padding: 0 5px 10px;
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 768px) {
+    .single-service {
+        h3.post-title {
+            font-size: 30px;
+            font-weight: 600;
+            letter-spacing: -0.03em;
+        }
+        .benefits-wrapper {
+            .benefit-item-wrapper {
+                width: calc(33.3333% - 10px);
+                padding: 0 5px 10px;
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+
+}
+
+@media only screen and (min-width: 1200px) {
+
+}

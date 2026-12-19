@@ -1,0 +1,46 @@
+/* ---------- Header Social Buttons ---------- */
+.wrapper-socials {
+    padding: 0;
+    list-style: none;
+    line-height: 1;
+    margin: 0 -20px;
+    white-space: nowrap;
+    cursor: default;
+    &:last-child {
+        margin: 0 -20px;
+    }
+    li {
+        margin: 7px 20px;
+        display: inline-block;
+        vertical-align: middle;
+        padding: 0;
+        &:before {
+            content: none;
+            display: none;
+        }
+    }
+    a {
+        text-align: center;
+        display: block;
+        @include transition(color .3s, background-color .3s, border-color .3s);
+        font-family: 'Font Awesome 5 Brands';
+    }
+    &.top-bar-socials {
+        display: inline-block;
+        vertical-align: middle;
+        position: relative;
+        margin: 0 5px 0 22.5px;
+        font-size: 0.92857em;
+        li {
+            margin: 7px 10.5px;
+        }
+    }
+}
+.slide-sidebar-wrapper {
+    .wrapper-socials {
+        margin: 0 -20px;
+        li {
+            margin: 0 20px;
+        }
+    }
+}

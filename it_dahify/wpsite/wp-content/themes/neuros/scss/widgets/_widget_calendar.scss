@@ -1,0 +1,151 @@
+/********** WordPress Standard Calendar Widget **********/
+body .content-wrapper .widget_calendar,
+.widget_calendar,
+body .content-wrapper .wp-block-calendar,
+.wp-block-calendar {
+    @include box-sizing;
+    a {
+        text-decoration: none;
+    }
+    .wp-calendar-table {
+        width: 100%;
+        text-align: center;
+    }
+    .calendar_wrap {
+        padding: 75px 25px 25px;
+        position: relative;
+        @include border-radius(25px);
+        &:not(:first-child) {
+            margin: 20px 0 0;
+        }
+    }
+    table {
+        width: 100%;
+        border: none;
+        border-collapse: collapse;
+        z-index: 2;
+        text-align: center;
+        position: relative;
+        margin: 0;
+        thead {
+            th {
+                font-size: 18px;
+                line-height: 25px;
+                font-weight: 600;
+                letter-spacing: -0.03em;
+                background: none;
+                border: none !important;
+                padding: 0 !important;
+                padding-bottom: 17.5px !important;
+                text-align: center;
+            }
+        }
+        tbody {
+            td {
+                padding: 7.5px 0;
+                min-height: 30px;
+                -webkit-box-sizing: border-box;
+                -moz-box-sizing: border-box;
+                box-sizing: border-box;
+                line-height: 30px;
+                font-size: 18px;
+                font-weight: 400;
+                text-align: center;
+                border: none !important;
+                &#today {
+                    position: relative;
+                    &:before {
+                        content: '';
+                        position: absolute;
+                        display: block;
+                        top: 4.5px;
+                        bottom: 4.5px;
+                        left: 0;
+                        right: 0;
+                        z-index: -1;
+                        @include border-radius(10px);
+                    }
+                }
+            }
+            a {
+                display: block;
+                position: relative;
+                color: inherit;
+            }
+        }
+    }
+
+    caption {
+        font-size: 18px;
+        line-height: 25px;
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        text-align: center;
+        @include box-sizing;
+        padding: 0 14.2857%;
+        position: absolute;
+        display: block;
+        top: -50px;
+        left: 0;
+        right: 0;
+        white-space: nowrap;
+    }
+    .wp-calendar-nav {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 0;
+        z-index: 3;
+        .wp-calendar-nav-prev,
+        .wp-calendar-nav-next {
+            font-size: 0;
+            line-height: 1;
+            width: 14.2857%;
+            height: 28px;
+            display: block;
+            position: absolute;
+            top: 24px;
+            text-align: center;
+            a {
+                display: block;
+                text-decoration: none;
+                @include transition(color .3s, opacity .3s);
+                &:before {
+                    font: 400 normal 14px/28px 'fontello';
+                }
+                &:hover {
+                    opacity: 1;
+                }
+            }
+        }
+        .wp-calendar-nav-prev {
+            left: 17px;
+            right: initial;
+            a {
+                &:before {
+                    content: '\e831';
+                }
+            }
+        }
+        .wp-calendar-nav-next {
+            left: initial;
+            right: 17px;
+            a {
+                &:before {
+                    content: '\e832';
+                }
+            }
+        }
+    }
+}
+
+body .content-wrapper .wp-block-calendar,
+.wp-block-calendar {
+    padding: 75px 25px 25px;
+    position: relative;
+    @include border-radius(25px);
+    &:not(:first-child) {
+        margin: 20px 0 0;
+    }
+}

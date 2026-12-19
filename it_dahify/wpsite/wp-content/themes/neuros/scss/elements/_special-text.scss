@@ -1,0 +1,79 @@
+/********** Special Text Elementor Widget **********/
+.elementor {
+    .elementor-widget-wrap {
+        .elementor-widget-neuros_special_text {
+            &.elementor-widget__width-auto {
+                max-width: none;
+            }
+        }
+    }
+}
+.elementor-widget-neuros_special_text {    
+    .special-text-wrapper {
+        white-space: nowrap;
+        &.animated {
+            &.animation-direction-left {
+                .special-text {
+                    animation: text_move_left 5s linear infinite;
+                }
+            }
+            &.animation-direction-right {
+                @include flex(row-reverse, nowrap, flex-start, flex-start);
+                .special-text {
+                    animation: text_move_right 5s linear infinite;
+                }
+            }      
+        }
+    }
+    .special-text {
+        white-space: nowrap;
+        font-size: 50px;
+        line-height: 1em;
+        font-weight: 400;
+        letter-spacing: -0.03em;
+        position: relative;        
+        display: inline-block;
+        vertical-align: top;
+        &.special-text-effect-stroke {
+            color: transparent;
+        }
+        &.special-text-effect-fill {
+            color: transparent;
+            -webkit-background-clip: text;
+        }
+    }
+}
+
+@media only screen and (min-width: 768px) {
+    .elementor-widget-neuros_special_text {
+        .special-text {
+            font-size: 80px;
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .elementor-widget-neuros_special_text {
+        .special-text {
+            font-size: 120px;
+        }
+    }
+}
+
+@keyframes text_move_left {
+    from {
+        @include transform(translateX(0%));
+    }
+    to {
+        @include transform(translateX(-100%));
+    }
+}
+
+@keyframes text_move_right {
+    from {
+        @include transform(translateX(0%));
+    }
+    to {
+        @include transform(translateX(100%));
+    }
+}

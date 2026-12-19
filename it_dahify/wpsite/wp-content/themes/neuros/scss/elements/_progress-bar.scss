@@ -1,0 +1,67 @@
+/********** Progress Bar Elementor Widget **********/
+.elementor-widget-progress {
+    .elementor-widget-container {
+        .elementor-title {
+            font-size: 14px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        .elementor-progress-wrapper {
+            -webkit-border-radius: 8px/3px;
+            -moz-border-radius: 8px/3px;
+            border-radius: 8px/3px;
+            overflow: initial !important;
+            &.progress-info {
+                .elementor-progress-bar {
+                    background-color: #005aac;
+                }
+            }
+            &.progress-success {
+                .elementor-progress-bar {
+                    background-color: #00dcae;
+                }
+            }
+            &.progress-warning {
+                .elementor-progress-bar {
+                    background-color: #ffe401;
+                }
+            }
+            &.progress-danger {
+                .elementor-progress-bar {
+                    background-color: #ea7562;
+                }
+            }
+        }
+        .elementor-progress-bar {
+            @include border-radius(inherit);
+            height: 7px;
+            font-size: 14px;
+            line-height: 1em;
+            font-weight: 600;
+            text-transform: uppercase;
+            display: block;
+            &:after {
+                content: '';
+                display: block;
+                position: relative;
+                width: 15px;
+                height: 15px;
+                background-color: #ffffff;
+                @include box-shadow(0 2px 3px rgba(42, 67, 113, 0.13));
+                @include border-radius(50%);
+                margin: -4px 0;
+                float: right;
+            }
+        }
+        .elementor-progress-text {
+            display: none;
+        }
+        .elementor-progress-percentage {
+            position: absolute;
+            right: -0.2857em;
+            left: auto;
+            top: calc(-1em - 9px);
+            padding: 0;
+        }
+    }
+}

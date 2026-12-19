@@ -1,0 +1,186 @@
+/* ---------- Header Page Title ---------- */
+.page-title-container {
+    position: relative;
+    // max-width: 1830px;
+    margin: 32px auto 17px;
+    @include flex(column, nowrap, center, flex-start);
+    padding: 50px 0;
+    font-size: 36px;
+    overflow: hidden;
+    @include box-sizing;
+    @include border-radius(25px);
+    z-index: 3;
+    .elementor-widget-neuros_page_title & {
+        margin: 0;
+    }
+    .page-title-row {
+        padding: 0 20px;
+        margin: 0 auto;
+        max-width: 1420px;
+        width: 100%;
+        @include box-sizing;
+    }
+    .page-title-box {
+        position: relative;
+        line-height: 0;
+        img {
+            display: inline-block;
+        }
+    }
+    .page-title {
+        margin: 0 0 40px;
+        -ms-word-wrap: break-word;
+        word-wrap: break-word;
+        position: relative;
+    }
+    .page-title {
+        font-size: 36px;
+        line-height: 1.125em;
+        font-weight: 400;
+        letter-spacing: -0.03em;
+    }
+    .page-title-box-icon {
+        margin-bottom: 22px;
+    }
+}
+.top-page-wrapper {
+    &.header-position-over {
+        .page-title-container {
+            margin-top: 0;
+        }
+        .no-header {
+            & + .page-title-container {
+                margin-top: 32px;
+            }
+        }
+    }
+}
+.page-title-bg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    right: initial;
+    width: 100%;
+    height: 100%;
+    @include transform(translate(-50%, -50%));
+    background-repeat: no-repeat;
+    background-position: center center;
+    background-attachment: initial;
+    -webkit-background-size: cover;
+    background-size: cover;
+    background-blend-mode: multiply;
+}
+.page-title-additional {
+    position: absolute;
+    font-size: 1.25em;
+    font-weight: 700;
+    letter-spacing: -0.05em;
+    line-height: 0.75em;
+    bottom: 20%;
+    right: 0;
+    color: transparent;
+    -webkit-text-stroke: 1px currentColor;
+    white-space: nowrap;
+    display: none;
+    @include transform-origin(right bottom);
+    @include transform(rotate(-90deg) translateX(100%));
+}
+.breadcrumbs-wrapper {
+    position: absolute;
+    right: 7.65%;
+    bottom: 0;
+    max-width: calc(100% - 7.65%);
+    &:before,
+    &:after {
+        content: "";
+        position: absolute;      
+        background-color: transparent;
+        bottom: 0;
+        height: 40px;
+        width: 20px;        
+    }
+    &:before {
+        right: 100%;
+        border-bottom-right-radius: 20px;
+    }
+    &:after {
+        left: 100%;
+        border-bottom-left-radius: 20px;
+    }
+}
+.breadcrumbs {
+    --link-gradient-angle: 262deg;
+    --link-gradient-colorstop-1: 14.51%;
+    --link-gradient-colorstop-2: 95.96%;    
+    font-size: 14px;
+    line-height: 27px;
+    font-weight: 600;
+    white-space: nowrap;
+    -ms-text-overflow: ellipsis;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    padding: 15px 30px 16px 38px;
+    @include border-radius(25px 25px 0 0);    
+    a {
+        display: inline-block;
+        position: relative;
+        &:before {
+            content: '';
+            position: absolute;
+            left: 0;
+            bottom: -1px;
+            width: 100%;
+            height: 1px;
+        }
+    }
+    .delimiter {
+        display: inline-block;
+        margin: 0 3px;
+        &:before {
+            content: '/';
+            display: inline-block;
+        }
+    }
+}
+
+@media only screen and (min-width: 576px) {
+    .page-title-container {
+        font-size: 45px;
+        min-height: 250px;
+        .page-title {
+            font-size: 45px;
+        }
+    }
+}
+
+@media only screen and (min-width: 768px) {
+    .page-title-container {
+        min-height: 330px;
+        font-size: 60px;
+        .page-title-row {
+            padding: 0 30px;
+        }
+        .page-title {
+            font-size: 1em;
+        }
+    }
+    .page-title-additional {
+        display: block;
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .page-title-container {
+        min-height: 500px;
+        font-size: 80px;
+        .page-title-row {
+            padding: 0 40px;
+        }
+    }
+}
+
+// @media only screen and (min-width: 1921px) {
+//     .page-title-container {
+//         max-width: 100%;
+//     }
+// }

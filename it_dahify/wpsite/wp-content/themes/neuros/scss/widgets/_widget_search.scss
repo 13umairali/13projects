@@ -1,0 +1,155 @@
+/********** WordPress Standard Search Widget **********/
+.widget_search {
+    .search-form {
+        padding: 0;
+        .search-form-icon {
+            right: 17px;
+            top: 16px;
+            bottom: 16px;
+        }
+        .search-form-field {
+            height: 50px;
+            padding: 8px 55px 8px 18px;
+        }
+    }
+}
+
+.wp-block-search {
+    position: relative;
+    &:not(:last-child) {
+        margin-bottom: 2rem;
+    }
+    .wp-block-search__inside-wrapper {
+        @include flex(row, nowrap, flex-start, flex-end);
+        .input-floating-wrap {
+            width: 100%;
+        }
+    }
+    .wp-block-search__label {
+        font-weight: 400;
+        display: block;
+    }
+    .wp-block-search__input {
+        max-width: none;
+        background: none;
+        outline: none;
+        margin: 0;
+    }
+    &.wp-block-search__button-outside {
+        .wp-block-search__button {
+            margin: 0 0 0 10px;
+            padding: 8px 18px;
+            min-width: 0;
+            @include flex-shrink(0);
+        }
+    }
+    &.wp-block-search__button-inside {
+        .wp-block-search__inside-wrapper {
+            padding: 0;
+            border: none;
+            border-bottom: 1px solid;
+            @include transition(background-color .3s);
+            .wp-block-search__input {
+                border: none;
+            }
+            .wp-block-search__button {
+                margin: 4px;
+                padding: 8px;
+                &.has-icon {
+                    padding: 0;
+                    margin: 0;
+                    width: 50px;
+                    height: 46px;
+                    .button-inner {
+                        display: none;
+                    }
+                    &:before {
+                        top: 14px;
+                        bottom: 14px;
+                        right: 13px;
+                    }
+                    &:after {
+                        content: none;
+                        display: none;
+                    }
+                    &:hover {
+                        @include box-shadow(none);
+                    }
+                }
+            }
+        }
+    }
+    &.wp-block-search__icon-button {
+        .wp-block-search__button {
+            &.has-icon {
+                width: 45px;
+                min-width: 45px;
+                height: 45px;
+                @include border-radius(0);
+                &:hover {
+                    @include box-shadow(none !important);
+                    background: none;
+                }
+                .button-inner {
+                    display: none;
+                }
+                .search-icon {
+                    display: none;
+                }
+                &:before {
+                    content: '\e81b';
+                    display: block;
+                    width: 20px;
+                    height: 20px;
+                    position: absolute;
+                    right: 15px;
+                    top: 16px;
+                    bottom: 16px;
+                    z-index: 2;
+                    text-align: center;
+                    font: 400 normal 19px/20px 'fontello';
+                    cursor: pointer;
+                    -webkit-transition: opacity 0.3s;
+                    transition: opacity 0.3s;
+                }
+                &:after {
+                    display: none;
+                }
+                &:hover {
+                    @include box-shadow(none);
+                }
+            }
+        }
+    }
+    &.wp-block-search__button-outside {
+        .wp-block-search__button {
+            &.has-icon {
+                &:before {
+                    top: 13px;
+                    bottom: 13px;
+                    right: 10px;
+                }
+            }
+        }        
+    }
+    &.wp-block-search__text-button {
+        &:empty {
+            &:before {
+                content: '\e81b';
+                display: block;
+                width: 20px;
+                height: 20px;
+                position: absolute;
+                right: 15px;
+                top: 16px;
+                bottom: 16px;
+                z-index: 2;
+                text-align: center;
+                font: 400 normal 19px/20px 'fontello';
+                cursor: pointer;
+                -webkit-transition: opacity 0.3s;
+                transition: opacity 0.3s;
+            }
+        }
+    }
+}

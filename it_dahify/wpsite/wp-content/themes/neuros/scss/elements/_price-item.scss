@@ -1,0 +1,246 @@
+/********** Price Item Elementor Widget **********/
+.neuros-price-item-widget {
+    &.neuros-price-item-style-alt {
+        @include flex(row, nowrap, flex-start, stretch);
+        .price-item {
+            &.price-item-type-standard {
+                margin: 0;
+                width: 73%;
+            }
+        }
+        .price-item-image-block {
+            width: 38.6%;
+            margin-left: -11.6%;
+            @include border-radius(25px);
+        }
+    }
+    .price-item {
+        position: relative;
+        cursor: default;
+        margin: 0 auto;
+        border-width: 1px;
+        border-style: solid;
+        @include border-radius(25px);
+        .price-item-title {
+            font-size: 40px;
+            line-height: 1em;
+            font-weight: 400;
+            letter-spacing: -0.03em;
+            &:not(:last-child) {
+                margin-bottom: 14px;
+            }
+        }
+        .price-item-custom-fields {
+            .price-item-custom-field {
+                position: relative;
+                padding: 0 0 0 1em;
+                &:not(:first-child) {
+                    margin: 10px 0 0;
+                }
+                &:before {
+                    content: '';
+                    width: 0.25em;
+                    height: 0.25em;
+                    background-color: currentColor;
+                    position: absolute;
+                    left: 2px;
+                    top: 0.8em;
+                    @include border-radius(50%);
+                }
+            }
+        }
+        .price-item-container {
+            font-size: 0;
+            line-height: 1;
+            font-weight: 600;
+            &:not(:last-child) {
+                margin-bottom: 20px;
+            }
+        }
+        .price-item-button-container {
+            font-size: 0;
+            line-height: 1;
+            .neuros-button {
+                padding: 10px 34px 11px 43px;
+                &:hover {
+                    padding: 10px 43px 11px 34px;
+                }
+            }
+        }
+        .price-wrapper {
+            display: inline-block;            
+            .price,
+            .currency {
+                font-size: 60px;
+                line-height: 1em;
+            }
+        }
+        .price-item-period {
+            display: inline-block;
+            vertical-align: baseline;
+            font-size: 20px;
+        }
+        .price-item-description {
+            line-height: 1.5em;
+            letter-spacing: -0.03em;
+            font-weight: 600;
+            &:not(:last-child) {
+                margin-bottom: 26px;
+            }
+        }
+        .price-item-label-wrapper {
+            position: absolute;
+            top: -1px;
+            left: 5.7%;
+            padding: 0 20px;
+            overflow: hidden;
+            &:before,
+            &:after {
+                content: "";
+                position: absolute;
+                background-color: transparent;
+                top: 0;
+                height: 40px;
+                width: 20px;
+                box-shadow: 0 -20px 0 0 #000;
+            }
+            &:before {
+                left: 0;
+                border-top-right-radius: 20px;
+            }
+            &:after {
+                right: 0;
+                border-top-left-radius: 20px;
+            }
+            .price-item-label {
+                line-height: 1.5em;
+                letter-spacing: -0.03em;
+                padding: 8px 43px 6px 37px;
+                @include border-radius(0 0 25px 25px);
+            }
+        }
+        &.price-item-type-standard {
+            padding: 59px 19px 47px;            
+            .price-item-image {
+                position: relative;
+                &:not(:last-child) {
+                    margin-bottom: 30px;
+                }
+                img {
+                    max-width: 90%;
+                    margin: 0 auto;
+                }
+            }            
+            .price-item-custom-fields {                
+                &:not(:last-child) {
+                    margin-bottom: 43px;
+                }
+            }
+        }
+        &.price-item-type-wide {
+            &.price-item-style-alt {
+                .price-item-title {
+                    font-size: 20px;
+                    line-height: 1.2em;
+                    &:not(:last-child) {
+                        margin-bottom: 6px;
+                    }
+                }
+                .price-item-label-wrapper {
+                    left: 17.5%;
+                }
+            }
+            .price-item-inner {
+                padding: 50px 35px;
+                text-align: left;
+            }
+            .price-item-custom-fields,
+            .price-item-title-wrapper {
+                &:not(:last-child) {
+                    margin-bottom: 30px;
+                }
+            }
+            .price-item-container {
+                &:not(:last-child) {
+                    margin-bottom: 25px;
+                }
+            }
+            .price-wrapper {
+                .price,
+                .currency {
+                    font-size: 32px;
+                    line-height: 1em;
+                }                
+            }
+            .price-item-price-wrapper {
+                @include flex-shrink(0);
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 768px) {
+    .neuros-price-item-widget {
+        .price-item {
+            &.price-item-type-standard {
+                padding: 72px 45px 60px;
+            }
+            &.price-item-type-wide {
+                &.price-item-style-alt {
+                    .price-item-inner {
+                        padding: 50px 50px 55px 48px;
+                        @include flex(row, nowrap, space-between, center);
+                    }
+                    .price-item-title-wrapper {
+                        min-width: 33%;
+                    }                    
+                    .price-item-custom-fields {
+                        width: auto;
+                        min-width: 35%;
+                        margin-right: auto;
+                        column-count: 2;
+                    }
+                }
+                .price-item-inner {
+                    padding: 95px 80px 75px 75px;
+                    @include flex(row, nowrap, space-between, flex-start);
+                }
+                .price-item-label-wrapper {
+                    left: 6%;
+                }
+                .price-item-custom-fields,
+                .price-item-title-wrapper {
+                    &:not(:last-child) {
+                        margin-bottom: 0;
+                    }
+                }
+                .price-item-custom-fields {
+                    width: 100%;
+                    padding: 0 30px 0 0;
+                }
+                .price-item-title-wrapper {
+                    min-width: 34%;
+                    padding: 0 30px 0 0;
+                }
+                .price-item-container {
+                    white-space: nowrap;
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .neuros-price-item-widget {
+        .price-item {
+            &.price-item-type-wide {
+                .price-wrapper {
+                    .price,
+                    .currency {
+                        font-size: 60px;
+                    }                    
+                }
+            }
+        }
+    }
+}

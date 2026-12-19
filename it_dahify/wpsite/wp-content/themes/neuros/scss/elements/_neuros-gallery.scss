@@ -1,0 +1,386 @@
+/********** Neuros Gallery Widget **********/
+.neuros-gallery-title-style-simple {
+    .gallery-wrapper {
+        .gallery-item-wrapper {
+            .gallery-item-content-wrapper {
+                padding: 0;
+                &:before,
+                &:after {
+                    display: none;
+                }
+                .gallery-item-content {
+                    background-color: transparent;
+                    padding: 0 40px 60px;
+                    @include border-radius(0);
+                }
+            }
+        }
+    }        
+}
+.neuros-gallery-widget {
+    .owl-nav {
+        left: 15px;
+        right: 15px;
+        button {
+            &:not(.customize-partial-edit-shortcut-button) {
+                &[class*="owl-"] {
+                    width: 50px;
+                    height: 50px;
+                    @include border-radius(50%);
+                }
+            }            
+        }
+    }
+    .cursor_drag {
+        display: none;
+        padding: 0;
+        pointer-events: none;
+        position: fixed;
+        width: 10px;
+        height: 10px;
+        line-height: 1;
+        font-size: 0;
+        letter-spacing: 0.5em;
+        text-indent: 5px;
+        text-align: center;
+        text-transform: uppercase;
+        left: 50%;
+        top: 50%;
+        z-index: 2;
+        @include transition(font-size .3s);
+        &.active {
+            font-size: 14px;
+            .cursor-bg {
+                @include transform(scale(11.5));
+            }
+        }
+        .cursor-bg {
+            width: 10px;
+            height: 10px;
+            @include border-radius(50%);
+            @include transition(transform .3s);
+        }
+        span {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            @include transform(translate(-50%, -50%));
+        }
+    }
+}
+.gallery-wrapper {
+    margin: -15px;
+    &.isotope-trigger {
+        @include clearfix;
+    }
+    .grid-sizer {
+        width: 100%;
+    }
+    .gallery-item-wrapper {
+        margin: 0;
+        position: relative;
+        width: 100%;
+        .gallery-item {
+            position: relative;
+            height: 0;
+            overflow: hidden;
+        }
+        .gallery-item-inner,
+        .gallery-item-link {
+            display: block;
+            position: absolute;
+            left: 15px;
+            right: 15px;
+            top: 15px;
+            bottom: 15px;
+            text-decoration: none;
+            .gallery-item-media {
+                display: block;
+                overflow: hidden;
+                position: relative;
+                width: 100%;
+                height: 100%;
+                @include transition(transform .5s);
+                @include border-radius(25px);
+                img {
+                    position: absolute;
+                    width: 100%;
+                    height: 100%;
+                    left: 0;
+                    right: 0;
+                    top: 0;
+                    bottom: 0;
+                    -o-object-fit: cover;
+                    object-fit: cover;
+                    -o-object-position: center center;
+                    object-position: center center;
+                    @include transition(all .3s);
+                }
+            }
+            &:hover {
+                .gallery-item-content-wrapper {
+                    opacity: 1;
+                }
+            }
+        }
+        .gallery-item-link {
+            &:hover {
+                .gallery-item-media {
+                    img {
+                        @include transform(scale(1.1));
+                        filter: blur(10px);
+                    }
+                }
+            }
+        }
+        .gallery-item-content-wrapper {
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            opacity: 0;
+            padding: 20px 20px 0 0;
+            @include transition(opacity .3s);
+            z-index: 3;
+            overflow: hidden;
+            &:before,
+            &:after {
+                content: "";
+                position: absolute;
+                background-color: transparent;
+                bottom: 0;
+                height: 40px;
+                width: 20px;
+            }
+            &:before {
+                top: -20px;
+                bottom: initial;
+                border-bottom-left-radius: 20px;
+            }
+            &:after {
+                right: 0;
+                border-bottom-left-radius: 20px;
+            }
+            .gallery-item-content {
+                display: block;
+                padding: 36px 28px 27px 20px;
+                @include border-radius(0 25px 0 0);
+            }
+        }
+        .post-title {
+            font-size: 20px;
+            line-height: 1.25em;
+            font-weight: 400;
+            letter-spacing: -0.03em;
+        }        
+    }
+    &.gallery-grid {
+        .gallery-item-wrapper {
+            .gallery-item {
+                padding: 72.74% 0 0;
+            }
+        }
+    }
+    &.gallery-masonry {
+        .gallery-item-wrapper {
+            .gallery-item {
+                padding: 69.385% 0 0;
+            }
+        }
+        &.columns-4 {
+            .gallery-item {
+                padding: 130% 0 0;
+            }
+        }
+    }
+    &.owl-carousel {
+        .gallery-item-wrapper {
+            padding: 15px;
+            .gallery-item {
+                height: 500px;
+                .gallery-item-inner,
+                .gallery-item-link {
+                    top: 0;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                }
+            }
+        }        
+    }
+}
+
+@media only screen and (min-width: 576px) {
+    .gallery-wrapper {
+        .grid-sizer {
+            width: 50%;
+        }
+        // Grid Gallery
+        &.gallery-grid {
+            &.columns-2,
+            &.columns-3,
+            &.columns-4,
+            &.columns-5,
+            &.columns-6 {
+                .gallery-item-wrapper {
+                    width: 50%;
+                }
+            }
+        }
+
+        // Masonry Gallery
+        &.gallery-masonry {
+            &.columns-2,
+            &.columns-3,
+            &.columns-4,
+            &.columns-5,
+            &.columns-6 {
+                .gallery-item-wrapper {
+                    width: 50%;
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 768px) {
+    .gallery-wrapper {
+
+        // Grid Gallery
+        &.gallery-grid {
+            @include flex(row, wrap, flex-start, flex-start);            
+        }
+
+        // Masonry Gallery
+        &.gallery-masonry {
+            &.columns-3,
+            &.columns-6 {
+                .grid-sizer {
+                    width: 33.3333%;
+                }
+                .gallery-item-wrapper {
+                    &:nth-child(6n+1),
+                    &:nth-child(6n+3),
+                    &:nth-child(6n+5),
+                    &:nth-child(6n) {
+                        width: 33.3333%;
+                    }
+                    &:nth-child(6n+2),
+                    &:nth-child(6n+4) {
+                        width: 66.6666%;
+                    }
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .gallery-wrapper {
+
+        // Grid Gallery
+        &.gallery-grid {
+            &.columns-3,
+            &.columns-6 {
+                .grid-sizer {
+                    width: 33.3333%;
+                }
+                .gallery-item-wrapper {
+                    width: 33.3333%;
+                }
+            }
+            &.columns-4,
+            &.columns-5 {
+                .grid-sizer {
+                    width: 25%;
+                }
+                .gallery-item-wrapper {
+                    width: 25%;
+                }
+            }
+            &.columns-5 {
+                .grid-sizer {
+                    width: 20%;
+                }
+                .gallery-item-wrapper {
+                    width: 20%;
+                }
+            }
+            &.columns-6 {
+                .grid-sizer {
+                    width: 16.6666%;
+                }
+                .gallery-item-wrapper {
+                    width: 16.6666%;
+                }
+            }
+        }
+
+        // Masonry Gallery
+        &.gallery-masonry {            
+            &.columns-4 {
+                .grid-sizer {
+                    width: 25%;
+                }
+                .gallery-item-wrapper {
+                    width: 25%;
+                    &:nth-child(12n+2),
+                    &:nth-child(12n+8),
+                    &:nth-child(12n+11) {
+                        .gallery-item {
+                            padding: 98.8888% 0 0;
+                        }
+                    }
+                    &:nth-child(12n+4),
+                    &:nth-child(12n+7),
+                    &:nth-child(12n+10) {
+                        .gallery-item {
+                            padding: 147.66% 0 0;
+                        }
+                    }
+                }
+            }
+            &.columns-5 {
+                .grid-sizer {
+                    width: 20%;
+                }
+                .gallery-item-wrapper {
+                    &:nth-child(8n+1),
+                    &:nth-child(8n+4),
+                    &:nth-child(8n+7),
+                    &:nth-child(8n) {
+                        width: 20%;
+                    }
+                    &:nth-child(8n+2),
+                    &:nth-child(8n+3),
+                    &:nth-child(8n+5),
+                    &:nth-child(8n+6) {
+                        width: 40%;
+                    }
+                }
+            }
+            &.columns-6 {
+                .grid-sizer {
+                    width: 16.6666%;
+                }
+                .gallery-item-wrapper {
+                    &:nth-child(12n+1),
+                    &:nth-child(12n+3),
+                    &:nth-child(12n+5),
+                    &:nth-child(12n+6),
+                    &:nth-child(12n+8),
+                    &:nth-child(12n+10),
+                    &:nth-child(12n+11),
+                    &:nth-child(12n) {
+                        width: 16.6666%;
+                    }
+                    &:nth-child(12n+2),
+                    &:nth-child(12n+4),
+                    &:nth-child(12n+7),
+                    &:nth-child(12n+9) {
+                        width: 33.3333%;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,3572 @@
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: Artureanec WP\n"
+"POT-Creation-Date: 2026-05-14 22:49+0300\n"
+"PO-Revision-Date: 2016-01-26 20:25+0200\n"
+"Last-Translator: \n"
+"Language-Team: Artureanec <artureanec@ya.ru>\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n == 1 ? 0 : 1;\n"
+"X-Generator: Poedit 3.9\n"
+"X-Poedit-KeywordsList: __;_e;esc_html__;esc_html_e;esc_attr__;esc_attr_e;_n:1,2;esc_html_x:1,2c;_nx:4c,1,2\n"
+"X-Poedit-Basepath: ..\n"
+"X-Poedit-SourceCharset: UTF-8\n"
+"X-Poedit-SearchPath-0: .\n"
+
+#: archive-neuros_case_study.php:56 archive-neuros_project.php:53
+#: archive-neuros_service.php:53 archive-neuros_team_member.php:53
+#: archive-neuros_vacancy.php:51 functions.php:775 index.php:54 search.php:57
+#: woocommerce/wooinit.php:1088
+msgid "Previous"
+msgstr ""
+
+#: archive-neuros_case_study.php:57 archive-neuros_project.php:54
+#: archive-neuros_service.php:54 archive-neuros_team_member.php:54
+#: archive-neuros_vacancy.php:52 functions.php:776 index.php:55 search.php:58
+#: woocommerce/wooinit.php:1089
+msgid "Next"
+msgstr ""
+
+#: comments.php:28
+msgid "Your comment is awaiting moderation."
+msgstr ""
+
+#: comments.php:46
+msgid "Reply"
+msgstr ""
+
+#: comments.php:51
+msgid "Edit"
+msgstr ""
+
+#: comments.php:78
+msgid "Comment"
+msgid_plural "Comments"
+msgstr[0] ""
+msgstr[1] ""
+
+#: content-neuros_case_study.php:8 content-neuros_project.php:8
+#: content-neuros_vacancy.php:52
+msgid "Explore more"
+msgstr ""
+
+#: content-neuros_project.php:9
+msgid "Listen speech"
+msgstr ""
+
+#: content-neuros_service.php:6 content-search.php:89 content.php:13
+#: core/layout-functions.php:1073
+msgid "Read More"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:195
+msgid "&mdash; Select &mdash;"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:233
+#, php-format
+msgid "+ %s"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:237
+msgid "New page title"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:238
+msgid "New page title&hellip;"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:240
+msgid "Add"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:319
+msgid "Width"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:321
+msgid "Height"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:374
+msgid "Top"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:378
+#: core/customizer/customizer.php:6802 core/customizer/customizer.php:6829
+#: core/customizer/customizer.php:6856 core/customizer/customizer.php:6883
+#: core/customizer/customizer.php:6910 core/customizer/customizer.php:6937
+#: core/customizer/customizer.php:6965 core/metabox.php:4164
+#: core/metabox.php:4233 core/metabox.php:4302 core/metabox.php:4371
+#: core/metabox.php:4475
+msgid "Right"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:381
+msgid "Bottom"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:384
+#: core/customizer/customizer.php:6801 core/customizer/customizer.php:6828
+#: core/customizer/customizer.php:6855 core/customizer/customizer.php:6882
+#: core/customizer/customizer.php:6909 core/customizer/customizer.php:6936
+#: core/customizer/customizer.php:6964 core/metabox.php:4163
+#: core/metabox.php:4232 core/metabox.php:4301 core/metabox.php:4370
+#: core/metabox.php:4474
+msgid "Left"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:514
+msgid "Font Family"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:530
+msgid "Backup Font Family"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:548
+msgid "Font Styles"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:593
+msgid "Font Subsets"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:621
+msgid "Text Transform"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:634
+msgid "Font Size"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:650
+msgid "Line Height"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:666
+msgid "Letter Spacing"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:682
+msgid "Word Spacing"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:698
+msgid "Font Style"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:713
+msgid "Font Weight"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:765
+msgid "Add new field"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:770
+msgid "Customizer Socials"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:910
+#: core/customizer/customizer-controls.php:946
+msgid "New Item"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:916
+#: core/customizer/customizer-controls.php:953 core/metabox.php:13
+#: core/metabox.php:72 core/metabox.php:174 core/metabox.php:979
+#: core/metabox.php:991 core/metabox.php:1052
+msgid "Title"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:921
+#: core/customizer/customizer-controls.php:959 core/metabox.php:845
+#: core/metabox.php:1005 core/metabox.php:1121
+msgid "Link"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:934
+#: core/customizer/customizer-controls.php:966
+msgid "Delete field"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:984 core/metabox.php:49
+#: core/metabox.php:173 core/metabox.php:1004
+msgid "Icon"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1059
+msgid "Please select..."
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1279
+#: core/customizer/customizer-controls.php:1284
+msgid "Select video"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1280
+msgid "Change video"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1281
+#: core/customizer/customizer-controls.php:1291
+#: core/customizer/customizer-controls.php:1302
+#: core/customizer/customizer-controls.php:1312
+#: core/customizer/customizer-controls.php:1373 core/helper-functions.php:326
+#: core/helper-functions.php:522 core/metabox.php:356 core/metabox.php:455
+#: core/metabox.php:467 core/metabox.php:479 core/metabox.php:491
+#: core/metabox.php:503 core/metabox.php:515 core/metabox.php:527
+#: core/metabox.php:539 core/metabox.php:561 core/metabox.php:573
+#: core/metabox.php:596 core/metabox.php:612 core/metabox.php:628
+#: core/metabox.php:644 core/metabox.php:660 core/metabox.php:676
+#: core/metabox.php:692 core/metabox.php:708 core/metabox.php:724
+#: core/metabox.php:752 core/metabox.php:768 core/metabox.php:792
+#: core/metabox.php:1138 core/metabox.php:1150 core/metabox.php:1183
+#: core/metabox.php:1199 core/metabox.php:1272 core/metabox.php:1283
+#: core/metabox.php:1303 core/metabox.php:1369 core/metabox.php:1381
+#: core/metabox.php:1393 core/metabox.php:1405 core/metabox.php:1417
+#: core/metabox.php:1429 core/metabox.php:1629 core/metabox.php:1641
+#: core/metabox.php:1827 core/metabox.php:1839 core/metabox.php:1865
+#: core/metabox.php:1876 core/metabox.php:1907 core/metabox.php:1950
+#: core/metabox.php:1962 core/metabox.php:2142 core/metabox.php:2164
+#: core/metabox.php:2218 core/metabox.php:2254 core/metabox.php:2290
+#: core/metabox.php:2346 core/metabox.php:2357 core/metabox.php:2371
+#: core/metabox.php:2393 core/metabox.php:2405 core/metabox.php:2651
+#: core/metabox.php:2667 core/metabox.php:2737 core/metabox.php:2749
+#: core/metabox.php:2783 core/metabox.php:2805 core/metabox.php:2817
+#: core/metabox.php:2891 core/metabox.php:2937 core/metabox.php:2982
+#: core/metabox.php:2993 core/metabox.php:3005 core/metabox.php:3064
+#: core/metabox.php:3076 core/metabox.php:3088 core/metabox.php:3117
+#: core/metabox.php:3353 core/metabox.php:3369 core/metabox.php:3448
+#: core/metabox.php:3460 core/metabox.php:3484 core/metabox.php:3691
+#: core/metabox.php:3714 core/metabox.php:3732 core/metabox.php:3786
+#: core/metabox.php:3847 core/metabox.php:3875 core/metabox.php:3931
+#: core/metabox.php:4129 core/metabox.php:4141 core/metabox.php:4162
+#: core/metabox.php:4198 core/metabox.php:4210 core/metabox.php:4231
+#: core/metabox.php:4267 core/metabox.php:4279 core/metabox.php:4300
+#: core/metabox.php:4336 core/metabox.php:4348 core/metabox.php:4369
+#: core/metabox.php:4405 core/metabox.php:4417 core/metabox.php:4444
+#: core/metabox.php:4456 core/metabox.php:4473 core/metabox.php:4504
+#: core/metabox.php:4540 core/metabox.php:4565 core/metabox.php:4586
+#: core/metabox.php:4641 core/metabox.php:4652 core/metabox.php:4666
+#: core/metabox.php:4680 core/metabox.php:4905 core/metabox.php:4921
+#: core/metabox.php:4949 core/metabox.php:4972 core/metabox.php:4990
+#: core/metabox.php:5018 core/metabox.php:5052 core/metabox.php:5083
+#: core/metabox.php:5113 core/metabox.php:5149
+msgid "Default"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1282
+#: core/customizer/customizer-controls.php:1292
+#: core/customizer/customizer-controls.php:1303
+#: core/customizer/customizer-controls.php:1313
+msgid "Remove"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1283
+msgid "No video selected"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1285
+msgid "Choose video"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1289
+#: core/customizer/customizer-controls.php:1294
+msgid "Select audio"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1290
+msgid "Change audio"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1293
+msgid "No audio selected"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1295
+msgid "Choose audio"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1299
+#: core/customizer/customizer-controls.php:1305
+msgid "Select image"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1300
+msgid "Select site icon"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1301
+msgid "Change image"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1304
+msgid "No image selected"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1306
+msgid "Choose image"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1310
+#: core/customizer/customizer-controls.php:1315
+msgid "Select file"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1311
+msgid "Change file"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1314
+msgid "No file selected"
+msgstr ""
+
+#: core/customizer/customizer-controls.php:1316
+msgid "Choose file"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:110
+msgid "Get in touch"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:120
+msgid "Menu"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:299
+msgid "©Neuros 2024. All rights reserved."
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:340
+#: core/customizer/customizer-defaults.php:383
+#: core/customizer/customizer-defaults.php:430
+#: core/customizer/customizer-defaults.php:460
+msgid "%\\s"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:353 core/layout-functions.php:1014
+#: core/metabox.php:552
+msgid "Recent Posts"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:369
+msgid "Portfolios"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:374
+msgid "Portfolio"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:378
+#: core/customizer/customizer.php:7874
+msgid "Projects"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:390
+#: core/customizer/customizer.php:8056
+msgid "Case Studies"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:396
+msgid "Case Study"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:400
+msgid "Team"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:405
+msgid "Team Member"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:409
+#: core/customizer/customizer.php:8342 single-neuros_vacancy.php:120
+msgid "Careers"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:414
+msgid "Career Details"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:417 core/metabox.php:1129
+msgid "Recent Careers"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:424
+#: core/customizer/customizer.php:8654
+msgid "Services"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:436
+msgid "Oops!<br> Page not found!"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:437
+msgid "You are here because you entered the address of a page that no longer exists or has been moved to a different address"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:441
+msgid "Home page"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:459
+msgid "Similar products"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:462
+msgid "Up-Sells Products"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:463
+msgid "Shop Category: %\\s"
+msgstr ""
+
+#: core/customizer/customizer-defaults.php:464
+msgid "Product Tag: %\\s"
+msgstr ""
+
+#: core/customizer/customizer.php:21 core/metabox.php:1849
+#: core/metabox.php:1896
+msgid "Page Settings"
+msgstr ""
+
+#: core/customizer/customizer.php:32
+msgid "Page Top Background"
+msgstr ""
+
+#: core/customizer/customizer.php:52 core/metabox.php:1856
+msgid "Page Top Background Color"
+msgstr ""
+
+#: core/customizer/customizer.php:75 core/metabox.php:1862
+msgid "Page Top Border Radius"
+msgstr ""
+
+#: core/customizer/customizer.php:80 core/customizer/customizer.php:2153
+#: core/customizer/customizer.php:5663 core/metabox.php:1866
+#: core/metabox.php:2750 core/metabox.php:4667
+msgid "On"
+msgstr ""
+
+#: core/customizer/customizer.php:81 core/customizer/customizer.php:2154
+#: core/customizer/customizer.php:5664 core/metabox.php:1867
+#: core/metabox.php:2751 core/metabox.php:4668
+msgid "Off"
+msgstr ""
+
+#: core/customizer/customizer.php:92
+msgid "Body Lines"
+msgstr ""
+
+#: core/customizer/customizer.php:112 core/metabox.php:1872
+#: core/metabox.php:1903
+msgid "Show page background lines"
+msgstr ""
+
+#: core/customizer/customizer.php:117 core/customizer/customizer.php:195
+#: core/customizer/customizer.php:221 core/customizer/customizer.php:654
+#: core/customizer/customizer.php:691 core/customizer/customizer.php:808
+#: core/customizer/customizer.php:892 core/customizer/customizer.php:976
+#: core/customizer/customizer.php:1083 core/customizer/customizer.php:1220
+#: core/customizer/customizer.php:2031 core/customizer/customizer.php:2127
+#: core/customizer/customizer.php:2256 core/customizer/customizer.php:2282
+#: core/customizer/customizer.php:2434 core/customizer/customizer.php:2558
+#: core/customizer/customizer.php:2610 core/customizer/customizer.php:2728
+#: core/customizer/customizer.php:2848 core/customizer/customizer.php:2874
+#: core/customizer/customizer.php:2902 core/customizer/customizer.php:2951
+#: core/customizer/customizer.php:2977 core/customizer/customizer.php:3033
+#: core/customizer/customizer.php:3706 core/customizer/customizer.php:3732
+#: core/customizer/customizer.php:3885 core/customizer/customizer.php:3911
+#: core/customizer/customizer.php:4011 core/customizer/customizer.php:5601
+#: core/customizer/customizer.php:5698 core/customizer/customizer.php:6494
+#: core/customizer/customizer.php:6561 core/customizer/customizer.php:6619
+#: core/customizer/customizer.php:6678 core/customizer/customizer.php:6739
+#: core/customizer/customizer.php:6765 core/customizer/customizer.php:7001
+#: core/customizer/customizer.php:7086 core/customizer/customizer.php:7140
+#: core/customizer/customizer.php:7201 core/customizer/customizer.php:7227
+#: core/customizer/customizer.php:7253 core/customizer/customizer.php:7279
+#: core/customizer/customizer.php:7305 core/customizer/customizer.php:7331
+#: core/customizer/customizer.php:7357 core/customizer/customizer.php:7383
+#: core/customizer/customizer.php:7409 core/customizer/customizer.php:7435
+#: core/customizer/customizer.php:8018 core/customizer/customizer.php:8485
+#: core/customizer/customizer.php:8511 core/customizer/customizer.php:8824
+#: core/customizer/customizer.php:8850 core/customizer/customizer.php:8931
+#: core/customizer/customizer.php:8978 core/customizer/customizer.php:9033
+#: core/customizer/customizer.php:9105 core/customizer/customizer.php:9295
+#: core/customizer/customizer.php:9496 core/customizer/customizer.php:9562
+#: core/metabox.php:456 core/metabox.php:468 core/metabox.php:480
+#: core/metabox.php:492 core/metabox.php:504 core/metabox.php:516
+#: core/metabox.php:528 core/metabox.php:540 core/metabox.php:562
+#: core/metabox.php:575 core/metabox.php:645 core/metabox.php:661
+#: core/metabox.php:677 core/metabox.php:693 core/metabox.php:709
+#: core/metabox.php:725 core/metabox.php:753 core/metabox.php:769
+#: core/metabox.php:1139 core/metabox.php:1152 core/metabox.php:1273
+#: core/metabox.php:1284 core/metabox.php:1304 core/metabox.php:1370
+#: core/metabox.php:1382 core/metabox.php:1394 core/metabox.php:1406
+#: core/metabox.php:1418 core/metabox.php:1430 core/metabox.php:1877
+#: core/metabox.php:1908 core/metabox.php:1951 core/metabox.php:1964
+#: core/metabox.php:2143 core/metabox.php:2165 core/metabox.php:2219
+#: core/metabox.php:2255 core/metabox.php:2291 core/metabox.php:2347
+#: core/metabox.php:2407 core/metabox.php:2738 core/metabox.php:2806
+#: core/metabox.php:2819 core/metabox.php:2892 core/metabox.php:2938
+#: core/metabox.php:2983 core/metabox.php:3006 core/metabox.php:3065
+#: core/metabox.php:3077 core/metabox.php:3089 core/metabox.php:3119
+#: core/metabox.php:3449 core/metabox.php:3462 core/metabox.php:3486
+#: core/metabox.php:3788 core/metabox.php:3799 core/metabox.php:3877
+#: core/metabox.php:3933 core/metabox.php:4130 core/metabox.php:4142
+#: core/metabox.php:4199 core/metabox.php:4212 core/metabox.php:4268
+#: core/metabox.php:4281 core/metabox.php:4337 core/metabox.php:4350
+#: core/metabox.php:4406 core/metabox.php:4419 core/metabox.php:4445
+#: core/metabox.php:4458 core/metabox.php:4505 core/metabox.php:4541
+#: core/metabox.php:4566 core/metabox.php:4587 core/metabox.php:4642
+#: core/metabox.php:4682 core/metabox.php:5019 core/metabox.php:5053
+#: core/metabox.php:5084 core/metabox.php:5114 core/metabox.php:5150
+msgid "Yes"
+msgstr ""
+
+#: core/customizer/customizer.php:118 core/customizer/customizer.php:196
+#: core/customizer/customizer.php:222 core/customizer/customizer.php:655
+#: core/customizer/customizer.php:692 core/customizer/customizer.php:809
+#: core/customizer/customizer.php:893 core/customizer/customizer.php:977
+#: core/customizer/customizer.php:1084 core/customizer/customizer.php:1221
+#: core/customizer/customizer.php:2032 core/customizer/customizer.php:2128
+#: core/customizer/customizer.php:2257 core/customizer/customizer.php:2283
+#: core/customizer/customizer.php:2435 core/customizer/customizer.php:2559
+#: core/customizer/customizer.php:2611 core/customizer/customizer.php:2729
+#: core/customizer/customizer.php:2849 core/customizer/customizer.php:2875
+#: core/customizer/customizer.php:2903 core/customizer/customizer.php:2952
+#: core/customizer/customizer.php:2978 core/customizer/customizer.php:3034
+#: core/customizer/customizer.php:3707 core/customizer/customizer.php:3733
+#: core/customizer/customizer.php:3886 core/customizer/customizer.php:3912
+#: core/customizer/customizer.php:4012 core/customizer/customizer.php:5602
+#: core/customizer/customizer.php:5699 core/customizer/customizer.php:6495
+#: core/customizer/customizer.php:6562 core/customizer/customizer.php:6620
+#: core/customizer/customizer.php:6679 core/customizer/customizer.php:6740
+#: core/customizer/customizer.php:6766 core/customizer/customizer.php:7002
+#: core/customizer/customizer.php:7087 core/customizer/customizer.php:7141
+#: core/customizer/customizer.php:7202 core/customizer/customizer.php:7228
+#: core/customizer/customizer.php:7254 core/customizer/customizer.php:7280
+#: core/customizer/customizer.php:7306 core/customizer/customizer.php:7332
+#: core/customizer/customizer.php:7358 core/customizer/customizer.php:7384
+#: core/customizer/customizer.php:7410 core/customizer/customizer.php:7436
+#: core/customizer/customizer.php:8019 core/customizer/customizer.php:8486
+#: core/customizer/customizer.php:8512 core/customizer/customizer.php:8825
+#: core/customizer/customizer.php:8851 core/customizer/customizer.php:8932
+#: core/customizer/customizer.php:8979 core/customizer/customizer.php:9034
+#: core/customizer/customizer.php:9106 core/customizer/customizer.php:9296
+#: core/customizer/customizer.php:9497 core/customizer/customizer.php:9563
+#: core/metabox.php:457 core/metabox.php:469 core/metabox.php:481
+#: core/metabox.php:493 core/metabox.php:505 core/metabox.php:517
+#: core/metabox.php:529 core/metabox.php:541 core/metabox.php:563
+#: core/metabox.php:574 core/metabox.php:646 core/metabox.php:662
+#: core/metabox.php:678 core/metabox.php:694 core/metabox.php:710
+#: core/metabox.php:726 core/metabox.php:754 core/metabox.php:770
+#: core/metabox.php:1140 core/metabox.php:1151 core/metabox.php:1274
+#: core/metabox.php:1285 core/metabox.php:1305 core/metabox.php:1371
+#: core/metabox.php:1383 core/metabox.php:1395 core/metabox.php:1407
+#: core/metabox.php:1419 core/metabox.php:1431 core/metabox.php:1878
+#: core/metabox.php:1909 core/metabox.php:1952 core/metabox.php:1963
+#: core/metabox.php:2144 core/metabox.php:2166 core/metabox.php:2220
+#: core/metabox.php:2256 core/metabox.php:2292 core/metabox.php:2348
+#: core/metabox.php:2406 core/metabox.php:2739 core/metabox.php:2807
+#: core/metabox.php:2818 core/metabox.php:2893 core/metabox.php:2939
+#: core/metabox.php:2984 core/metabox.php:3007 core/metabox.php:3066
+#: core/metabox.php:3078 core/metabox.php:3090 core/metabox.php:3118
+#: core/metabox.php:3450 core/metabox.php:3461 core/metabox.php:3485
+#: core/metabox.php:3787 core/metabox.php:3798 core/metabox.php:3876
+#: core/metabox.php:3932 core/metabox.php:4131 core/metabox.php:4143
+#: core/metabox.php:4200 core/metabox.php:4211 core/metabox.php:4269
+#: core/metabox.php:4280 core/metabox.php:4338 core/metabox.php:4349
+#: core/metabox.php:4407 core/metabox.php:4418 core/metabox.php:4446
+#: core/metabox.php:4457 core/metabox.php:4506 core/metabox.php:4542
+#: core/metabox.php:4567 core/metabox.php:4588 core/metabox.php:4643
+#: core/metabox.php:4681 core/metabox.php:5020 core/metabox.php:5054
+#: core/metabox.php:5085 core/metabox.php:5115 core/metabox.php:5151
+msgid "No"
+msgstr ""
+
+#: core/customizer/customizer.php:138 core/metabox.php:1884
+#: core/metabox.php:1915
+msgid "Lines Color"
+msgstr ""
+
+#: core/customizer/customizer.php:160 core/metabox.php:1930
+msgid "Top Bar Settings"
+msgstr ""
+
+#: core/customizer/customizer.php:170 core/customizer/customizer.php:1057
+#: core/customizer/customizer.php:2925 core/customizer/customizer.php:5576
+#: core/metabox.php:1941 core/metabox.php:2337 core/metabox.php:3108
+#: core/metabox.php:3439 core/metabox.php:3921 core/metabox.php:4632
+msgid "General"
+msgstr ""
+
+#: core/customizer/customizer.php:190 core/metabox.php:1946
+msgid "Show Top Bar"
+msgstr ""
+
+#: core/customizer/customizer.php:216 core/customizer/customizer.php:1215
+#: core/customizer/customizer.php:2277 core/customizer/customizer.php:2723
+#: core/customizer/customizer.php:3028 core/customizer/customizer.php:3701
+#: core/customizer/customizer.php:3906 core/customizer/customizer.php:4006
+#: core/customizer/customizer.php:5693 core/customizer/customizer.php:7430
+#: core/customizer/customizer.php:8506 core/metabox.php:569
+#: core/metabox.php:1146 core/metabox.php:1958 core/metabox.php:2401
+#: core/metabox.php:2813 core/metabox.php:3113 core/metabox.php:3479
+#: core/metabox.php:3782 core/metabox.php:3871 core/metabox.php:3926
+#: core/metabox.php:4676
+msgid "Customize"
+msgstr ""
+
+#: core/customizer/customizer.php:242 core/customizer/customizer.php:4555
+#: core/customizer/customizer.php:5082 core/customizer/customizer.php:5719
+#: core/metabox.php:1455 core/metabox.php:1659 core/metabox.php:1970
+#: core/metabox.php:2423 core/metabox.php:3125 core/metabox.php:3504
+#: core/metabox.php:3939 core/metabox.php:4688
+msgid "Default Text Color"
+msgstr ""
+
+#: core/customizer/customizer.php:271 core/customizer/customizer.php:4578
+#: core/customizer/customizer.php:5105 core/customizer/customizer.php:5750
+#: core/metabox.php:1463 core/metabox.php:1667 core/metabox.php:1982
+#: core/metabox.php:2435 core/metabox.php:3137 core/metabox.php:3516
+#: core/metabox.php:3951 core/metabox.php:4700
+msgid "Dark Text Color"
+msgstr ""
+
+#: core/customizer/customizer.php:299 core/customizer/customizer.php:4601
+#: core/customizer/customizer.php:5128 core/customizer/customizer.php:5780
+#: core/metabox.php:1471 core/metabox.php:1675 core/metabox.php:1993
+#: core/metabox.php:2446 core/metabox.php:3148 core/metabox.php:3527
+#: core/metabox.php:3962 core/metabox.php:4711
+msgid "Light Text Color"
+msgstr ""
+
+#: core/customizer/customizer.php:327 core/customizer/customizer.php:4624
+#: core/customizer/customizer.php:5151 core/customizer/customizer.php:5810
+#: core/metabox.php:1479 core/metabox.php:1683 core/metabox.php:2004
+#: core/metabox.php:2457 core/metabox.php:3159 core/metabox.php:3538
+#: core/metabox.php:3973 core/metabox.php:4722
+msgid "Accent Text Color"
+msgstr ""
+
+#: core/customizer/customizer.php:355 core/customizer/customizer.php:4694
+#: core/customizer/customizer.php:5197 core/customizer/customizer.php:5870
+#: core/metabox.php:1505 core/metabox.php:1703 core/metabox.php:2015
+#: core/metabox.php:2490 core/metabox.php:3192 core/metabox.php:3549
+#: core/metabox.php:3984 core/metabox.php:4744
+msgid "Border Color"
+msgstr ""
+
+#: core/customizer/customizer.php:384 core/customizer/customizer.php:5901
+#: core/metabox.php:1513 core/metabox.php:1711 core/metabox.php:2027
+#: core/metabox.php:2502 core/metabox.php:3204 core/metabox.php:3561
+#: core/metabox.php:3996 core/metabox.php:4756
+msgid "Hovered Border Color"
+msgstr ""
+
+#: core/customizer/customizer.php:412 core/customizer/customizer.php:4741
+#: core/customizer/customizer.php:5244 core/customizer/customizer.php:5931
+#: core/customizer/customizer.php:9126 core/metabox.php:1525
+#: core/metabox.php:1723 core/metabox.php:2038 core/metabox.php:2513
+#: core/metabox.php:3215 core/metabox.php:3572 core/metabox.php:4007
+#: core/metabox.php:4767
+msgid "Background Color"
+msgstr ""
+
+#: core/customizer/customizer.php:441 core/customizer/customizer.php:4765
+#: core/customizer/customizer.php:5268 core/customizer/customizer.php:5962
+#: core/metabox.php:1533 core/metabox.php:1731 core/metabox.php:2050
+#: core/metabox.php:2525 core/metabox.php:3227 core/metabox.php:3584
+#: core/metabox.php:4019 core/metabox.php:4779
+msgid "Alternative Background Color"
+msgstr ""
+
+#: core/customizer/customizer.php:469 core/customizer/customizer.php:3314
+#: core/customizer/customizer.php:4788 core/customizer/customizer.php:5291
+#: core/customizer/customizer.php:5992 core/metabox.php:1545
+#: core/metabox.php:1743 core/metabox.php:2061 core/metabox.php:2536
+#: core/metabox.php:3238 core/metabox.php:3595 core/metabox.php:4030
+#: core/metabox.php:4790
+msgid "Button Text Color"
+msgstr ""
+
+#: core/customizer/customizer.php:498 core/customizer/customizer.php:3343
+#: core/customizer/customizer.php:4812 core/customizer/customizer.php:5315
+#: core/customizer/customizer.php:6023 core/metabox.php:1553
+#: core/metabox.php:1751 core/metabox.php:2073 core/metabox.php:2548
+#: core/metabox.php:3250 core/metabox.php:3607 core/metabox.php:4042
+#: core/metabox.php:4802
+msgid "Button Border Color"
+msgstr ""
+
+#: core/customizer/customizer.php:526 core/customizer/customizer.php:1640
+#: core/customizer/customizer.php:3399 core/customizer/customizer.php:4858
+#: core/customizer/customizer.php:5361 core/customizer/customizer.php:6083
+#: core/metabox.php:1569 core/metabox.php:1767 core/metabox.php:2084
+#: core/metabox.php:2570 core/metabox.php:3272 core/metabox.php:3629
+#: core/metabox.php:4064 core/metabox.php:4824
+msgid "Button Background Color"
+msgstr ""
+
+#: core/customizer/customizer.php:554 core/customizer/customizer.php:1696
+#: core/customizer/customizer.php:3427 core/customizer/customizer.php:4904
+#: core/customizer/customizer.php:5407 core/customizer/customizer.php:6143
+#: core/metabox.php:1585 core/metabox.php:1783 core/metabox.php:2095
+#: core/metabox.php:2592 core/metabox.php:3294 core/metabox.php:3640
+#: core/metabox.php:4075 core/metabox.php:4846
+msgid "Button Text Hover"
+msgstr ""
+
+#: core/customizer/customizer.php:582 core/customizer/customizer.php:1724
+#: core/customizer/customizer.php:3455 core/customizer/customizer.php:4927
+#: core/customizer/customizer.php:5430 core/customizer/customizer.php:6173
+#: core/metabox.php:1593 core/metabox.php:1791 core/metabox.php:2106
+#: core/metabox.php:2603 core/metabox.php:3305 core/metabox.php:3651
+#: core/metabox.php:4086 core/metabox.php:4857
+msgid "Button Border Hover"
+msgstr ""
+
+#: core/customizer/customizer.php:610 core/customizer/customizer.php:1780
+#: core/customizer/customizer.php:3483 core/customizer/customizer.php:4973
+#: core/customizer/customizer.php:5476 core/customizer/customizer.php:6233
+#: core/metabox.php:1609 core/metabox.php:1807 core/metabox.php:2117
+#: core/metabox.php:2625 core/metabox.php:3327 core/metabox.php:3662
+#: core/metabox.php:4097 core/metabox.php:4879
+msgid "Button Background Hover"
+msgstr ""
+
+#: core/customizer/customizer.php:629 core/customizer/customizer.php:4513
+#: core/metabox.php:2133
+msgid "Social Buttons"
+msgstr ""
+
+#: core/customizer/customizer.php:649 core/customizer/customizer.php:7135
+#: core/customizer/customizer.php:9028 core/metabox.php:2138
+#: core/metabox.php:4561
+msgid "Show Social Buttons"
+msgstr ""
+
+#: core/customizer/customizer.php:666 core/customizer/customizer.php:741
+#: core/customizer/customizer.php:3984 core/metabox.php:2155
+#: core/metabox.php:2184 core/metabox.php:3863
+msgid "Additional Text"
+msgstr ""
+
+#: core/customizer/customizer.php:686 core/metabox.php:2160
+msgid "Show Additional Text"
+msgstr ""
+
+#: core/customizer/customizer.php:712 core/metabox.php:2172
+msgid "Additional Text Title"
+msgstr ""
+
+#: core/customizer/customizer.php:761 core/metabox.php:2201
+msgid "Contacts"
+msgstr ""
+
+#: core/customizer/customizer.php:781 core/metabox.php:2206
+msgid "Mobile Menu Contacts Title"
+msgstr ""
+
+#: core/customizer/customizer.php:803 core/metabox.php:2214
+msgid "Show Phone Number"
+msgstr ""
+
+#: core/customizer/customizer.php:829 core/metabox.php:2226
+msgid "Phone Title"
+msgstr ""
+
+#: core/customizer/customizer.php:858 core/metabox.php:2238
+msgid "Phone Number"
+msgstr ""
+
+#: core/customizer/customizer.php:887 core/metabox.php:2250
+msgid "Show Email Address"
+msgstr ""
+
+#: core/customizer/customizer.php:913 core/metabox.php:2262
+msgid "Email Title"
+msgstr ""
+
+#: core/customizer/customizer.php:942 core/metabox.php:2274
+msgid "Email Address"
+msgstr ""
+
+#: core/customizer/customizer.php:971 core/metabox.php:2286
+msgid "Show Address"
+msgstr ""
+
+#: core/customizer/customizer.php:997 core/metabox.php:2298
+msgid "Address Title"
+msgstr ""
+
+#: core/customizer/customizer.php:1026 core/metabox.php:2310
+msgid "Address"
+msgstr ""
+
+#: core/customizer/customizer.php:1047 core/metabox.php:2326
+#: core/metabox.php:3097
+msgid "Header Settings"
+msgstr ""
+
+#: core/customizer/customizer.php:1078 core/metabox.php:2342
+msgid "Show Header"
+msgstr ""
+
+#: core/customizer/customizer.php:1104 core/metabox.php:2354
+msgid "Header Style"
+msgstr ""
+
+#: core/customizer/customizer.php:1109
+msgid "Style Type 1"
+msgstr ""
+
+#: core/customizer/customizer.php:1110
+msgid "Style Type 2"
+msgstr ""
+
+#: core/customizer/customizer.php:1111
+msgid "Style Type 3"
+msgstr ""
+
+#: core/customizer/customizer.php:1112
+msgid "Style Type 4"
+msgstr ""
+
+#: core/customizer/customizer.php:1132 core/metabox.php:2367
+msgid "Header Position"
+msgstr ""
+
+#: core/customizer/customizer.php:1137 core/metabox.php:2372
+msgid "Above"
+msgstr ""
+
+#: core/customizer/customizer.php:1138 core/metabox.php:2373
+msgid "Over"
+msgstr ""
+
+#: core/customizer/customizer.php:1159 core/metabox.php:2379
+msgid "Transparent Header"
+msgstr ""
+
+#: core/customizer/customizer.php:1188 core/metabox.php:2390
+msgid "Border Style"
+msgstr ""
+
+#: core/customizer/customizer.php:1193 core/metabox.php:2394
+msgid "No Border"
+msgstr ""
+
+#: core/customizer/customizer.php:1194 core/metabox.php:2395
+msgid "Border"
+msgstr ""
+
+#: core/customizer/customizer.php:1242 core/metabox.php:2413
+msgid "Header Offset Top, in px"
+msgstr ""
+
+#: core/customizer/customizer.php:1272 core/customizer/customizer.php:3087
+msgid "Default text color"
+msgstr ""
+
+#: core/customizer/customizer.php:1301 core/customizer/customizer.php:3116
+msgid "Dark text color"
+msgstr ""
+
+#: core/customizer/customizer.php:1329 core/customizer/customizer.php:3144
+msgid "Light text color"
+msgstr ""
+
+#: core/customizer/customizer.php:1357 core/customizer/customizer.php:3172
+msgid "Accent text color"
+msgstr ""
+
+#: core/customizer/customizer.php:1385 core/metabox.php:2468
+#: core/metabox.php:3170
+msgid "Current Page/Post Text Color"
+msgstr ""
+
+#: core/customizer/customizer.php:1413 core/metabox.php:2479
+#: core/metabox.php:3181
+msgid "Current Page/Post Background Color"
+msgstr ""
+
+#: core/customizer/customizer.php:1441 core/customizer/customizer.php:3200
+msgid "Border color"
+msgstr ""
+
+#: core/customizer/customizer.php:1470
+msgid "Hovered Border color"
+msgstr ""
+
+#: core/customizer/customizer.php:1498 core/customizer/customizer.php:3257
+msgid "Background color"
+msgstr ""
+
+#: core/customizer/customizer.php:1527 core/customizer/customizer.php:3286
+msgid "Alternative background color"
+msgstr ""
+
+#: core/customizer/customizer.php:1555
+msgid "Button Text color"
+msgstr ""
+
+#: core/customizer/customizer.php:1584
+msgid "Button Border color"
+msgstr ""
+
+#: core/customizer/customizer.php:1612
+msgid "Button Border color Additional"
+msgstr ""
+
+#: core/customizer/customizer.php:1668 core/customizer/customizer.php:4881
+#: core/customizer/customizer.php:5384 core/customizer/customizer.php:6113
+#: core/metabox.php:1577 core/metabox.php:1775 core/metabox.php:2581
+#: core/metabox.php:3283 core/metabox.php:4835
+msgid "Button Background Color Additional"
+msgstr ""
+
+#: core/customizer/customizer.php:1752 core/customizer/customizer.php:4950
+#: core/customizer/customizer.php:5453 core/customizer/customizer.php:6203
+#: core/metabox.php:1601 core/metabox.php:1799 core/metabox.php:2614
+#: core/metabox.php:3316 core/metabox.php:4868
+msgid "Button Border Hover Additional"
+msgstr ""
+
+#: core/customizer/customizer.php:1808 core/customizer/customizer.php:4996
+#: core/customizer/customizer.php:5499 core/customizer/customizer.php:6263
+#: core/metabox.php:1617 core/metabox.php:1815 core/metabox.php:2636
+#: core/metabox.php:3338 core/metabox.php:4890
+msgid "Button Background Hover Additional"
+msgstr ""
+
+#: core/customizer/customizer.php:1836 core/customizer/customizer.php:5020
+#: core/customizer/customizer.php:5522 core/customizer/customizer.php:6293
+#: core/metabox.php:1625 core/metabox.php:1823 core/metabox.php:2647
+#: core/metabox.php:3349 core/metabox.php:4901
+msgid "Button Border Style"
+msgstr ""
+
+#: core/customizer/customizer.php:1841 core/customizer/customizer.php:1874
+#: core/customizer/customizer.php:5025 core/customizer/customizer.php:5051
+#: core/customizer/customizer.php:5527 core/customizer/customizer.php:5553
+#: core/customizer/customizer.php:6298 core/customizer/customizer.php:6331
+#: core/metabox.php:1630 core/metabox.php:1642 core/metabox.php:1828
+#: core/metabox.php:1840 core/metabox.php:2652 core/metabox.php:2668
+#: core/metabox.php:3354 core/metabox.php:3370 core/metabox.php:4906
+#: core/metabox.php:4922
+msgid "Gradient"
+msgstr ""
+
+#: core/customizer/customizer.php:1842 core/customizer/customizer.php:1875
+#: core/customizer/customizer.php:5026 core/customizer/customizer.php:5052
+#: core/customizer/customizer.php:5528 core/customizer/customizer.php:5554
+#: core/customizer/customizer.php:6299 core/customizer/customizer.php:6332
+#: core/metabox.php:1631 core/metabox.php:1643 core/metabox.php:1829
+#: core/metabox.php:1841 core/metabox.php:2653 core/metabox.php:2669
+#: core/metabox.php:3355 core/metabox.php:3371 core/metabox.php:4907
+#: core/metabox.php:4923
+msgid "Solid"
+msgstr ""
+
+#: core/customizer/customizer.php:1869 core/customizer/customizer.php:5046
+#: core/customizer/customizer.php:5548 core/customizer/customizer.php:6326
+#: core/metabox.php:1637 core/metabox.php:1835 core/metabox.php:2663
+#: core/metabox.php:3365 core/metabox.php:4917
+msgid "Button Background Style"
+msgstr ""
+
+#: core/customizer/customizer.php:1902 core/metabox.php:2679
+#: core/metabox.php:3381
+msgid "Header Menu Text Color"
+msgstr ""
+
+#: core/customizer/customizer.php:1930 core/metabox.php:2690
+#: core/metabox.php:3392
+msgid "Header Menu Text Hover Color"
+msgstr ""
+
+#: core/customizer/customizer.php:1958 core/metabox.php:2701
+#: core/metabox.php:3403
+msgid "Header Menu Text Background Hover Color"
+msgstr ""
+
+#: core/customizer/customizer.php:1986 core/metabox.php:2712
+#: core/metabox.php:3414
+msgid "Header Menu Background Color"
+msgstr ""
+
+#: core/customizer/customizer.php:2006 core/metabox.php:2878
+msgid "Header Callback"
+msgstr ""
+
+#: core/customizer/customizer.php:2026
+msgid "Show header callback block"
+msgstr ""
+
+#: core/customizer/customizer.php:2052
+msgid "Header callback title"
+msgstr ""
+
+#: core/customizer/customizer.php:2081
+msgid "Header callback text"
+msgstr ""
+
+#: core/customizer/customizer.php:2101 core/metabox.php:2728
+msgid "Sticky Header"
+msgstr ""
+
+#: core/customizer/customizer.php:2122 core/metabox.php:2733
+msgid "Show Sticky Header"
+msgstr ""
+
+#: core/customizer/customizer.php:2148 core/metabox.php:2745
+msgid "Sticky Header Blur"
+msgstr ""
+
+#: core/customizer/customizer.php:2172 core/metabox.php:2766
+msgid "Mobile Header"
+msgstr ""
+
+#: core/customizer/customizer.php:2192 core/metabox.php:2771
+msgid "Mobile Header Breakpoint, in px"
+msgstr ""
+
+#: core/customizer/customizer.php:2214 core/metabox.php:2779
+msgid "Mobile Header Menu Trigger Style"
+msgstr ""
+
+#: core/customizer/customizer.php:2219 core/metabox.php:2784
+msgid "Fullwidth"
+msgstr ""
+
+#: core/customizer/customizer.php:2220 core/metabox.php:2785
+msgid "Inline"
+msgstr ""
+
+#: core/customizer/customizer.php:2231 core/metabox.php:2796
+msgid "Logo"
+msgstr ""
+
+#: core/customizer/customizer.php:2251 core/customizer/customizer.php:6996
+#: core/metabox.php:4500 core/metabox.php:4582
+msgid "Show Logo"
+msgstr ""
+
+#: core/customizer/customizer.php:2303 core/customizer/customizer.php:7022
+#: core/customizer/customizer.php:8952 core/metabox.php:1319
+#: core/metabox.php:2825 core/metabox.php:4512 core/metabox.php:4594
+msgid "Logo Image"
+msgstr ""
+
+#: core/customizer/customizer.php:2331 core/customizer/customizer.php:7050
+#: core/metabox.php:2838 core/metabox.php:4525 core/metabox.php:4607
+msgid "Logo Retina"
+msgstr ""
+
+#: core/customizer/customizer.php:2360 core/metabox.php:2849
+msgid "Mobile Logo Image"
+msgstr ""
+
+#: core/customizer/customizer.php:2389 core/metabox.php:2862
+msgid "Mobile Logo Retina"
+msgstr ""
+
+#: core/customizer/customizer.php:2409 core/metabox.php:2928
+msgid "Header Button"
+msgstr ""
+
+#: core/customizer/customizer.php:2429
+msgid "Show header button"
+msgstr ""
+
+#: core/customizer/customizer.php:2455
+msgid "Header button text"
+msgstr ""
+
+#: core/customizer/customizer.php:2484
+msgid "Header button link"
+msgstr ""
+
+#: core/customizer/customizer.php:2513 core/metabox.php:2961
+msgid "Open Link in New Tab"
+msgstr ""
+
+#: core/customizer/customizer.php:2533 core/metabox.php:2973
+msgid "Header Menu"
+msgstr ""
+
+#: core/customizer/customizer.php:2553
+msgid "Show header menu"
+msgstr ""
+
+#: core/customizer/customizer.php:2579 core/metabox.php:2990
+msgid "Menu Style"
+msgstr ""
+
+#: core/customizer/customizer.php:2584 core/metabox.php:2994
+msgid "Standard"
+msgstr ""
+
+#: core/customizer/customizer.php:2585 core/metabox.php:2995
+msgid "Compact"
+msgstr ""
+
+#: core/customizer/customizer.php:2605 core/metabox.php:3001
+msgid "Show Header Menu Background Image"
+msgstr ""
+
+#: core/customizer/customizer.php:2638 core/metabox.php:3017
+msgid "Header Menu Background Image"
+msgstr ""
+
+#: core/customizer/customizer.php:2671 core/customizer/customizer.php:6640
+#: core/customizer/customizer.php:6699 core/metabox.php:3030
+#: core/metabox.php:5091 core/metabox.php:5121
+msgid "Select Menu"
+msgstr ""
+
+#: core/customizer/customizer.php:2694 core/metabox.php:3038
+msgid "Menu label"
+msgstr ""
+
+#: core/customizer/customizer.php:2749
+msgid "Menu Font"
+msgstr ""
+
+#: core/customizer/customizer.php:2790
+msgid "Sub Menu Font"
+msgstr ""
+
+#: core/customizer/customizer.php:2823 core/metabox.php:3055
+msgid "Header Icons"
+msgstr ""
+
+#: core/customizer/customizer.php:2843 core/metabox.php:3060
+msgid "Show side panel trigger"
+msgstr ""
+
+#: core/customizer/customizer.php:2869
+msgid "Show header search"
+msgstr ""
+
+#: core/customizer/customizer.php:2897 core/metabox.php:3084
+msgid "Show product cart"
+msgstr ""
+
+#: core/customizer/customizer.php:2915 core/metabox.php:3428
+#: core/metabox.php:3910
+msgid "Page Title Settings"
+msgstr ""
+
+#: core/customizer/customizer.php:2946
+msgid "Show page title"
+msgstr ""
+
+#: core/customizer/customizer.php:2972 core/metabox.php:3456
+msgid "Show overlay"
+msgstr ""
+
+#: core/customizer/customizer.php:2998
+msgid "Overlay color"
+msgstr ""
+
+#: core/customizer/customizer.php:3057
+msgid "Page title height, in px"
+msgstr ""
+
+#: core/customizer/customizer.php:3229
+msgid "Hovered border color"
+msgstr ""
+
+#: core/customizer/customizer.php:3371 core/customizer/customizer.php:4835
+#: core/customizer/customizer.php:5338 core/customizer/customizer.php:6053
+#: core/metabox.php:1561 core/metabox.php:1759 core/metabox.php:2559
+#: core/metabox.php:3261 core/metabox.php:3618 core/metabox.php:4053
+#: core/metabox.php:4813
+msgid "Button Border Color Additional"
+msgstr ""
+
+#: core/customizer/customizer.php:3513 core/customizer/customizer.php:9156
+#: core/metabox.php:3673 core/metabox.php:4933
+msgid "Background Image"
+msgstr ""
+
+#: core/customizer/customizer.php:3542 core/customizer/customizer.php:6388
+#: core/customizer/customizer.php:9184 core/metabox.php:3687
+#: core/metabox.php:4945
+msgid "Background Position"
+msgstr ""
+
+#: core/customizer/customizer.php:3572 core/customizer/customizer.php:6418
+#: core/customizer/customizer.php:9214 core/metabox.php:3710
+#: core/metabox.php:4968
+msgid "Background Repeat"
+msgstr ""
+
+#: core/customizer/customizer.php:3602 core/customizer/customizer.php:6448
+#: core/customizer/customizer.php:9244 core/metabox.php:3728
+#: core/metabox.php:4986
+msgid "Background Size"
+msgstr ""
+
+#: core/customizer/customizer.php:3632 core/metabox.php:3754
+msgid "Hide Background Image on Mobile Devices"
+msgstr ""
+
+#: core/customizer/customizer.php:3661 core/metabox.php:3765
+msgid "Hide Background Image on Tablet Devices"
+msgstr ""
+
+#: core/customizer/customizer.php:3681 core/metabox.php:3777
+msgid "Heading"
+msgstr ""
+
+#: core/customizer/customizer.php:3727 core/metabox.php:3794
+msgid "Add Image Icon before Title"
+msgstr ""
+
+#: core/customizer/customizer.php:3760 core/metabox.php:3809
+msgid "Icon Image"
+msgstr ""
+
+#: core/customizer/customizer.php:3794 core/metabox.php:3822
+msgid "Icon Image Retina"
+msgstr ""
+
+#: core/customizer/customizer.php:3828
+msgid "Heading Font"
+msgstr ""
+
+#: core/customizer/customizer.php:3860
+msgid "Breadcrumbs"
+msgstr ""
+
+#: core/customizer/customizer.php:3880
+msgid "Show page title breadcrumbs"
+msgstr ""
+
+#: core/customizer/customizer.php:3932
+msgid "Breadcrumbs Font"
+msgstr ""
+
+#: core/customizer/customizer.php:3964
+msgid "Heading Additional Text"
+msgstr ""
+
+#: core/customizer/customizer.php:4032
+msgid "Additional text color"
+msgstr ""
+
+#: core/customizer/customizer.php:4060
+msgid "Additional Text Font"
+msgstr ""
+
+#: core/customizer/customizer.php:4099
+msgid "Additional Text Offset Bottom, in %"
+msgstr ""
+
+#: core/customizer/customizer.php:4120
+msgid "Typography Settings"
+msgstr ""
+
+#: core/customizer/customizer.php:4130 core/customizer/customizer.php:4150
+msgid "Main Font"
+msgstr ""
+
+#: core/customizer/customizer.php:4174 core/customizer/customizer.php:4194
+msgid "Additional Font"
+msgstr ""
+
+#: core/customizer/customizer.php:4215
+msgid "Headings"
+msgstr ""
+
+#: core/customizer/customizer.php:4235
+msgid "Headings Font"
+msgstr ""
+
+#: core/customizer/customizer.php:4264
+msgid "H1 Font"
+msgstr ""
+
+#: core/customizer/customizer.php:4293
+msgid "H2 Font"
+msgstr ""
+
+#: core/customizer/customizer.php:4322
+msgid "H3 Font"
+msgstr ""
+
+#: core/customizer/customizer.php:4351
+msgid "H4 Font"
+msgstr ""
+
+#: core/customizer/customizer.php:4380
+msgid "H5 Font"
+msgstr ""
+
+#: core/customizer/customizer.php:4409
+msgid "H6 Font"
+msgstr ""
+
+#: core/customizer/customizer.php:4428
+msgid "Buttons"
+msgstr ""
+
+#: core/customizer/customizer.php:4448
+msgid "Buttons Font"
+msgstr ""
+
+#: core/customizer/customizer.php:4472 core/metabox.php:1001
+msgid "Social Links"
+msgstr ""
+
+#: core/customizer/customizer.php:4492
+msgid "Open Socials in New Tab"
+msgstr ""
+
+#: core/customizer/customizer.php:4525 core/metabox.php:1439
+msgid "Color Settings"
+msgstr ""
+
+#: core/customizer/customizer.php:4535 core/metabox.php:1450
+msgid "Standard Colors"
+msgstr ""
+
+#: core/customizer/customizer.php:4647 core/metabox.php:1486
+msgid "Contrast Text Color"
+msgstr ""
+
+#: core/customizer/customizer.php:4670 core/customizer/customizer.php:5174
+#: core/customizer/customizer.php:5840 core/metabox.php:1493
+#: core/metabox.php:1691 core/metabox.php:4733
+msgid "Input Dark Color"
+msgstr ""
+
+#: core/customizer/customizer.php:4718 core/customizer/customizer.php:5221
+msgid "Border Hover Color"
+msgstr ""
+
+#: core/customizer/customizer.php:5062 core/metabox.php:1654
+msgid "Contrast Colors"
+msgstr ""
+
+#: core/customizer/customizer.php:5566 core/metabox.php:4621
+msgid "Footer Settings"
+msgstr ""
+
+#: core/customizer/customizer.php:5596 core/metabox.php:4637
+msgid "Show Footer"
+msgstr ""
+
+#: core/customizer/customizer.php:5622 core/metabox.php:4649
+msgid "Footer Style"
+msgstr ""
+
+#: core/customizer/customizer.php:5627 core/metabox.php:2358
+#: core/metabox.php:4653
+msgid "Style 1"
+msgstr ""
+
+#: core/customizer/customizer.php:5628 core/metabox.php:2359
+#: core/metabox.php:4654
+msgid "Style 2"
+msgstr ""
+
+#: core/customizer/customizer.php:5629 core/metabox.php:2360
+#: core/metabox.php:4655
+msgid "Style 3"
+msgstr ""
+
+#: core/customizer/customizer.php:5630 core/metabox.php:2361
+#: core/metabox.php:4656
+msgid "Style 4"
+msgstr ""
+
+#: core/customizer/customizer.php:5631 core/metabox.php:4657
+msgid "Style 5"
+msgstr ""
+
+#: core/customizer/customizer.php:5658 core/metabox.php:4663
+msgid "Footer Border Radius"
+msgstr ""
+
+#: core/customizer/customizer.php:5665 core/metabox.php:4669
+msgid "No Top Border Radius"
+msgstr ""
+
+#: core/customizer/customizer.php:5666 core/metabox.php:4670
+msgid "No Bottom Border Radius"
+msgstr ""
+
+#: core/customizer/customizer.php:6359
+msgid "Bottom Image"
+msgstr ""
+
+#: core/customizer/customizer.php:6469
+msgid "Footer Sidebar"
+msgstr ""
+
+#: core/customizer/customizer.php:6489 core/metabox.php:5014
+msgid "Show Footer Widgets"
+msgstr ""
+
+#: core/customizer/customizer.php:6515 core/metabox.php:4171
+#: core/metabox.php:4240 core/metabox.php:4309 core/metabox.php:4378
+#: core/metabox.php:4482 core/metabox.php:5026
+msgid "Select Sidebar"
+msgstr ""
+
+#: core/customizer/customizer.php:6536 core/metabox.php:5043
+msgid "Copyright"
+msgstr ""
+
+#: core/customizer/customizer.php:6556 core/metabox.php:5048
+msgid "Show Copyright"
+msgstr ""
+
+#: core/customizer/customizer.php:6582 core/metabox.php:5060
+msgid "Copyright Text"
+msgstr ""
+
+#: core/customizer/customizer.php:6594 core/metabox.php:5074 functions.php:193
+msgid "Footer Menu"
+msgstr ""
+
+#: core/customizer/customizer.php:6614 core/metabox.php:5079
+msgid "Show Footer Menu"
+msgstr ""
+
+#: core/customizer/customizer.php:6653 core/metabox.php:5104 functions.php:194
+msgid "Footer Additional Menu"
+msgstr ""
+
+#: core/customizer/customizer.php:6673
+msgid "Show Additional Footer Menu"
+msgstr ""
+
+#: core/customizer/customizer.php:6714 core/metabox.php:4112
+#: core/metabox.php:4181 core/metabox.php:4250 core/metabox.php:4319
+#: core/metabox.php:4388 core/metabox.php:4427
+msgid "Layout Settings"
+msgstr ""
+
+#: core/customizer/customizer.php:6734
+msgid "Remove Content Top Margin"
+msgstr ""
+
+#: core/customizer/customizer.php:6760
+msgid "Remove Content Bottom Margin"
+msgstr ""
+
+#: core/customizer/customizer.php:6776
+msgid "Sidebars"
+msgstr ""
+
+#: core/customizer/customizer.php:6796
+msgid "Page Sidebar Position"
+msgstr ""
+
+#: core/customizer/customizer.php:6803 core/customizer/customizer.php:6830
+#: core/customizer/customizer.php:6857 core/customizer/customizer.php:6884
+#: core/customizer/customizer.php:6911 core/customizer/customizer.php:6938
+#: core/customizer/customizer.php:6966 core/helper-functions.php:439
+#: core/metabox.php:4165 core/metabox.php:4234 core/metabox.php:4303
+#: core/metabox.php:4372 core/metabox.php:4476
+msgid "None"
+msgstr ""
+
+#: core/customizer/customizer.php:6823
+msgid "Archive Sidebar Position"
+msgstr ""
+
+#: core/customizer/customizer.php:6850
+msgid "Single Post Sidebar Position"
+msgstr ""
+
+#: core/customizer/customizer.php:6877
+msgid "Career Sidebar Position"
+msgstr ""
+
+#: core/customizer/customizer.php:6904
+msgid "Service Sidebar Position"
+msgstr ""
+
+#: core/customizer/customizer.php:6931
+msgid "Case Study Sidebar Position"
+msgstr ""
+
+#: core/customizer/customizer.php:6959
+msgid "Catalog Sidebar Position"
+msgstr ""
+
+#: core/customizer/customizer.php:6976 core/metabox.php:4492
+#: core/metabox.php:4574
+msgid "Side Panel Settings"
+msgstr ""
+
+#: core/customizer/customizer.php:7081 core/metabox.php:4536
+msgid "Show Side Panel Background Image"
+msgstr ""
+
+#: core/customizer/customizer.php:7107 core/metabox.php:4548
+msgid "Side Panel Background Image"
+msgstr ""
+
+#: core/customizer/customizer.php:7153
+msgid "Single Post"
+msgstr ""
+
+#: core/customizer/customizer.php:7173
+msgid "Single Post Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:7177 core/customizer/customizer.php:7994
+#: core/customizer/customizer.php:8202 core/customizer/customizer.php:8332
+#: core/customizer/customizer.php:8461 core/customizer/customizer.php:8800
+#, php-format
+msgid "Use variable '%s' for display Post name"
+msgstr ""
+
+#: core/customizer/customizer.php:7196
+msgid "Show Media Image"
+msgstr ""
+
+#: core/customizer/customizer.php:7222 core/metabox.php:463
+#: core/metabox.php:1377
+msgid "Show Post Categories"
+msgstr ""
+
+#: core/customizer/customizer.php:7248 core/metabox.php:475
+#: core/metabox.php:1389
+msgid "Show Post Date"
+msgstr ""
+
+#: core/customizer/customizer.php:7274 core/metabox.php:487
+#: core/metabox.php:1401
+msgid "Show Post Author"
+msgstr ""
+
+#: core/customizer/customizer.php:7300 core/metabox.php:499
+msgid "Show Number of Post Comments"
+msgstr ""
+
+#: core/customizer/customizer.php:7326 core/metabox.php:511
+#: core/metabox.php:1413
+msgid "Show Post Title"
+msgstr ""
+
+#: core/customizer/customizer.php:7352 core/metabox.php:523
+#: core/metabox.php:1425
+msgid "Show Post Tags"
+msgstr ""
+
+#: core/customizer/customizer.php:7378 core/metabox.php:535
+msgid "Show Post Social Buttons"
+msgstr ""
+
+#: core/customizer/customizer.php:7404 core/metabox.php:557
+msgid "Show Recent Posts"
+msgstr ""
+
+#: core/customizer/customizer.php:7457 core/metabox.php:581
+msgid "Recent Posts Section Title"
+msgstr ""
+
+#: core/customizer/customizer.php:7486 core/customizer/customizer.php:8562
+#: core/metabox.php:593 core/metabox.php:1166
+msgid "Number of Posts"
+msgstr ""
+
+#: core/customizer/customizer.php:7491 core/metabox.php:597
+msgid "2 Items"
+msgstr ""
+
+#: core/customizer/customizer.php:7492 core/metabox.php:598
+msgid "3 Items"
+msgstr ""
+
+#: core/customizer/customizer.php:7493 core/metabox.php:599
+msgid "4 Items"
+msgstr ""
+
+#: core/customizer/customizer.php:7520 core/customizer/customizer.php:8596
+#: core/metabox.php:609 core/metabox.php:1180
+msgid "Order By"
+msgstr ""
+
+#: core/customizer/customizer.php:7525 core/customizer/customizer.php:8601
+#: core/metabox.php:613 core/metabox.php:1184
+msgid "Random"
+msgstr ""
+
+#: core/customizer/customizer.php:7526 core/customizer/customizer.php:8602
+#: core/metabox.php:614 core/metabox.php:1185
+msgid "Date"
+msgstr ""
+
+#: core/customizer/customizer.php:7527 core/customizer/customizer.php:8603
+#: core/metabox.php:615 core/metabox.php:1186
+msgid "Name"
+msgstr ""
+
+#: core/customizer/customizer.php:7554 core/customizer/customizer.php:8630
+#: core/metabox.php:625 core/metabox.php:1196
+msgid "Sort Order"
+msgstr ""
+
+#: core/customizer/customizer.php:7559 core/customizer/customizer.php:8635
+#: core/metabox.php:629 core/metabox.php:1200
+msgid "Descending"
+msgstr ""
+
+#: core/customizer/customizer.php:7560 core/customizer/customizer.php:8636
+#: core/metabox.php:630 core/metabox.php:1201
+msgid "Ascending"
+msgstr ""
+
+#: core/customizer/customizer.php:7587
+msgid "Recent Posts Featured Image"
+msgstr ""
+
+#: core/customizer/customizer.php:7592 core/customizer/customizer.php:7625
+#: core/customizer/customizer.php:7658 core/customizer/customizer.php:7691
+#: core/customizer/customizer.php:7724 core/customizer/customizer.php:7757
+#: core/customizer/customizer.php:7823 core/customizer/customizer.php:7856
+#: core/metabox.php:3848
+msgid "Show"
+msgstr ""
+
+#: core/customizer/customizer.php:7593 core/customizer/customizer.php:7626
+#: core/customizer/customizer.php:7659 core/customizer/customizer.php:7692
+#: core/customizer/customizer.php:7725 core/customizer/customizer.php:7758
+#: core/customizer/customizer.php:7824 core/customizer/customizer.php:7857
+#: core/metabox.php:3849
+msgid "Hide"
+msgstr ""
+
+#: core/customizer/customizer.php:7620
+msgid "Recent Posts Categories"
+msgstr ""
+
+#: core/customizer/customizer.php:7653
+msgid "Recent Posts Date"
+msgstr ""
+
+#: core/customizer/customizer.php:7686
+msgid "Recent Posts Author"
+msgstr ""
+
+#: core/customizer/customizer.php:7719
+msgid "Recent Posts Title"
+msgstr ""
+
+#: core/customizer/customizer.php:7752
+msgid "Recent Posts Excerpt"
+msgstr ""
+
+#: core/customizer/customizer.php:7785
+msgid "Recent Posts Excerpt Length"
+msgstr ""
+
+#: core/customizer/customizer.php:7818
+msgid "Recent Posts Tags"
+msgstr ""
+
+#: core/customizer/customizer.php:7851
+msgid "Recent Posts 'Read More' Button"
+msgstr ""
+
+#: core/customizer/customizer.php:7884 core/customizer/customizer.php:8066
+#: core/customizer/customizer.php:8222 core/customizer/customizer.php:8352
+#: core/customizer/customizer.php:8664
+msgid "Archive Settings"
+msgstr ""
+
+#: core/customizer/customizer.php:7904
+msgid "Project Archive Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:7908 core/customizer/customizer.php:8090
+#: core/customizer/customizer.php:8246 core/customizer/customizer.php:8376
+#: core/customizer/customizer.php:8688
+#, php-format
+msgid "Use variable '%s' for display Post type name"
+msgstr ""
+
+#: core/customizer/customizer.php:7927
+msgid "Project Archive Columns Number"
+msgstr ""
+
+#: core/customizer/customizer.php:7954
+msgid "Project Posts Per Page"
+msgstr ""
+
+#: core/customizer/customizer.php:7970 core/customizer/customizer.php:8178
+#: core/customizer/customizer.php:8308 core/customizer/customizer.php:8437
+#: core/customizer/customizer.php:8776
+msgid "Single Page Settings"
+msgstr ""
+
+#: core/customizer/customizer.php:7990
+msgid "Project Single Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:8013 core/metabox.php:1299
+msgid "Show Project Title"
+msgstr ""
+
+#: core/customizer/customizer.php:8039
+msgid "Project Navigation Max Words Count"
+msgstr ""
+
+#: core/customizer/customizer.php:8086
+msgid "Case Studies Archive Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:8109
+msgid "Case Studies Excerpt Length"
+msgstr ""
+
+#: core/customizer/customizer.php:8135
+msgid "Case Studies Columns Number"
+msgstr ""
+
+#: core/customizer/customizer.php:8162
+msgid "Case Studies Posts Per Page"
+msgstr ""
+
+#: core/customizer/customizer.php:8198
+msgid "Case Study Single Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:8212
+msgid "Team Members"
+msgstr ""
+
+#: core/customizer/customizer.php:8242
+msgid "Team Members Archive Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:8265
+msgid "Team Members Archive Columns Number"
+msgstr ""
+
+#: core/customizer/customizer.php:8292
+msgid "Team Members Posts Per Page"
+msgstr ""
+
+#: core/customizer/customizer.php:8328
+msgid "Team Member Single Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:8372
+msgid "Careers Archive Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:8395
+msgid "Career Excerpt Length"
+msgstr ""
+
+#: core/customizer/customizer.php:8421
+msgid "Career Posts Per Page"
+msgstr ""
+
+#: core/customizer/customizer.php:8457
+msgid "Career Single Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:8480 core/metabox.php:1134
+msgid "Show Recent Careers"
+msgstr ""
+
+#: core/customizer/customizer.php:8533 core/metabox.php:1158
+msgid "Recent Careers Section Title"
+msgstr ""
+
+#: core/customizer/customizer.php:8684
+msgid "Services Archive Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:8707
+msgid "Services Excerpt Length"
+msgstr ""
+
+#: core/customizer/customizer.php:8733
+msgid "Service Archive Columns Number"
+msgstr ""
+
+#: core/customizer/customizer.php:8760
+msgid "Service Posts Per Page"
+msgstr ""
+
+#: core/customizer/customizer.php:8796
+msgid "Service Single Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:8819 core/metabox.php:1268
+msgid "Show Service Title"
+msgstr ""
+
+#: core/customizer/customizer.php:8845 core/metabox.php:1279
+msgid "Show Service Featured Image"
+msgstr ""
+
+#: core/customizer/customizer.php:8862
+msgid "Error 404 Page"
+msgstr ""
+
+#: core/customizer/customizer.php:8882
+msgid "404 Error Title"
+msgstr ""
+
+#: core/customizer/customizer.php:8904
+msgid "404 Error Info Text"
+msgstr ""
+
+#: core/customizer/customizer.php:8926
+msgid "Show Logo Image"
+msgstr ""
+
+#: core/customizer/customizer.php:8973
+msgid "Show Home Button"
+msgstr ""
+
+#: core/customizer/customizer.php:8999
+msgid "Home Button Text"
+msgstr ""
+
+#: core/customizer/customizer.php:9054 core/metabox.php:3883
+msgid "Text Color"
+msgstr ""
+
+#: core/customizer/customizer.php:9077
+msgid "Text Hover Color"
+msgstr ""
+
+#: core/customizer/customizer.php:9100
+msgid "Customize Background"
+msgstr ""
+
+#: core/customizer/customizer.php:9270
+msgid "Single Product"
+msgstr ""
+
+#: core/customizer/customizer.php:9290
+msgid "Show Related Products"
+msgstr ""
+
+#: core/customizer/customizer.php:9316
+msgid "Related Products Section Title"
+msgstr ""
+
+#: core/customizer/customizer.php:9345
+msgid "Single Product Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:9349
+#, php-format
+msgid "Use variable '%s' for display Product title"
+msgstr ""
+
+#: core/customizer/customizer.php:9368
+msgid "Show Product name above the Price"
+msgstr ""
+
+#: core/customizer/customizer.php:9391
+msgid "Up-sells Section Title"
+msgstr ""
+
+#: core/customizer/customizer.php:9403
+msgid "Product Archive"
+msgstr ""
+
+#: core/customizer/customizer.php:9423
+msgid "Product Category Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:9427
+#, php-format
+msgid "Use variable '%s' for display Product category name"
+msgstr ""
+
+#: core/customizer/customizer.php:9446
+msgid "Product Tag Page Title"
+msgstr ""
+
+#: core/customizer/customizer.php:9450
+#, php-format
+msgid "Use variable '%s' for display Product tag name"
+msgstr ""
+
+#: core/customizer/customizer.php:9461 core/metabox.php:5131
+msgid "Additional Settings"
+msgstr ""
+
+#: core/customizer/customizer.php:9471
+msgid "Page Loader"
+msgstr ""
+
+#: core/customizer/customizer.php:9491
+msgid "Show Page Loader"
+msgstr ""
+
+#: core/customizer/customizer.php:9517 core/layout-functions.php:1684
+msgid "Page Loader Image"
+msgstr ""
+
+#: core/customizer/customizer.php:9520
+msgid "Maximum 100x100px"
+msgstr ""
+
+#: core/customizer/customizer.php:9537 core/metabox.php:5140
+msgid "Scroll To Top Button"
+msgstr ""
+
+#: core/customizer/customizer.php:9557 core/metabox.php:5145
+msgid "Show Scroll To Top Button"
+msgstr ""
+
+#: core/customizer/customizer.php:9583 core/metabox.php:5156
+msgid "Scroll To Top Button Background Color"
+msgstr ""
+
+#: core/customizer/customizer.php:9610 core/metabox.php:5166
+msgid "Scroll To Top Button Hover Background Color"
+msgstr ""
+
+#: core/customizer/customizer.php:9640 core/metabox.php:5176
+msgid "Scroll To Top Button Color"
+msgstr ""
+
+#: core/customizer/customizer.php:9667 core/metabox.php:5186
+msgid "Scroll To Top Button Hover Color"
+msgstr ""
+
+#: core/helper-functions.php:28
+#, php-format
+msgid "The neuros_get_theme_mod(\"%s\") function takes only one argument. Define default values in core/customizer/customizer.php"
+msgstr ""
+
+#: core/helper-functions.php:34
+#, php-format
+msgid "Error! You did not add the default value for the \"%s\" option! core/customizer/customizer.php"
+msgstr ""
+
+#: core/helper-functions.php:77
+#, php-format
+msgid "The neuros_get_prefered_option (\"%s\") function may takes only one argument."
+msgstr ""
+
+#: core/helper-functions.php:84
+#, php-format
+msgid "Error! You did not add the default value for the \"%s\" option! core/customizer/customizer.php."
+msgstr ""
+
+#: core/helper-functions.php:388 core/helper-functions.php:406
+msgid "Not Available"
+msgstr ""
+
+#: core/helper-functions.php:440
+msgid "Capitalize"
+msgstr ""
+
+#: core/helper-functions.php:441
+msgid "Uppercase"
+msgstr ""
+
+#: core/helper-functions.php:442
+msgid "Lowercase"
+msgstr ""
+
+#: core/helper-functions.php:443 core/helper-functions.php:455
+#: core/metabox.php:3733 core/metabox.php:4991
+msgid "Initial"
+msgstr ""
+
+#: core/helper-functions.php:444 core/helper-functions.php:456
+msgid "Inherit"
+msgstr ""
+
+#: core/helper-functions.php:453
+msgid "Normal"
+msgstr ""
+
+#: core/helper-functions.php:454
+msgid "Italic"
+msgstr ""
+
+#: core/helper-functions.php:465
+msgid "100"
+msgstr ""
+
+#: core/helper-functions.php:466
+msgid "200"
+msgstr ""
+
+#: core/helper-functions.php:467
+msgid "300"
+msgstr ""
+
+#: core/helper-functions.php:468
+msgid "400"
+msgstr ""
+
+#: core/helper-functions.php:469
+msgid "500"
+msgstr ""
+
+#: core/helper-functions.php:470
+msgid "600"
+msgstr ""
+
+#: core/helper-functions.php:471
+msgid "700"
+msgstr ""
+
+#: core/helper-functions.php:472
+msgid "800"
+msgstr ""
+
+#: core/helper-functions.php:473
+msgid "900"
+msgstr ""
+
+#: core/helper-functions.php:493 core/metabox.php:3692 core/metabox.php:4950
+msgid "Center Center"
+msgstr ""
+
+#: core/helper-functions.php:494 core/metabox.php:3693 core/metabox.php:4951
+msgid "Center Left"
+msgstr ""
+
+#: core/helper-functions.php:495 core/metabox.php:3694 core/metabox.php:4952
+msgid "Center Right"
+msgstr ""
+
+#: core/helper-functions.php:496 core/metabox.php:3695 core/metabox.php:4953
+msgid "Top Center"
+msgstr ""
+
+#: core/helper-functions.php:497 core/metabox.php:3696 core/metabox.php:4954
+msgid "Top Left"
+msgstr ""
+
+#: core/helper-functions.php:498 core/metabox.php:3697 core/metabox.php:4955
+msgid "Top Right"
+msgstr ""
+
+#: core/helper-functions.php:499 core/metabox.php:3698 core/metabox.php:4956
+msgid "Bottom Center"
+msgstr ""
+
+#: core/helper-functions.php:500 core/metabox.php:3699 core/metabox.php:4957
+msgid "Bottom Left"
+msgstr ""
+
+#: core/helper-functions.php:501 core/metabox.php:3700 core/metabox.php:4958
+msgid "Bottom Right"
+msgstr ""
+
+#: core/helper-functions.php:510 core/metabox.php:3715 core/metabox.php:4973
+msgid "No-repeat"
+msgstr ""
+
+#: core/helper-functions.php:511 core/metabox.php:3716 core/metabox.php:4974
+msgid "Repeat"
+msgstr ""
+
+#: core/helper-functions.php:512 core/metabox.php:3717 core/metabox.php:4975
+msgid "Repeat-x"
+msgstr ""
+
+#: core/helper-functions.php:513 core/metabox.php:3718 core/metabox.php:4976
+msgid "Repeat-y"
+msgstr ""
+
+#: core/helper-functions.php:523 core/metabox.php:3734 core/metabox.php:4992
+msgid "Auto"
+msgstr ""
+
+#: core/helper-functions.php:524 core/metabox.php:3735 core/metabox.php:4993
+msgid "Cover"
+msgstr ""
+
+#: core/helper-functions.php:525 core/metabox.php:3736 core/metabox.php:4994
+msgid "Contain"
+msgstr ""
+
+#: core/import/import.php:45
+msgid "After activating all the recommended plugins, you can import all demo content in one-touch. Appearance > Import Demo Data."
+msgstr ""
+
+#: core/import/import.php:189
+msgid "Primary"
+msgstr ""
+
+#: core/import/import.php:194
+msgid "Secondary"
+msgstr ""
+
+#: core/import/import.php:199 core/metabox.php:19
+msgid "Text"
+msgstr ""
+
+#: core/import/import.php:204
+msgid "Accent"
+msgstr ""
+
+#: core/import/import.php:214
+msgid "Contact Form"
+msgstr ""
+
+#: core/import/import.php:225 core/import/import.php:229
+#: woocommerce/wooinit.php:831
+msgid "Full Name"
+msgstr ""
+
+#: core/import/import.php:239 core/import/import.php:243
+#: core/import/import.php:399 functions.php:574
+#: woocommerce/myaccount/form-login.php:97 woocommerce/wooinit.php:833
+msgid "Email"
+msgstr ""
+
+#: core/import/import.php:256 core/import/import.php:260
+msgid "Subject"
+msgstr ""
+
+#: core/import/import.php:270 core/import/import.php:273 functions.php:580
+msgid "Message"
+msgstr ""
+
+#: core/import/import.php:284
+msgid "Define your goals and identify areas where AI can add value to your business"
+msgstr ""
+
+#: core/import/import.php:285
+msgid "Send a Message"
+msgstr ""
+
+#: core/import/import.php:286 core/import/import.php:350
+#: core/import/import.php:418
+msgid "Sending..."
+msgstr ""
+
+#: core/import/import.php:295 core/import/import.php:359
+#: core/import/import.php:427
+msgid "New Contact Form Entry"
+msgstr ""
+
+#: core/import/import.php:305 core/import/import.php:369
+#: core/import/import.php:437
+msgid "Thanks for contacting us! We will be in touch with you shortly."
+msgstr ""
+
+#: core/import/import.php:324
+msgid "Image Generator Form"
+msgstr ""
+
+#: core/import/import.php:335 core/import/import.php:339
+msgid "Describe what you want to see"
+msgstr ""
+
+#: core/import/import.php:349 core/import/import.php:417
+msgid "Submit"
+msgstr ""
+
+#: core/import/import.php:388
+msgid "Chatbot Form"
+msgstr ""
+
+#: core/import/import.php:403
+msgid "Enter your email"
+msgstr ""
+
+#: core/layout-functions.php:64 core/layout-functions.php:1613
+msgid "Home"
+msgstr ""
+
+#: core/layout-functions.php:65
+#, php-format
+msgid "Archive by Category \"%s\""
+msgstr ""
+
+#: core/layout-functions.php:66
+#, php-format
+msgid "Search for \"%s\""
+msgstr ""
+
+#: core/layout-functions.php:67
+#, php-format
+msgid "Archive by %s \"%s\""
+msgstr ""
+
+#: core/layout-functions.php:68
+#, php-format
+msgid "Posts Tagged \"%s\""
+msgstr ""
+
+#: core/layout-functions.php:69
+#, php-format
+msgid "Articles Posted by %s"
+msgstr ""
+
+#: core/layout-functions.php:70
+msgid "404 Page"
+msgstr ""
+
+#: core/layout-functions.php:242 core/layout-functions.php:257
+#: core/layout-functions.php:296
+msgid "(no title)"
+msgstr ""
+
+#: core/layout-functions.php:314
+msgid "Page"
+msgstr ""
+
+#: core/layout-functions.php:859
+msgid "No Posts Were Found"
+msgstr ""
+
+#: core/layout-functions.php:1126
+msgid "Prev post"
+msgstr ""
+
+#: core/layout-functions.php:1127
+msgid "Next post"
+msgstr ""
+
+#: core/layout-functions.php:1488
+msgid "Page Title icon"
+msgstr ""
+
+#: core/layout-functions.php:1565
+msgid "Type to filter"
+msgstr ""
+
+#: core/layout-functions.php:1621 core/layout-functions.php:1641
+#, php-format
+msgid "Search Results By \"%s\""
+msgstr ""
+
+#: core/layout-functions.php:1725 templates/header/header-alter-menu.php:11
+msgid "Close"
+msgstr ""
+
+#: core/metabox.php:336
+msgid " 0 Hours"
+msgstr ""
+
+#: core/metabox.php:337
+msgid " 0 Minutes"
+msgstr ""
+
+#: core/metabox.php:338
+msgid " 1 Hours"
+msgstr ""
+
+#: core/metabox.php:338
+msgid " 1 Hour"
+msgstr ""
+
+#: core/metabox.php:339
+msgid " 1 Minutes"
+msgstr ""
+
+#: core/metabox.php:339
+msgid "1 Minute"
+msgstr ""
+
+#: core/metabox.php:363
+msgid "Quote Post Format Settings"
+msgstr ""
+
+#: core/metabox.php:369
+msgid "Quote Text"
+msgstr ""
+
+#: core/metabox.php:370
+msgid "Enter Quote Text"
+msgstr ""
+
+#: core/metabox.php:375 core/metabox.php:376
+msgid "Quote Author Name"
+msgstr ""
+
+#: core/metabox.php:384
+msgid "Gallery Post Format Settings"
+msgstr ""
+
+#: core/metabox.php:390
+msgid "Select Images"
+msgstr ""
+
+#: core/metabox.php:398
+msgid "Video Post Format Settings"
+msgstr ""
+
+#: core/metabox.php:404 core/metabox.php:855
+msgid "Video Source"
+msgstr ""
+
+#: core/metabox.php:408 core/metabox.php:859
+msgid "Outer Link"
+msgstr ""
+
+#: core/metabox.php:409 core/metabox.php:860
+msgid "Self Hosted"
+msgstr ""
+
+#: core/metabox.php:414 core/metabox.php:869
+msgid "Enter Video Link"
+msgstr ""
+
+#: core/metabox.php:416 core/metabox.php:871
+msgid "Copy link to the video from YouTube or other video-sharing website."
+msgstr ""
+
+#: core/metabox.php:424 core/metabox.php:879
+msgid "Select Video From Media Library"
+msgstr ""
+
+#: core/metabox.php:438 core/metabox.php:1293
+msgid "Single Post Settings"
+msgstr ""
+
+#: core/metabox.php:446
+msgid "Post Output Settings"
+msgstr ""
+
+#: core/metabox.php:451 core/metabox.php:1365
+msgid "Show Media Block"
+msgstr ""
+
+#: core/metabox.php:640
+msgid "Show Recent Post Image"
+msgstr ""
+
+#: core/metabox.php:656
+msgid "Show Recent Post Categories"
+msgstr ""
+
+#: core/metabox.php:672
+msgid "Show Recent Post Date"
+msgstr ""
+
+#: core/metabox.php:688
+msgid "Show Recent Post Author"
+msgstr ""
+
+#: core/metabox.php:704
+msgid "Show Recent Post Title"
+msgstr ""
+
+#: core/metabox.php:720
+msgid "Show Recent Post Excerpt"
+msgstr ""
+
+#: core/metabox.php:736
+msgid "Recent Post Excerpt Length"
+msgstr ""
+
+#: core/metabox.php:748
+msgid "Show Recent Post Tags"
+msgstr ""
+
+#: core/metabox.php:764
+msgid "Show Recent Post 'Read More' Button"
+msgstr ""
+
+#: core/metabox.php:782
+msgid "Project Fields"
+msgstr ""
+
+#: core/metabox.php:788
+msgid "Project View"
+msgstr ""
+
+#: core/metabox.php:793
+msgid "Advanced"
+msgstr ""
+
+#: core/metabox.php:798
+msgid "Project Description"
+msgstr ""
+
+#: core/metabox.php:806
+msgid "Project Logo Image"
+msgstr ""
+
+#: core/metabox.php:818
+msgid "Year"
+msgstr ""
+
+#: core/metabox.php:823 single-neuros_project.php:76
+msgid "Strategy"
+msgstr ""
+
+#: core/metabox.php:825 core/metabox.php:832 core/metabox.php:982
+#: core/metabox.php:994 core/metabox.php:1007 core/metabox.php:1027
+#: core/metabox.php:1069 core/metabox.php:1334
+msgid "+ Add More"
+msgstr ""
+
+#: core/metabox.php:830 single-neuros_project.php:83
+msgid "Design"
+msgstr ""
+
+#: core/metabox.php:837 core/metabox.php:1327 single-neuros_case_study.php:121
+#: single-neuros_project.php:90
+msgid "Client"
+msgstr ""
+
+#: core/metabox.php:842
+msgid "Link Button"
+msgstr ""
+
+#: core/metabox.php:846 core/metabox.php:1122
+msgid "Label"
+msgstr ""
+
+#: core/metabox.php:890
+msgid "Video Poster Image"
+msgstr ""
+
+#: core/metabox.php:902
+msgid "Project Gallery"
+msgstr ""
+
+#: core/metabox.php:911
+msgid "Audio Content Type Slider Image"
+msgstr ""
+
+#: core/metabox.php:919
+msgid "Slider Audio File"
+msgstr ""
+
+#: core/metabox.php:926
+msgid "Cards Listing Image"
+msgstr ""
+
+#: core/metabox.php:937
+msgid "Team Member Fields"
+msgstr ""
+
+#: core/metabox.php:943
+msgid "Position"
+msgstr ""
+
+#: core/metabox.php:948
+msgid "Team Member Tag"
+msgstr ""
+
+#: core/metabox.php:956
+msgid "Member Short Info"
+msgstr ""
+
+#: core/metabox.php:968
+msgid "Experience & Education Section Title"
+msgstr ""
+
+#: core/metabox.php:970
+msgid "My experience<br> & years of education"
+msgstr ""
+
+#: core/metabox.php:974
+msgid "Education List"
+msgstr ""
+
+#: core/metabox.php:978 core/metabox.php:990
+msgid "Period"
+msgstr ""
+
+#: core/metabox.php:980 core/metabox.php:992
+msgid "Description"
+msgstr ""
+
+#: core/metabox.php:986
+msgid "Experience List"
+msgstr ""
+
+#: core/metabox.php:1018
+msgid "Contact Information Title"
+msgstr ""
+
+#: core/metabox.php:1020
+msgid "Contact Information"
+msgstr ""
+
+#: core/metabox.php:1024
+msgid "Contact Information Item"
+msgstr ""
+
+#: core/metabox.php:1031
+msgid "Contact Information E-mail"
+msgstr ""
+
+#: core/metabox.php:1039
+msgid "Achievement Logo Image"
+msgstr ""
+
+#: core/metabox.php:1051
+msgid "Value"
+msgstr ""
+
+#: core/metabox.php:1060
+msgid "Responsibilities Title"
+msgstr ""
+
+#: core/metabox.php:1062 core/metabox.php:1098
+msgid "Responsibilities"
+msgstr ""
+
+#: core/metabox.php:1066
+msgid "Responsibilities List"
+msgstr ""
+
+#: core/metabox.php:1076
+msgid "Career Fields"
+msgstr ""
+
+#: core/metabox.php:1082
+msgid "Occupation"
+msgstr ""
+
+#: core/metabox.php:1084
+msgid "Full-time, part-time, contract, etc."
+msgstr ""
+
+#: core/metabox.php:1088
+msgid "Location"
+msgstr ""
+
+#: core/metabox.php:1093
+msgid "Salary"
+msgstr ""
+
+#: core/metabox.php:1108
+msgid "Preferred Qualifications"
+msgstr ""
+
+#: core/metabox.php:1118
+msgid "Contact Button"
+msgstr ""
+
+#: core/metabox.php:1214
+msgid "Service Icons"
+msgstr ""
+
+#: core/metabox.php:1221
+msgid "Font Icon"
+msgstr ""
+
+#: core/metabox.php:1225
+msgid "Font Icon Color"
+msgstr ""
+
+#: core/metabox.php:1232
+msgid "SVG Icon Code"
+msgstr ""
+
+#: core/metabox.php:1239
+msgid "SVG Icon Color"
+msgstr ""
+
+#: core/metabox.php:1248 core/metabox.php:1254
+msgid "Service Subtitle"
+msgstr ""
+
+#: core/metabox.php:1262
+msgid "Single Service Settings"
+msgstr ""
+
+#: core/metabox.php:1313
+msgid "Case Study Fields"
+msgstr ""
+
+#: core/metabox.php:1332 single-neuros_case_study.php:131
+msgid "Sector"
+msgstr ""
+
+#: core/metabox.php:1340 single-neuros_case_study.php:141
+msgid "Offering"
+msgstr ""
+
+#: core/metabox.php:1358
+msgid "Case Study Settings"
+msgstr ""
+
+#: core/metabox.php:2801
+msgid "Show Header Logo"
+msgstr ""
+
+#: core/metabox.php:2887
+msgid "Show Header Callback Block"
+msgstr ""
+
+#: core/metabox.php:2899
+msgid "Header Callback Title"
+msgstr ""
+
+#: core/metabox.php:2911
+msgid "Header Callback Text"
+msgstr ""
+
+#: core/metabox.php:2933
+msgid "Show Header Button"
+msgstr ""
+
+#: core/metabox.php:2945
+msgid "Header Button Text"
+msgstr ""
+
+#: core/metabox.php:2953
+msgid "Header Button Link"
+msgstr ""
+
+#: core/metabox.php:2978
+msgid "Show Main Menu"
+msgstr ""
+
+#: core/metabox.php:3072
+msgid "Show search icon"
+msgstr ""
+
+#: core/metabox.php:3444
+msgid "Show Page Title"
+msgstr ""
+
+#: core/metabox.php:3468
+msgid "Overlay Color"
+msgstr ""
+
+#: core/metabox.php:3492
+msgid "Page Title Height"
+msgstr ""
+
+#: core/metabox.php:3838
+msgid "Page Title Breadcrumbs"
+msgstr ""
+
+#: core/metabox.php:3843
+msgid "Show Page Title Breadcrumbs"
+msgstr ""
+
+#: core/metabox.php:3858
+msgid "Page Title Additional Text"
+msgstr ""
+
+#: core/metabox.php:3894
+msgid "Text Bottom Offset, %"
+msgstr ""
+
+#: core/metabox.php:4121 core/metabox.php:4190 core/metabox.php:4259
+#: core/metabox.php:4328 core/metabox.php:4397 core/metabox.php:4436
+msgid "Content Margin"
+msgstr ""
+
+#: core/metabox.php:4125 core/metabox.php:4194 core/metabox.php:4263
+#: core/metabox.php:4332 core/metabox.php:4401 core/metabox.php:4440
+msgid "Remove Top Margin"
+msgstr ""
+
+#: core/metabox.php:4137 core/metabox.php:4206 core/metabox.php:4275
+#: core/metabox.php:4344 core/metabox.php:4413 core/metabox.php:4452
+msgid "Remove Bottom Margin"
+msgstr ""
+
+#: core/metabox.php:4154 core/metabox.php:4223 core/metabox.php:4292
+#: core/metabox.php:4361 core/metabox.php:4465
+msgid "Sidebar"
+msgstr ""
+
+#: core/metabox.php:4159 core/metabox.php:4228 core/metabox.php:4297
+#: core/metabox.php:4366 core/metabox.php:4470
+msgid "Sidebar Position"
+msgstr ""
+
+#: core/metabox.php:5009
+msgid "Footer Widgets"
+msgstr ""
+
+#: core/metabox.php:5109
+msgid "Show Footer Additional Menu"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:334 core/tgm/init.php:109
+msgid "Install Required Plugins"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:335 core/tgm/init.php:110
+msgid "Install Plugins"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:337 core/tgm/init.php:111
+#, php-format
+msgid "Installing Plugin: %s"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:339
+#, php-format
+msgid "Updating Plugin: %s"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:340 core/tgm/init.php:112
+msgid "Something went wrong with the plugin API."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:342 core/tgm/init.php:113
+#, php-format
+msgid "This theme requires the following plugins: %1$s."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:346 core/tgm/init.php:114
+#, php-format
+msgid "This theme recommends the following plugins: %1$s."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:350 core/tgm/init.php:119
+#, php-format
+msgid "The following plugins need to be updated to their latest version to ensure maximum compatibility with this theme: %1$s."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:354
+#, php-format
+msgid "There are updates available for the following plugins: %1$s."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:358 core/tgm/init.php:116
+#, php-format
+msgid "The following required plugins are currently inactive: %1$s."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:362 core/tgm/init.php:117
+#, php-format
+msgid "The following recommended plugins are currently inactive: %1$s."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:366 core/tgm/init.php:121
+msgid "Begin installing plugins"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:370
+msgid "Begin updating plugins"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:374 core/tgm/init.php:122
+msgid "Begin activating plugins"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:377 core/tgm/init.php:123
+msgid "Return to Required Plugins Installer"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:378
+#: core/tgm/class-tgm-plugin-activation.php:897
+#: core/tgm/class-tgm-plugin-activation.php:2601
+#: core/tgm/class-tgm-plugin-activation.php:3648
+msgid "Return to the Dashboard"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:379
+#: core/tgm/class-tgm-plugin-activation.php:3227 core/tgm/init.php:124
+msgid "Plugin activated successfully."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:380
+msgctxt "init_strings"
+msgid "The following plugin was activated successfully:"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:382
+#, php-format
+msgid "No action taken. Plugin %1$s was already active."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:384
+#, php-format
+msgid "Plugin not activated. A higher version of %s is needed for this theme. Please update the plugin."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:386
+#, php-format
+msgid "All plugins installed and activated successfully. %1$s"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:387
+msgid "Dismiss this notice"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:388
+msgid "There are one or more required or recommended plugins to install, update or activate."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:389
+msgid "Please contact the administrator of this site for help."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:592
+msgid "This plugin needs to be updated to be compatible with your theme."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:593
+msgid "Update Required"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:1004
+msgid "The remote plugin package does not contain a folder with the desired slug and renaming did not work."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:1004
+#: core/tgm/class-tgm-plugin-activation.php:1007
+msgid "Please contact the plugin provider and ask them to package their plugin according to the WordPress guidelines."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:1007
+msgid "The remote plugin package consists of more than one file, but the files are not packaged in a folder."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:1191
+#: core/tgm/class-tgm-plugin-activation.php:3016
+msgctxt "plugin A *and* plugin B"
+msgid "and"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2051
+#, php-format
+msgid "TGMPA v%s"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2341
+msgid "Required"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2344
+msgid "Recommended"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2360
+msgid "WordPress Repository"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2363
+msgid "External Source"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2366
+msgid "Pre-Packaged"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2383
+msgid "Not Installed"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2387
+msgid "Installed But Not Activated"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2389
+msgid "Active"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2395
+msgid "Required Update not Available"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2398
+msgid "Requires Update"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2401
+msgid "Update recommended"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2456
+#, php-format
+msgctxt "plugins"
+msgid "All <span class=\"count\">(%s)</span>"
+msgid_plural "All <span class=\"count\">(%s)</span>"
+msgstr[0] ""
+msgstr[1] ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2460
+#, php-format
+msgid "To Install <span class=\"count\">(%s)</span>"
+msgid_plural "To Install <span class=\"count\">(%s)</span>"
+msgstr[0] ""
+msgstr[1] ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2464
+#, php-format
+msgid "Update Available <span class=\"count\">(%s)</span>"
+msgid_plural "Update Available <span class=\"count\">(%s)</span>"
+msgstr[0] ""
+msgstr[1] ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2468
+#, php-format
+msgid "To Activate <span class=\"count\">(%s)</span>"
+msgid_plural "To Activate <span class=\"count\">(%s)</span>"
+msgstr[0] ""
+msgstr[1] ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2558
+msgid "Installed version:"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2566
+msgid "Minimum required version:"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2578
+msgid "Available version:"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2601
+msgid "No plugins to install, update or activate."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2615
+msgid "Plugin"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2616
+msgid "Source"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2617
+msgid "Type"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2621
+msgid "Version"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2622
+msgid "Status"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2671
+#, php-format
+msgid "Install %2$s"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2676
+#, php-format
+msgid "Update %2$s"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2682
+#, php-format
+msgid "Activate %2$s"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2752
+msgid "Upgrade message from the plugin author:"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2785
+msgid "Install"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2791
+msgid "Update"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2794
+msgid "Activate"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2825
+msgid "No plugins were selected to be installed. No action taken."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2827
+msgid "No plugins were selected to be updated. No action taken."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2868
+msgid "No plugins are available to be installed at this time."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2870
+msgid "No plugins are available to be updated at this time."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:2976
+msgid "No plugins were selected to be activated. No action taken."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3002
+msgid "No plugins are available to be activated at this time."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3020
+msgctxt "message_activated"
+msgid "The following plugin was activated successfully:"
+msgid_plural "The following plugins were activated successfully:"
+msgstr[0] ""
+msgstr[1] ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3226
+msgid "Plugin activation failed."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3566
+#, php-format
+msgid "Updating Plugin %1$s (%2$d/%3$d)"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3569
+#, php-format
+msgid "An error occurred while installing %1$s: %2$s."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3571
+#, php-format
+msgid "The installation of %1$s failed."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3575
+msgid "The installation and activation process is starting. This process may take a while on some hosts, so please be patient."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3577
+#, php-format
+msgid "%s installed and activated successfully."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3578
+msgid "All installations and activations have been completed."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3580
+#, php-format
+msgid "Installing and Activating Plugin %1$s (%2$d/%3$d)"
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3583
+msgid "The installation process is starting. This process may take a while on some hosts, so please be patient."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3585
+#, php-format
+msgid "%s installed successfully."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3586
+msgid "All installations have been completed."
+msgstr ""
+
+#: core/tgm/class-tgm-plugin-activation.php:3588
+#, php-format
+msgid "Installing Plugin %1$s (%2$d/%3$d)"
+msgstr ""
+
+#: core/tgm/init.php:20
+msgid "Neuros Plugin"
+msgstr ""
+
+#: core/tgm/init.php:29
+msgid "Elementor Page Builder"
+msgstr ""
+
+#: core/tgm/init.php:36
+msgid "Ultimate Addons for Elementor Lite"
+msgstr ""
+
+#: core/tgm/init.php:43
+msgid "Meta Box"
+msgstr ""
+
+#: core/tgm/init.php:50
+msgid "WPForms Light"
+msgstr ""
+
+#: core/tgm/init.php:57
+msgid "One Click Demo Import"
+msgstr ""
+
+#: core/tgm/init.php:64
+msgid "Envato Market"
+msgstr ""
+
+#: core/tgm/init.php:72
+msgid "WooCommerce"
+msgstr ""
+
+#: core/tgm/init.php:79
+msgid "MailChimp for WordPress"
+msgstr ""
+
+#: core/tgm/init.php:86
+msgid "Max Mega Menu"
+msgstr ""
+
+#: core/tgm/init.php:115
+#, php-format
+msgid "Sorry, but you do not have the correct permissions to install the %s plugins. Contact the administrator of this site for help on getting the plugins installed."
+msgstr ""
+
+#: core/tgm/init.php:118
+#, php-format
+msgid "Sorry, but you do not have the correct permissions to activate the %s plugins. Contact the administrator of this site for help on getting the plugins activated."
+msgstr ""
+
+#: core/tgm/init.php:120
+#, php-format
+msgid "Sorry, but you do not have the correct permissions to update the %s plugins. Contact the administrator of this site for help on getting the plugins updated."
+msgstr ""
+
+#: core/tgm/init.php:125
+#, php-format
+msgid "All plugins installed and activated successfully. %s"
+msgstr ""
+
+#: functions.php:192
+msgid "Main menu"
+msgstr ""
+
+#: functions.php:207
+msgid "Page Sidebar"
+msgstr ""
+
+#: functions.php:209
+msgid "Widgets in this area will be shown on all pages."
+msgstr ""
+
+#: functions.php:219
+msgid "Post Sidebar"
+msgstr ""
+
+#: functions.php:221
+msgid "Widgets in this area will be shown on all posts."
+msgstr ""
+
+#: functions.php:231
+msgid "Career Sidebar"
+msgstr ""
+
+#: functions.php:233
+msgid "Widgets in this area will be shown on all career pages."
+msgstr ""
+
+#: functions.php:243
+msgid "Service Sidebar"
+msgstr ""
+
+#: functions.php:245
+msgid "Widgets in this area will be shown on all service pages."
+msgstr ""
+
+#: functions.php:255
+msgid "Case Study Sidebar"
+msgstr ""
+
+#: functions.php:257
+msgid "Widgets in this area will be shown on all case study pages."
+msgstr ""
+
+#: functions.php:267
+msgid "Archive Sidebar"
+msgstr ""
+
+#: functions.php:269
+msgid "Widgets in this area will be shown on all posts and archive pages."
+msgstr ""
+
+#: functions.php:279
+msgid "FAQ Sidebar"
+msgstr ""
+
+#: functions.php:281
+msgid "Widgets in this area will be shown on FAQ page."
+msgstr ""
+
+#: functions.php:291
+msgid "Side Panel Sidebar"
+msgstr ""
+
+#: functions.php:293
+msgid "Widgets in this area will be shown on side panel."
+msgstr ""
+
+#: functions.php:303
+msgid "Menu Sidebar"
+msgstr ""
+
+#: functions.php:305
+msgid "Widgets in this area will be shown on compact menu panel."
+msgstr ""
+
+#: functions.php:315
+msgid "Footer Sidebar (Style 1)"
+msgstr ""
+
+#: functions.php:317 functions.php:329 functions.php:341 functions.php:353
+#: functions.php:365
+msgid "Widgets in this area will be shown on footer area."
+msgstr ""
+
+#: functions.php:327
+msgid "Footer Sidebar (Style 2)"
+msgstr ""
+
+#: functions.php:339
+msgid "Footer Sidebar (Style 3)"
+msgstr ""
+
+#: functions.php:351
+msgid "Footer Sidebar (Style 4)"
+msgstr ""
+
+#: functions.php:363
+msgid "Footer Sidebar (Style 5)"
+msgstr ""
+
+#: functions.php:376
+msgid "Sidebar WooCommerce"
+msgstr ""
+
+#: functions.php:378
+msgid "Widgets in this area will be shown on Woocommerce Pages."
+msgstr ""
+
+#: functions.php:508
+msgid "Type Your Search..."
+msgstr ""
+
+#: functions.php:508
+msgid "Search..."
+msgstr ""
+
+#: functions.php:512
+msgid "Search"
+msgstr ""
+
+#: functions.php:567
+msgid "Leave a Comment"
+msgstr ""
+
+#: functions.php:568
+msgid "(Cancel reply)"
+msgstr ""
+
+#: functions.php:569
+#, php-format
+msgid "Leave a Reply to %s"
+msgstr ""
+
+#: functions.php:573
+msgid "Full name"
+msgstr ""
+
+#: functions.php:577 woocommerce/wooinit.php:836
+msgid "Save my name, email, and website in this browser for the next time I comment."
+msgstr ""
+
+#: functions.php:581
+msgid "Send a message"
+msgstr ""
+
+#: functions.php:582
+msgid "Logged in as "
+msgstr ""
+
+#: functions.php:582
+msgid "Log out?"
+msgstr ""
+
+#: functions.php:629
+msgid "This content is password protected. To view it please enter your password below:"
+msgstr ""
+
+#: functions.php:629 functions.php:842 woocommerce/myaccount/form-login.php:43
+#: woocommerce/myaccount/form-login.php:103
+msgid "Password"
+msgstr ""
+
+#: functions.php:629
+msgid "Enter"
+msgstr ""
+
+#: functions.php:711 functions.php:767
+msgid "Pagination"
+msgstr ""
+
+#: functions.php:841
+msgid "Username or Email Address"
+msgstr ""
+
+#: functions.php:868
+msgid "Fill"
+msgstr ""
+
+#: functions.php:872
+msgid "Outline"
+msgstr ""
+
+#: functions.php:876
+msgid "Mixed"
+msgstr ""
+
+#: page-search.php:24
+msgid "Enter your search query"
+msgstr ""
+
+#: search.php:33
+msgid "Oops! Nothing Found!"
+msgstr ""
+
+#: single-neuros_project.php:114 single-neuros_project.php:136
+msgid "Prev project"
+msgstr ""
+
+#: single-neuros_project.php:115 single-neuros_project.php:137
+msgid "Next project"
+msgstr ""
+
+#: single-neuros_team_member.php:104
+msgid "Education"
+msgstr ""
+
+#: single-neuros_team_member.php:119
+msgid "Professional Experience"
+msgstr ""
+
+#: single-neuros_vacancy.php:43
+msgid "Job Description:"
+msgstr ""
+
+#: single-neuros_vacancy.php:48
+msgid "Responsibilities:"
+msgstr ""
+
+#: single-neuros_vacancy.php:53
+msgid "Preferred Qualifications:"
+msgstr ""
+
+#: single.php:106
+msgid "By"
+msgstr ""
+
+#: templates/header/header-1.php:96 templates/header/header-2.php:117
+#: templates/header/header-3.php:142 templates/header/header-4.php:101
+#: templates/header/header-alter.php:75 woocommerce/wooinit.php:44
+msgid "Cart Items"
+msgstr ""
+
+#: templates/header/header-1.php:107 templates/header/header-1.php:115
+#: templates/header/header-2.php:128 templates/header/header-2.php:136
+#: templates/header/header-3.php:153 templates/header/header-3.php:161
+#: templates/header/header-4.php:112 templates/header/header-4.php:120
+#: templates/header/header-alter.php:86 templates/header/header-alter.php:94
+msgid "Logout"
+msgstr ""
+
+#: templates/header/header-1.php:109 templates/header/header-1.php:117
+#: templates/header/header-2.php:130 templates/header/header-2.php:138
+#: templates/header/header-3.php:155 templates/header/header-3.php:163
+#: templates/header/header-4.php:114 templates/header/header-4.php:122
+#: templates/header/header-alter.php:88 templates/header/header-alter.php:96
+msgid "Login/Register"
+msgstr ""
+
+#: woocommerce/myaccount/form-login.php:33
+#: woocommerce/myaccount/form-login.php:59
+msgid "Sign In"
+msgstr ""
+
+#: woocommerce/myaccount/form-login.php:40
+msgid "Username or email address"
+msgstr ""
+
+#: woocommerce/myaccount/form-login.php:50
+msgid "Remember me"
+msgstr ""
+
+#: woocommerce/myaccount/form-login.php:53
+msgid "I forgot my password"
+msgstr ""
+
+#: woocommerce/myaccount/form-login.php:64
+msgid "Sign up"
+msgstr ""
+
+#: woocommerce/myaccount/form-login.php:64
+msgid " if you don't have an account"
+msgstr ""
+
+#: woocommerce/myaccount/form-login.php:82
+#: woocommerce/myaccount/form-login.php:116
+msgid "Sign Up"
+msgstr ""
+
+#: woocommerce/myaccount/form-login.php:91
+msgid "Username"
+msgstr ""
+
+#: woocommerce/myaccount/form-login.php:108
+msgid "A link to set a new password will be sent to your email address."
+msgstr ""
+
+#: woocommerce/myaccount/form-login.php:120
+msgid "Sign in"
+msgstr ""
+
+#: woocommerce/myaccount/form-login.php:120
+msgid " if you already have an account"
+msgstr ""
+
+#: woocommerce/myaccount/form-lost-password.php:24
+msgid "Password Recovery"
+msgstr ""
+
+#: woocommerce/myaccount/form-lost-password.php:28
+msgid "Username or Email"
+msgstr ""
+
+#: woocommerce/myaccount/form-lost-password.php:37
+msgid "Reset password"
+msgstr ""
+
+#: woocommerce/myaccount/form-lost-password.php:43
+msgid "Back"
+msgstr ""
+
+#: woocommerce/myaccount/form-lost-password.php:43
+msgid " to Sign in"
+msgstr ""
+
+#: woocommerce/wooinit.php:121
+msgid "View filters"
+msgstr ""
+
+#: woocommerce/wooinit.php:134 woocommerce/wooinit.php:419
+#, php-format
+msgid "Rated %s out of 5"
+msgstr ""
+
+#: woocommerce/wooinit.php:192 woocommerce/wooinit.php:979
+msgid "Remove this item"
+msgstr ""
+
+#: woocommerce/wooinit.php:220
+msgid "No products in the cart."
+msgstr ""
+
+#: woocommerce/wooinit.php:231
+msgid "View cart"
+msgstr ""
+
+#: woocommerce/wooinit.php:445
+msgid "Sale"
+msgstr ""
+
+#: woocommerce/wooinit.php:452
+msgid "New"
+msgstr ""
+
+#: woocommerce/wooinit.php:521
+msgid "SKU: "
+msgstr ""
+
+#: woocommerce/wooinit.php:521
+msgid "N/A"
+msgstr ""
+
+#: woocommerce/wooinit.php:526
+msgctxt "single-product"
+msgid "Category:"
+msgid_plural "Categories:"
+msgstr[0] ""
+msgstr[1] ""
+
+#: woocommerce/wooinit.php:532
+msgid "Tag:"
+msgid_plural "Tags:"
+msgstr[0] ""
+msgstr[1] ""
+
+#: woocommerce/wooinit.php:612
+msgid "Awaiting product image"
+msgstr ""
+
+#: woocommerce/wooinit.php:667 woocommerce/wooinit.php:711
+msgid "products"
+msgstr ""
+
+#: woocommerce/wooinit.php:769
+msgid "Your review is awaiting approval"
+msgstr ""
+
+#: woocommerce/wooinit.php:776
+msgid "verified owner"
+msgstr ""
+
+#: woocommerce/wooinit.php:800
+msgctxt "frontend"
+msgid "Rate&hellip;"
+msgstr ""
+
+#: woocommerce/wooinit.php:801
+msgctxt "frontend"
+msgid "Perfect"
+msgstr ""
+
+#: woocommerce/wooinit.php:802
+msgctxt "frontend"
+msgid "Good"
+msgstr ""
+
+#: woocommerce/wooinit.php:803
+msgctxt "frontend"
+msgid "Average"
+msgstr ""
+
+#: woocommerce/wooinit.php:804
+msgctxt "frontend"
+msgid "Not that bad"
+msgstr ""
+
+#: woocommerce/wooinit.php:805
+msgctxt "frontend"
+msgid "Very poor"
+msgstr ""
+
+#: woocommerce/wooinit.php:822
+msgid "Review"
+msgstr ""
+
+#: woocommerce/wooinit.php:931
+msgid "Payment Method"
+msgstr ""
+
+#: woocommerce/wooinit.php:1001
+msgid "Cart totals"
+msgstr ""
+
+#: woocommerce/wooinit.php:1053
+#, php-format
+msgid "%s quantity"
+msgstr ""
+
+#: woocommerce/wooinit.php:1053
+msgid "Quantity"
+msgstr ""
+
+#: woocommerce/wooinit.php:1067
+msgid "Qty"
+msgstr ""
+
+#: woocommerce/wooinit.php:1112
+msgid "Additional information"
+msgstr ""

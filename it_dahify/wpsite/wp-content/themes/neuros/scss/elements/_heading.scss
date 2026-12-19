@@ -1,0 +1,124 @@
+/********** Heading Elementor Widget **********/
+.elementor-widget-neuros_heading,
+.elementor-widget-neuros_image_carousel,
+.elementor-widget-neuros_step_carousel,
+.elementor-widget-neuros_projects_listing,
+.elementor-widget-neuros_services_listing {
+    &[data-settings*='neuros_heading_animation'] {
+        .word {
+            @include inline-flex(flex-start, flex-start);
+            @include clip-path(inset(-0.15em -0.1em));
+            .letter {
+                @include inline-flex(flex-start, flex-start);              
+            }
+        }
+    }
+}
+.elementor-widget-neuros_image_carousel,
+.elementor-widget-neuros_step_carousel,
+.elementor-widget-neuros_projects_listing,
+.elementor-widget-neuros_services_listing {
+    &.elementor-invisible {
+        visibility: visible;
+        .neuros-heading-inner {
+            visibility: hidden;
+        }
+    }
+}
+
+.elementor-widget-neuros_heading {
+    &.neuros-heading-subheading-decoration-off {
+        .neuros-subheading {
+            &:before,
+            &:after {
+                display: none;
+            }
+        }
+    }    
+}
+.neuros_heading_animation {
+    .neuros-heading {
+        .neuros-subheading {
+            opacity: 0;
+            animation: fadeIn .4s .3s forwards;
+        }
+        .neuros-heading-content {
+            .word {
+                .letter {
+            		opacity: 0;
+            		@include transform(translateY(120%));
+            		animation: fadeIn .35s forwards, headingAnimation .7s cubic-bezier(.26,-.14,0,1.01) forwards;
+                }
+            }
+        }  
+    }        
+}
+.neuros-heading {
+    position: relative;
+    .neuros-subheading {
+        display: block;
+        font-size: 0.875rem;
+        line-height: 1.75em;
+        font-weight: 500;
+        letter-spacing: normal;
+        &:not(:last-child) {
+            margin-bottom: 1.125em;
+        }
+        &:before,
+        &:after {
+            content: '/';
+            display: inline-block;
+            margin-right: 3px;
+        }
+        &:after {
+            margin-right: 0;
+            margin-left: 3px;
+        }
+    }
+    .neuros-heading-content {
+        display: block;
+        position: relative;
+        z-index: 1;
+        span[style*="text-decoration: underline"],
+        u {
+            text-decoration: none !important;
+            position: relative;
+            display: inline-block;
+            &:before {
+                content: '';
+                position: absolute;
+                display: block;
+                left: -.025em;
+                right: -.1em;
+                height: .225em;
+                bottom: .125em;
+                z-index: -1;
+            }
+        }
+        &.has_gradient_color_text {
+            del {
+                background-clip: text;
+                -webkit-background-clip: text;
+                text-decoration: none;
+                color: transparent;
+            }
+        }        
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .neuros-heading {
+        .neuros-subheading {
+            font-size: 1rem;
+        }
+    }
+}
+
+@keyframes headingAnimation {
+    from {
+        @include transform(translateY(120%));
+    }
+    to {
+        @include transform(translateY(0));
+    }
+}

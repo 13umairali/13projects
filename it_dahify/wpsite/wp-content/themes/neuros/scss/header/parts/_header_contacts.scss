@@ -1,0 +1,10 @@
+/* ---------- Header Contacts ---------- */
+.wrapper-contacts {
+    margin: 0 -22.5px;
+    .contact-item {
+        margin: 0 22.5px;
+        display: inline-block;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+}

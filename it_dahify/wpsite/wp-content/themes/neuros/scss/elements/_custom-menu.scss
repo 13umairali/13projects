@@ -1,0 +1,48 @@
+/********** Custom Menu Elementor Widget **********/
+.elementor-widget-neuros_custom_menu {
+    &.neuros-menu-style-inline {
+        ul.neuros-custom-menu-widget {
+            @include flex(row, wrap, flex-start, flex-start);
+        }
+    }
+}
+ul.neuros-custom-menu-widget {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    li {
+        position: relative;
+        font-weight: 400;
+        padding: 0;
+        &:before {
+            display: none;
+            content: none;
+        }
+        a {
+            position: relative;
+            display: inline-block;
+            vertical-align: top;
+            &:before,
+            &:after {
+                content: '/';
+                position: absolute;
+                display: block;
+                top: 0;
+                left: 0;
+                @include transition(opacity .3s);
+                opacity: 0;
+            }
+            &:after {
+                right: 0;
+                left: initial;
+            }
+            &:hover {
+                padding: 0 0.5625em;
+                &:before,
+                &:after {
+                    opacity: 1;
+                }
+            }
+        }
+    }
+}

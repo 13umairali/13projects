@@ -1,0 +1,38 @@
+// Post categories
+.post-categories {
+    margin: 0 -4px -3px 0;
+    font-size: 0;
+    line-height: 1;
+    .single-post & {
+        display: inline;
+        vertical-align: top;
+    }
+    .post-category-item {
+        display: inline-block;
+        margin: 0 4px 3px 0;
+        font-size: 14px;
+        line-height: 2.1428em;
+        font-weight: 500;
+        padding: 0.3571em 1.3571em;
+        text-align: center;
+        @include border-radius(25px);
+        @include transition(color .3s, background-color .3s);
+        &:before,
+        &:after {
+            content: '/';
+            display: inline-block;
+            margin-right: 3px;
+        }
+        &:after {
+            margin-right: 0;
+            margin-left: 3px;
+        }
+    }
+    .category-separator {
+        display: inline-block;
+        font-size: 14px;
+        line-height: 2.1428em;
+        font-weight: 500;
+        margin: 0 3px;
+    }
+}

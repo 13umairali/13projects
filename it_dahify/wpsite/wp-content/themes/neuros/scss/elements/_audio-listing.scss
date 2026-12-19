@@ -1,0 +1,171 @@
+/********** Audio Listing Elementor Widget **********/
+.elementor-widget-neuros_audio_listing {
+    &.title-position- {
+        &left {
+            flex-direction: row-reverse;
+            .audio-item {
+                img {
+                    margin-left: 1em;
+                }
+            }
+        }
+        &right {
+            flex-direction: row;
+            .audio-item {
+                img {
+                    margin-right: 1em;
+                }
+            }
+        }
+    }
+    &.vertical-align- {
+        &top {
+            .neuros-audio-listing {
+                .audio-item-wrapper {
+                    .audio-item {
+                        @include align-items(flex-start);
+                    }
+                }
+            }            
+        }
+        &bottom {
+            .neuros-audio-listing {
+                .audio-item-wrapper {
+                    .audio-item {
+                        @include align-items(flex-end);
+                    }
+                }
+            }
+        }
+        &middle {
+            .neuros-audio-listing {
+                .audio-item-wrapper {
+                    .audio-item {
+                        @include align-items(center);
+                    }
+                }
+            }
+        }
+    }
+}
+
+.neuros-audio-listing {
+    &.view-inline {
+        margin: -10px;
+        .audio-item-wrapper {
+            padding: 10px;
+            .audio-item {
+                padding: 6px 23px 7px 7px;
+            }
+            img {
+                width: 30px;
+            }
+        }
+    }
+    &.view-columns {
+        margin: -15px -20px;
+        @include flex(row, wrap, flex-start, flex-start);
+        .audio-item-wrapper {
+            width: 100%;
+            padding: 15px 20px;
+            .audio-item {
+                padding: 14px 30px 14px 14px;
+                @include flex(row, nowrap, space-between, center);
+            }
+            img {
+                width: 45px;
+            }
+        }
+    }
+    .audio-item-wrapper {        
+        display: inline-block;
+        vertical-align: top;
+        .audio-item {
+            cursor: pointer;
+            border: 1px solid;
+            @include border-radius(100px);
+            @include flex(row, nowrap, flex-start, center);
+            @include transition(color .3s, background-color .3s, border-color .3s, box-shadow .3s, border-width .3s);
+            &.active {
+                .audio-icon {
+                    i {
+                        &:before {
+                            content: '\e838';
+                        }
+                    }                    
+                }
+            }
+        }
+        .audio-wrapper {
+            @include flex(row, nowrap, flex-start, center);
+            @include align-items(inherit);
+        }
+        .audio-icon {
+            font-size: 23px;
+            line-height: 1;
+            margin-right: 16px;
+            i {
+                width: 1.21739em;
+                text-align: start;
+            }
+        }
+        .audio-item-title {
+            font-size: 14px;
+            line-height: 27px;
+        }
+        img {
+            @include border-radius(50%);
+        }
+    }
+}
+
+@media only screen and (min-width: 576px) {
+    .neuros-audio-listing {
+        &.view-columns {
+            &.columns-2,
+            &.columns-3,
+            &.columns-4,
+            &.columns-5,
+            &.columns-6 {
+                .audio-item-wrapper {
+                    width: 50%;
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 768px) {
+    .neuros-audio-listing {
+        &.view-columns {
+            &.columns-3,
+            &.columns-6 {
+                .audio-item-wrapper {
+                    width: 33.3333%;
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .neuros-audio-listing {
+        &.view-columns {
+            &.columns-4 {
+                .audio-item-wrapper {
+                    width: 25%;
+                }
+            }
+            &.columns-5 {
+                .audio-item-wrapper {
+                    width: 20%;
+                }
+            }
+            &.columns-6 {
+                .audio-item-wrapper {
+                    width: 16.6666%;
+                }
+            }
+        }
+    }
+}

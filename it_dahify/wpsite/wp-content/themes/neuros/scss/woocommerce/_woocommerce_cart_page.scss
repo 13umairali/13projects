@@ -1,0 +1,531 @@
+.woocommerce,
+.woocommerce-page {
+    .woocommerce-cart-form {
+        table.shop_table {
+            --button-border-gradient-angle: 262deg;
+            --button-gradient-colorstop-1: 14.51%;
+            --button-gradient-colorstop-2: 95.96%;
+            border: none;
+            margin: 0;
+            @include border-radius(0);
+            // thead {
+            //     tr {
+            //         position: relative;
+            //         &:after {
+            //             content: '';
+            //             height: 1px;
+            //             width: 100%;
+            //             display: block;
+            //             position: absolute;
+            //             bottom: 0;
+            //             left: 0;
+            //         }
+            //     }                                                
+            // }
+            td,
+            th {
+                box-sizing: content-box;
+            }
+            td {
+                border-top-style: solid;
+                border-top-width: 1px;
+            }
+            th {
+                font-weight: 600;
+                font-size: 18px;
+            }
+            td.actions {
+                padding: 50px 0 0;
+                position: relative;
+                z-index: 2;
+                .coupon {
+                    @include flex(column, nowrap, flex-end, flex-start);
+                    .input-floating-wrap {
+                        width: 100%;
+                    }
+                    .input-text {
+                        width: 100%;
+                        float: none;
+                        margin: 0;
+                        padding: 0 0 12px;
+                        border-width: 0;
+                        border-style: none;
+                        border-bottom-width: 1px;
+                        border-bottom-style: solid;
+                    }
+                    .button {
+                        @include flex-shrink(0);
+                        margin: 20px 0 0;
+                        display: block;
+                        width: 100%;
+                        --button-border-width: 1px;
+                        --button-border-gradient-angle: 262deg;
+                        --button-gradient-colorstop-1: 14.51%;
+                        --button-gradient-colorstop-2: 95.96%;
+                        border-width: var(--button-border-width);
+                        border-style: solid;
+                        border-color: transparent;
+                        &:before {
+                            display: none;
+                        }                        
+                        &:after {
+                            content: '';
+                            position: absolute;
+                            z-index: -1;
+                            top: calc(-1 * var(--button-border-width));
+                            left: calc(-1 * var(--button-border-width));
+                            right: calc(-1 * var(--button-border-width));
+                            bottom: calc(-1 * var(--button-border-width));
+                            padding: var(--button-border-width);
+                            @include border-radius(inherit);
+                            @include mask-border(linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0));
+                            -webkit-mask-composite: xor;
+                            mask-composite: exclude;
+                            opacity: 1;
+                            @include box-sizing;
+                            @include transform(none);
+                        }
+                        &:not(:disabled):hover {
+                            &:after {
+                                @include transform(none);
+                            }
+                            .button-inner {
+                                &:before {
+                                    opacity: 0;
+                                }
+                                &:after {            
+                                    opacity: 1;
+                                }
+                            }
+                            span[class^="icon"] {
+                                &.right {
+                                    opacity: 1;
+                                    @include transform(translateY(-50%) translateX(0));
+                                }
+                                &.left {
+                                    opacity: 0;
+                                    @include transform(translateY(-50%) translateX(-1em));
+                                }
+                            }
+                        }
+                        span[class^="icon"] {
+                            font: 400 normal 0.642857em 'fontello';
+                            position: absolute;
+                            left: 23px;
+                            top: 50%;
+                            @include transform(translateY(-50%));
+                            @include transition(opacity .3s, transform .3s);        
+                            &.right {
+                                opacity: 0;
+                                right: 24px;
+                                left: initial;
+                                @include transform(translateY(-50%) translateX(1em));
+                            }
+                        }
+                        .button-inner {
+                            position: absolute;
+                            top: calc(-1 * var(--button-border-width));
+                            left: calc(-1 * var(--button-border-width));
+                            right: calc(-1 * var(--button-border-width));
+                            bottom: calc(-1 * var(--button-border-width));
+                            padding: inherit;
+                            background: none;
+                            @include border-radius(inherit);
+                            @include box-sizing;
+                            overflow: hidden;
+                            z-index: -1;
+                            &:before,
+                            &:after {
+                                content: '';
+                                position: absolute;
+                                top: 0;
+                                left: 0;
+                                right: 0;
+                                bottom: 0;
+                                @include transition(opacity .3s);
+                                @include border-radius(inherit);
+                                padding: inherit;
+                                @include box-sizing;
+                            }
+                            &:before {      
+                                opacity: 1;
+                            }
+                            &:after {   
+                                opacity: 0;
+                            }
+                        }
+                    }
+                }
+            }
+            img {
+                width: 115px;
+                border: none;
+                @include border-radius(10px);
+            }
+            .product-quantity {
+                &:before {
+                    margin-top: 14px;
+                }
+                .quantity-wrapper {
+                    display: -webkit-inline-flex;
+                    display: -ms-inline-flexbox;
+                    display: inline-flex;
+                }
+            }
+            .product-name {
+                font-size: 18px;
+                line-height: 25px;
+            }
+            .product-price,
+            .product-subtotal {
+                .amount {
+                    font-size: 14px;
+                    white-space: nowrap;
+                    &:before,
+                    &:after {
+                        content: '/';
+                        display: inline-block;
+                        margin: 0 2px;
+                    }
+                    &:empty {
+                        &:before,
+                        &:after {
+                            display: none;
+                        }
+                    }
+                    > * {
+                        white-space: normal;
+                    }
+                }
+            }
+            .product-remove {
+                .remove {
+                    font-size: 0;
+                    width: 14px;
+                    height: 14px;
+                    background: none;
+                    margin: 0 -8px;
+                    &:before {
+                        content: '\e803';
+                        font: 400 normal 14px/1em 'fontello';
+                        font-weight: 600;
+                    }                    
+                }
+            }            
+            .product-rating-wrapper {
+                margin-top: 10px;
+                .star-rating {
+                    float: none;
+                }
+            }
+        }
+    }
+    .cart-collaterals {
+        margin: 50px 0 0;
+        p:not(:first-child):not(:last-child) {
+            margin: 1em 0;
+        }
+        .cart_totals {
+            padding: 30px;
+            @include border-radius(25px);
+            @include box-sizing;
+            h2 {
+                letter-spacing: -0.03em;
+                &:not(:last-child) {
+                    margin-bottom: 0.75em;
+                }
+            }
+            table.shop_table {
+                border: none !important;
+                th, td {
+                    font-weight: 600;
+                    letter-spacing: -0.03em;
+                    border: none;
+                }
+                th {
+                    &:after {
+                        content: ':';
+                        display: inline-block;
+                    }
+                }
+                td {
+                    padding-left: 0;
+                    padding-right: 0;
+                    background: none;
+                }
+                .woocommerce-shipping-totals {
+                    td {
+                        text-align: left !important;
+                        font-weight: 500;
+                    }
+                }
+                .order-total {
+                    border-top-width: 1px;
+                    border-top-style: solid;
+                }
+            }
+            ul,
+            ul#shipping_method {
+                padding: 3px 0 0;
+                > li {
+                    text-transform: none;
+                    font-weight: 600;
+                    text-align: left;
+                    padding: 0;
+                    &:before {
+                        content: none;
+                        display: none;
+                    }
+                }
+                li {
+                    input {
+                        margin: 1px 0.857em 0 0;
+                    }
+                }
+            }
+            .woocommerce-shipping-destination,
+            .woocommerce-shipping-calculator {
+                text-align: left;
+                //width: 270px;
+            }
+            .shipping-calculator-form {
+                margin: 1em -15px 30px;
+                p {
+                    padding: 0 15px;
+                    position: relative;
+                    z-index: 2;
+                    margin: 0 0 10px;
+                }
+                button {
+                    margin-top: 15px;
+                }
+            }
+            .wc-proceed-to-checkout {
+                padding: 15px 0 0;
+                position: relative;
+                z-index: 2;
+                line-height: 1;
+                font-size: 0;
+                .button {
+                    margin: 0;
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (max-width: 768px) {
+    .woocommerce,
+    .woocommerce-page {
+        &,
+        #content {
+            table.cart {
+                td.actions {
+                    background: none !important;
+                    .coupon {
+                        padding-bottom: 50px;
+                    }
+                }
+                .product-thumbnail {
+                    display: block;
+                    &:before {
+                        content: none;
+                        display: none;
+                    }
+                }
+            }
+        }
+        .woocommerce-cart-form {
+            table.shop_table {
+                @include border-radius(5px);
+                border-width: 1px;
+                border-style: solid;
+                td.actions {
+                    padding: 30px 10px 20px;
+                }
+            }
+        }
+    }
+}
+@media only screen and (min-width: 769px) {
+    .woocommerce,
+    .woocommerce-page {
+        table.shop_table_responsive {
+            tr:nth-child(2n) {
+                td {
+                    background: none;
+                }
+            }
+        }
+        .woocommerce-cart-form {
+            table.shop_table {
+                @include border-radius(0);
+                td {
+                    padding: 39px 18px;
+                }
+                th {
+                    padding: 14px 18px;
+                }
+                td.actions {
+                    padding: 50px 0 0;
+                    .coupon {
+                        @include flex(row, nowrap, flex-start, flex-end);
+                        max-width: 440px;
+                        .input-text {
+                            width: 277px;
+                        }
+                        .button {
+                            margin: 0 0 0 8px;
+                            width: auto;
+                        }
+                    }
+                    > .button {
+                        min-width: 153px;
+                    }
+                }
+                // .woocommerce-cart-form__cart-item {
+                //     &:first-child {
+                //         td {
+                //             border: none;
+                //         }
+                //     }
+                // }
+                .product-thumbnail {
+                    width: 25%;
+                }
+                .product-thumbnail {
+                    width: 115px;
+                    img {
+                        border: none;
+                        @include border-radius(10px);
+                        position: relative;
+                    }
+                }
+                .product-quantity {
+                    width: 20%;
+                }
+                .product-remove {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    .remove {
+                        margin: 0 -10px;
+                    }
+                }
+            }
+        }
+        .cart-collaterals {
+            margin: 125px 0 0;
+            .cart_totals {
+                width: 45%;
+                padding: 35px 40px 47px 42px;                
+                table.shop_table {
+                    @include border-radius(0);
+                    border: none;
+                    tr:not(.woocommerce-shipping-totals) {
+                        @include flex(row, nowrap, space-between, flex-start);
+                        width: 100%;
+                    }
+                    td,
+                    th {
+                        padding: 8px 0;
+                        &:last-child {
+                            padding-left: 20px;
+                            text-align: right;
+                        }
+                    }
+                    .order-total {
+                        td,
+                        th {
+                            padding-top: 13px;
+                            padding-bottom: 13px;
+                        }
+                    }
+                    td {
+                        @include flex-shrink(0);
+                        text-align: right;
+                    }
+                    th {
+                        width: initial;
+                    }
+                    .woocommerce-shipping-totals {
+                        position: relative;
+                        td,
+                        th {
+                            display: block;
+                        }
+                        td {
+                            padding: 0 0 8px !important;
+                            text-transform: inherit;
+                            text-align: left;
+                            font-weight: 400;
+                        }
+                    }
+                }
+                .woocommerce-shipping-destination,
+                .woocommerce-shipping-calculator {
+                    text-align: left;
+                }
+                .shipping-calculator-button {
+                    margin: 0;
+                }
+                .shipping-calculator-form {
+                    p:last-of-type {
+                        margin: 0;
+                    }
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .woocommerce,
+    .woocommerce-page {
+        .woocommerce-cart-form {
+            table.shop_table {
+                .product-remove {
+                    width: 80px;
+                }
+            }
+        }
+        .cart-collaterals {
+            .cart_totals {
+                width: 33.3333%;
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 1200px) {
+    .woocommerce,
+    .woocommerce-page {
+        .woocommerce-cart-form {
+            table.shop_table {
+                .quantity-wrapper {
+                    .quantity {
+                        height: 48px;
+                        margin: 0;
+                        .qty {
+                            height: 48px;
+                        }
+                    }
+                    .btn-minus,
+                    .btn-plus {
+                        height: 48px;
+                    }
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 1440px) {
+    .woocommerce,
+    .woocommerce-page {
+        .cart-collaterals {
+            .cart_totals {
+                width: 22.7612%;
+            }
+        }
+    }
+}

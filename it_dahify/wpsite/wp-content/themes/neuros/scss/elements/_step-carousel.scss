@@ -1,0 +1,154 @@
+/********** Step Carousel Elementor Widget **********/
+.elementor-widget-neuros_step_carousel {
+    &.neuros-navigation-border-style-gradient {
+        .owl-nav {
+            border-color: transparent;
+        }
+    }
+    &.neuros-navigation-border-style-solid {
+        .owl-nav {
+            &:after {
+                display: none;
+            }
+        }
+    }
+    .neuros-step-carousel-widget {
+        > .owl-nav {
+            margin-bottom: 30px;
+        }
+        &.style_type-2 {
+            .owl-stage {
+                @include align-items(stretch);
+            }
+            .owl-item {
+                &.active + .active {
+                    border-left-width: 2px;
+                    border-left-style: solid;                   
+                }
+            }
+            .step-item {
+                @include flex(column, nowrap, flex-start, flex-start);
+                .step-number {
+                    margin-top: 0;
+                    writing-mode: initial;
+                    @include transform(none);
+                }
+                .step-label {
+                    display: inline-block;
+                    font-size: 14px;
+                    line-height: 30px;
+                    &:before,
+                    &:after {
+                        content: '/';
+                        display: inline-block;
+                        margin-right: 3px;
+                    }
+                    &:after {
+                        margin-right: 0;
+                        margin-left: 3px;
+                    }
+                }
+            }
+        }
+    }
+    .owl-stage {
+        @include align-items(flex-start);
+    }
+    .owl-dots {
+        margin: 20px 0 30px;
+    }
+    .owl-nav {
+        --nav-border-gradient-angle: 262deg;
+        --nav-gradient-colorstop-1: 14.51%;
+        --nav-gradient-colorstop-2: 95.96%;
+        --nav-border-width: 1px;
+        line-height: 0;
+        position: relative;
+        top: initial;
+        left: initial;
+        right: initial;
+        @include transform(none);
+        display: inline-block;
+        padding: 0 5px;
+        border: 1px solid transparent;
+        @include border-radius(9999px);
+        &:after {
+            content: '';
+            position: absolute;
+            z-index: -1;
+            top: calc(-1 * var(--nav-border-width));
+            left: calc(-1 * var(--nav-border-width));
+            right: calc(-1 * var(--nav-border-width));
+            bottom: calc(-1 * var(--nav-border-width));
+            padding: var(--nav-border-width);
+            @include border-radius(inherit);
+            @include mask-border(linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0));
+            -webkit-mask-composite: xor;
+                mask-composite: exclude;
+            @include box-sizing;
+        }
+        &.disabled {
+            display: none;
+        }
+        [class*="owl-"] {
+            width: 42px; 
+            height: 48px;
+            line-height: 48px;
+            @include inline-flex(center, center);
+            &:before {
+                font-size: 10px;
+            }
+        }
+    }
+    .steps-slider-container {
+        margin: 0;
+    }    
+    .step-item {
+        position: relative;
+        margin: 0;
+        @include flex(row, nowrap, flex-start, flex-start);
+        .step-number {
+            margin-top: 0.1em;
+            font-size: 80px;
+            line-height: 1em;
+            font-weight: 600;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            writing-mode: vertical-lr;
+            @include transform(rotate(180deg));
+            &:not(:last-child) {
+                margin-right: 40px;
+            }
+        }
+    }
+    .step-title {
+        margin: 0;    
+        line-height: 1.75em;
+        font-weight: 600;
+        letter-spacing: normal;
+        @include transition(color .3s);
+        &:not(:last-child) {
+            margin-bottom: 9px;
+        }
+    }
+    &.view_type-2 {
+        .owl-stage-outer {
+            overflow: visible;
+            .owl-item {
+                opacity: 0.5;
+                @include transition(opacity .3s);
+                &.active {
+                    opacity: 1;
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .elementor-widget-neuros_step_carousel {
+        .neuros-heading.heading-with-pagination:not(:last-child) {
+            margin-bottom: 60px;
+        }
+    }
+}

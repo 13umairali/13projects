@@ -1,0 +1,170 @@
+/********** WordPress Standard Media Video Widget **********/
+.wp-video {
+    overflow: hidden;
+    .mejs-container,
+    iframe,
+    video {
+        @include border-radius(5px);
+    }
+    .mejs-layers {
+        .mejs-poster {
+            z-index: 3;
+            background-blend-mode: luminosity;
+            @include border-radius(5px);
+        }
+        .mejs-overlay-play {
+            z-index: 3;
+            @include border-radius(5px);
+        }
+    }
+    .mejs-controls {
+        opacity: 0 !important;
+        @include transition(all .3s .3s);
+        @include border-radius(0 0 5px 5px);
+        &:hover {
+            opacity: 1 !important;
+        }
+        button {
+            @include border-radius(0);
+            &:hover {
+                background-color: transparent !important;
+            }
+        }
+    }
+    .mejs-mediaelement:hover {
+        & ~ .mejs-controls {
+            opacity: 1 !important;
+        }
+    }
+    .mejs-time-handle-content {
+        border: none;
+        left: -4px;
+        width: 1px;
+    }
+    .mejs-time {
+        padding-top: 15px;
+    }
+    .mejs-time-rail {
+        margin: 0;
+    }
+    .mejs-overlay-play {
+        .mejs-overlay-button {
+            @include border-radius(50%);
+            @include transition(all .3s);
+            background-image: none;
+            text-align: center;
+            outline: none;
+            width: 106px;
+            height: 106px;
+            -webkit-clip-path: circle(50% at 50% 50%);
+            clip-path: circle(50% at 50% 50%);
+            pointer-events: auto;
+            &:before {
+                content: '\e813';
+                font: 400 normal 17px/57px 'fontello';
+                display: block;
+                width: 56px;
+                height: 56px;
+                @include border-radius(50%);
+                position: absolute;
+                left: 50%;
+                right: initial;
+                top: 50%;
+                margin: -28px 0 0 -28px;
+                padding: 0 0 0 5px;
+                @include box-sizing;
+            }
+            .progress {
+                position: absolute;
+                width: 88px;
+                height: 88px;
+                top: calc(50% - 44px);
+                left: calc(50% - 44px);
+                @include transition(transform 0.4s cubic-bezier(0.7, 0, 0.3, 1));
+            }
+            .progress__circle,
+            .progress__path {
+                fill: none;
+                stroke-width: 1px;
+            }
+            .progress__circle {
+                opacity: .4;
+            }
+            .progress__path {
+                stroke-dasharray: 1;
+                stroke-dashoffset: 1;
+                @include transition(stroke-dashoffset 0.4s cubic-bezier(0.7, 0, 0.3, 1));
+            }
+            &:hover {
+                .progress {
+                    @include transform(scale3d(1.2, 1.2, 1));
+                }
+                .progress__path {
+                    stroke-dashoffset: 0;
+                }
+            }
+        }
+    }
+    .mejs-button {
+        width: 20px;
+        & + .mejs-button {
+            margin: 0 0 0 10px;
+        }
+        > button {
+            margin: 10px 0;
+            padding: 0;
+            border: none;
+            min-width: 0;
+            background: none;
+            &:before {
+                font: 700 normal 18px/20px 'Font Awesome 5 Free';
+            }
+            &:after {
+                content: none;
+                display: none;
+            }
+        }
+        &.mejs-play {
+            > button {
+                &:before {
+                    content: '\f04b';
+                }
+            }
+        }
+        &.mejs-pause {
+            > button {
+                &:before {
+                    content: '\f04c';
+                }
+            }
+        }
+        &.mejs-mute {
+            > button {
+                &:before {
+                    content: '\f028';
+                }
+            }
+        }
+        &.mejs-unmute {
+            > button {
+                &:before {
+                    content: '\f026';
+                }
+            }
+        }
+        &.mejs-fullscreen-button {
+            > button {
+                &:before {
+                    content: '\f0b2';
+                }
+            }
+        }
+        &.mejs-fullscreen-button.mejs-unfullscreen {
+            > button {
+                &:before {
+                    content: '\f066';
+                }
+            }
+        }
+    }
+}

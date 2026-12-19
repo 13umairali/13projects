@@ -1,0 +1,193 @@
+/********** Icon Box Elementor Widget **********/
+.neuros-icon-box-widget {
+    .icon-box-item-link {
+        display: block;
+    }
+    .icon-box-item {
+        .icon-container {
+            @include flex-shrink(0);
+            @include inline-flex(center, center);
+            position: relative;
+            margin: 0 0 15px;
+            width: 56px;
+            height: 56px;
+            &.background-type-color {
+                @include border-radius(15px);
+            }
+            img {
+                position: absolute;
+                display: block;
+                left: 0;
+                right: 0;
+                top: 0;
+                bottom: 0;
+                width: 100%;
+                height: 100%;
+                -o-object-fit: contain;
+                object-fit: contain;
+                @include transition(opacity .3s);
+            }
+            .icon,
+            .background {
+                position: absolute;
+                display: block;
+                left: 50%;
+                right: auto;
+                top: 50%;
+                bottom: initial;
+                width: 100%;
+                height: 100%;
+                @include transform(translate(-50%, -50%));
+                svg {
+                    display: block;
+                    width: 100%;
+                    height: 100%;
+                    @include transition(fill .3s);
+                }
+            }
+            .icon {
+                z-index: 3;
+            }
+            i {
+                position: relative;
+                z-index: 3;
+                @include transition(color .3s, fill .3s);
+            }
+        }
+        .content-container {
+            display: block;
+        }
+        .icon-box-title {
+            margin: 0;
+            font-weight: 600;
+            letter-spacing: normal;
+            @include transition(color .3s);
+        }
+        .icon-box-info {
+            &:not(:first-child) {
+                margin: 9px 0 0;
+            }
+        }
+    }
+}
+
+// Icon Position & Alignment
+.elementor-widget-neuros_icon_box {
+    &.icon-position-top {
+        .icon-box-item {
+            display: block;
+        }
+        &.alignment-left {
+            .icon-box-item {
+                text-align: left;
+            }
+        }
+        &.alignment-right {
+            .icon-box-item {
+                text-align: right;
+            }
+        }
+        &.alignment-center {
+            .icon-box-item {
+                text-align: center;
+            }
+        }
+    }
+    &.icon-position-left {
+        .icon-box-item {
+            @include flex(row, nowrap, flex-start, flex-start);
+        }
+        &.alignment-left {
+            .icon-box-item {
+                @include justify-content(flex-start);
+                text-align: left;
+            }
+        }
+        &.alignment-right {
+            .icon-box-item {
+                @include justify-content(flex-end);
+                text-align: right;
+            }
+        }
+        &.alignment-center {
+            .icon-box-item {
+                @include justify-content(center);
+                text-align: center;
+            }
+        }
+        &.alignment-space-between {
+            .icon-box-item {
+                @include justify-content(space-between);
+                text-align: center;
+            }
+        }
+    }
+    &.icon-position-right {
+        .icon-box-item {
+            @include flex(row-reverse, nowrap, flex-end, flex-start);
+        }
+        &.alignment-left {
+            .icon-box-item {
+                @include justify-content(flex-end);
+                text-align: left;
+            }
+        }
+        &.alignment-right {
+            .icon-box-item {
+                @include justify-content(flex-start);
+                text-align: right;
+            }
+        }
+        &.alignment-center {
+            .icon-box-item {
+                @include justify-content(center);
+                text-align: center;
+            }
+        }
+        &.alignment-space-between {
+            .icon-box-item {
+                @include justify-content(space-between);
+                text-align: center;
+            }
+        }
+    }
+    &.icon-position-bottom {
+        .icon-box-item {
+            @include flex(column-reverse, nowrap, flex-end, flex-start);
+        }
+        &.alignment-left {            
+            .icon-box-item {
+                @include align-items(flex-start);
+                text-align: left;
+            }
+        }
+        &.alignment-right {            
+            .icon-box-item {
+                @include align-items(flex-end);
+                text-align: right;
+            }
+        }
+        &.alignment-center {            
+            .icon-box-item {
+                @include align-items(center);
+                text-align: center;
+            }
+        }
+    }
+
+    &.v-alignment-top {
+        .icon-box-item {
+            @include align-items(flex-start);
+        }
+    }
+    &.v-alignment-middle {
+        .icon-box-item {
+            @include align-items(center);
+        }
+    }
+    &.v-alignment-bottom {
+        .icon-box-item {
+            @include align-items(flex-end);
+        }
+    }
+}

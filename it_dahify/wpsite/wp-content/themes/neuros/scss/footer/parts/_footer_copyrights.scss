@@ -1,0 +1,9 @@
+.neuros_footer {
+    &.neuros_footer_style_1 {
+        .neuros_copyright_container {
+            &:not(:first-child) {
+                margin: 25px 0 0;
+            }
+        }
+    }
+}

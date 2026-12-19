@@ -1,0 +1,130 @@
+/********** Neuros Tabs Elementor Widget **********/
+.elementor-widget-neuros_tabs {
+    &.tabs-direction {
+        &-vertical {
+            .neuros_tabs_titles_container {
+                @include flex(column, nowrap, stretch, stretch);
+                margin: -10px 0;
+                .neuros_tab_title_item {
+                    padding: 10px 0;
+                    width: 100%;
+                }
+            }
+        }
+        &-horizontal {
+            .neuros_tabs_titles_container {
+                @include flex(row, wrap, flex-start, stretch);
+                margin: 0 -10px;
+                .neuros_tab_title_item {
+                    padding: 0 10px 14px;
+                    width: 33.3333%;
+                }
+            }
+        }
+    }
+    &.tabs-overlay-on {
+        .neuros_tabs_titles_container {
+            .neuros_tab_title_item {
+                &.active {
+                    a {
+                        &:before {
+                            opacity: 1;
+                        }
+                    }
+                }
+                a {
+                    &:hover {
+                        &:before {
+                            opacity: 1;
+                        }                    
+                    }
+                    &:before {
+                        content: '';
+                        position: absolute;
+                        width: 100%;
+                        height: 100%;
+                        top: 66%;
+                        left: 0;
+                        @include border-radius(50%);
+                        filter: blur(50px);
+                        opacity: 0;
+                        @include transition(opacity .3s);
+                    }
+                }
+            }
+        }
+    }
+}
+.neuros_tabs_widget {
+    .neuros_tabs_titles_container {
+        font-size: 0;
+        line-height: 1;        
+        .neuros_tab_title_item {
+            @include flex(row, wrap, flex-start, flex-start);            
+            a {
+                font-size: 20px;
+                font-weight: 400;
+                line-height: 25px;
+                letter-spacing: -0.03em;
+                position: relative;
+                padding: 30px;
+                @include flex(row, nowrap, flex-start, flex-start);
+                flex: 1 auto;
+                height: 100%;
+                overflow: hidden;
+                @include transition(background-color .3s, border-color .3s);                
+            }            
+            .neuros_tab_icon {
+                position: relative;
+                @include transition(color .3s);
+                i {
+                    width: auto;
+                }
+		svg {
+		    width: 1em;
+                    height: 1em;
+		    fill: currentColor;
+		}
+            }
+            .neuros_tab_title {
+                position: relative;
+                display: block;
+                @include transition(color .3s);
+                p {
+                    line-height: inherit;
+                }
+                &:not(:last-child) {
+                    margin-bottom: 6px;
+                }
+            }
+            .neuros_tab_description {
+                display: block;
+                font-size: 16px;
+                line-height: 1.875em;
+                letter-spacing: normal;
+                @include transition(color .3s);
+                p {
+                    line-height: inherit;
+                }
+            }
+        }
+    }
+    .neuros_tabs_content_container {
+        .neuros_tab_content_item {
+            display: none;
+            &.active {
+                display: block;
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .neuros_tabs_widget {
+        .neuros_tabs_titles_container {
+            .neuros_tab_title_item {
+                
+            }
+        }
+    }
+}
