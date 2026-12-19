@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dahiinn</title>
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b1530;color:#e6f0ff;font-family:system-ui,sans-serif}
+  .box{max-width:460px;margin:24px;padding:28px;border-radius:16px;background:#12204a;box-shadow:0 0 24px rgba(34,211,238,.25)}
+  h1{margin:0 0 10px;font-size:22px}
+  p{line-height:1.5;color:#b9c8e8}
+  code{color:#22d3ee;word-break:break-all}
+  button{display:block;width:100%;margin-top:12px;padding:14px;border:0;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer}
+  .go{background:#22d3ee;color:#0b1530}
+  .alt{background:#1e2f66;color:#e6f0ff}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Cannot reach the server</h1>
+  <p>Dahiinn could not open <code id="addr"></code>.</p>
+  <p>Check that the phone has internet or Wi-Fi, that the computer is on and the server is running, then try again.</p>
+  <button class="go" onclick="Dahiinn.retry()">Try again</button>
+  <button class="alt" onclick="Dahiinn.settings()">Change server address</button>
+</div>
+<script>
+  try { document.getElementById('addr').textContent = Dahiinn.server(); } catch (e) {}
+</script>
+</body>
+</html>

@@ -1,0 +1,1920 @@
+<?php
+/**
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ * Dahiinn P8.S6 ID-0001 LOCKED R1
+ *
+ * DAHIINN - Hotel Management SaaS
+ * Installer for Phase 8, Sub-phase 8.6 (Navigation and printing: sub-feature tabs under the top bar, account links only on Home and Settings, print window with hotel letterhead).
+ * An UPGRADE of sub-phase 8.5. No new database table: it changes the page shell and the print window of every list.
+ * Locked file name : Dahiinn_P8_S6_001_LOCKED.php   (assembled from 3 numbered parts)
+ * Revision         : R1
+ *
+ * Run it from the Laragon Terminal, inside C:\\Laragon\\www\\DahiInn :
+ *     php Dahiinn_P8_S6_001_LOCKED.php
+ *
+ * PART MAP (the three parts are joined in order into ONE php file):
+ *   part 1 : header, options, helpers, version markers, file writer (with automatic backup), --check,
+ *            then the code: sub-tab service, print period, chart and document services, list controller, styles
+ *   part 2 : the pages (Blade views), routes, page shell
+ *   part 3 : self-test (groups 82 to 84), main program flow, final report
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    echo "Please run this file from a terminal:  php Dahiinn_P8_S6_001_LOCKED.php\n";
+    exit(1);
+}
+
+date_default_timezone_set('UTC');
+
+const DS = DIRECTORY_SEPARATOR;
+const DAH_PRODUCT = 'Dahiinn';
+const DAH_PHASE = 8;
+const DAH_SUB = 6;
+const DAH_VERSION = '8.6';
+const DAH_REVISION = 'R1';
+const DAH_INSTALLER_FILE = 'Dahiinn_P8_S6_001_LOCKED.php';
+const DAH_TAG = 'Dahiinn P8.S6';
+const DAH_MANIFEST_FILE = 'Dahiinn_P8_S6_003_LOCKED.txt';
+
+/* Shared state: options, counter for locked file IDs, list of generated files (for the manifest). */
+$GLOBALS['DAH'] = [
+    'opt' => [],
+    'counter' => 3,      // ID-0001 is this installer, ID-0003 the manifest; generated files start at ID-0004
+    'manifest' => [],
+    'backup' => [],      // files of an earlier sub-phase that were replaced (copied first)
+    'backup_dir' => null,
+];
+
+/* ------------------------------------------------------------------ */
+/* Small output helpers                                                */
+/* ------------------------------------------------------------------ */
+
+function dah_say(string $m = ''): void
+{
+    echo $m . PHP_EOL;
+}
+
+function dah_ok(string $m): void
+{
+    dah_say('  [ OK ] ' . $m);
+}
+
+function dah_warn(string $m): void
+{
+    dah_say('  [WARN] ' . $m);
+}
+
+function dah_info(string $m): void
+{
+    dah_say('         ' . $m);
+}
+
+function dah_head(string $m): void
+{
+    dah_say();
+    dah_say('== ' . $m . ' ==');
+}
+
+function dah_fail(string $m, int $code = 1): never
+{
+    dah_say('  [FAIL] ' . $m);
+    dah_say();
+    dah_say('Nothing was damaged. Fix the point above, then run the same command again');
+    dah_say('(this installer is safe to re-run). If you are stuck, paste this screen to me.');
+    exit($code);
+}
+
+function dah_is_windows(): bool
+{
+    return DIRECTORY_SEPARATOR === '\\';
+}
+
+function dah_opt(string $key)
+{
+    return $GLOBALS['DAH']['opt'][$key] ?? null;
+}
+
+function dah_dir(): string
+{
+    return (string) $GLOBALS['DAH']['opt']['dir'];
+}
+
+function dah_q(string $s): string
+{
+    return '"' . str_replace('"', '\\"', $s) . '"';
+}
+
+function dah_rel(string $base, string $path): string
+{
+    $base = rtrim($base, '\\/') . DS;
+    return (strpos($path, $base) === 0) ? substr($path, strlen($base)) : $path;
+}
+
+
+function dah_usage(): void
+{
+    dah_say('Dahiinn installer - Phase ' . DAH_PHASE . ', Sub-phase ' . DAH_SUB . ' (version ' . DAH_VERSION . ', ' . DAH_REVISION . ')');
+    dah_say();
+    dah_say('Usage:  php ' . DAH_INSTALLER_FILE . ' [options]');
+    dah_say('This installer UPGRADES a project that already runs sub-phase 8.5.');
+    dah_say();
+    dah_say('  --dir=PATH            project folder (default C:\\Laragon\\www\\DahiInn)');
+    dah_say('  --db-name=NAME        database name (default: read from the project .env, else Dahiinn_v1)');
+    dah_say('  --db-host=HOST        MySQL host (default: from .env, else 127.0.0.1)');
+    dah_say('  --db-port=PORT        MySQL port (default: from .env, else 3306)');
+    dah_say('  --db-user=USER        MySQL user (default: from .env, else root)');
+    dah_say('  --db-pass=PASSWORD    MySQL password (default: from .env, else empty)');
+    dah_say('  --random-passwords    random passwords for demo accounts that are created now');
+    dah_say('  --no-demo             do not create missing demo data');
+    dah_say('  --files-only          write the application files only (no database, no migrations)');
+    dah_say('  --check               do not install: run php -l on every generated PHP file, list route names,');
+    dah_say('                        view references and duplicate paths');
+    dah_say('  --help                show this text');
+}
+
+/* Reads KEY=VALUE pairs from the project .env (only what the installer needs). */
+function dah_read_env(string $dir): array
+{
+    $file = $dir . DS . '.env';
+    $out = [];
+    if (!is_file($file)) {
+        return $out;
+    }
+    foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) {
+            continue;
+        }
+        [$k, $v] = explode('=', $line, 2);
+        $v = trim($v);
+        if (strlen($v) >= 2 && ($v[0] === '"' || $v[0] === "'") && substr($v, -1) === $v[0]) {
+            $v = substr($v, 1, -1);
+        }
+        $out[trim($k)] = $v;
+    }
+    return $out;
+}
+
+function dah_parse_args(array $argv): array
+{
+    $defaultDir = dah_is_windows() ? 'C:\\Laragon\\www\\DahiInn' : (getcwd() . DS . 'DahiInn');
+    $o = [
+        'dir' => $defaultDir,
+        'db-name' => '',
+        'db-host' => '',
+        'db-port' => '',
+        'db-user' => '',
+        'db-pass' => null,
+        'random-passwords' => false,
+        'no-demo' => false,
+        'files-only' => false,
+        'check' => false,
+        'help' => false,
+    ];
+
+    $count = count($argv);
+    for ($i = 1; $i < $count; $i++) {
+        $a = (string) $argv[$i];
+        if (strpos($a, '--') !== 0) {
+            dah_fail('Unknown argument "' . $a . '". Options start with two dashes. Run with --help to see them.');
+        }
+        $a = substr($a, 2);
+        $v = null;
+        if (strpos($a, '=') !== false) {
+            [$k, $v] = explode('=', $a, 2);
+        } else {
+            $k = $a;
+        }
+        if (!array_key_exists($k, $o)) {
+            dah_fail('Unknown option --' . $k . '. Run with --help to see the list.');
+        }
+        if (is_bool($o[$k])) {
+            $o[$k] = true;
+        } else {
+            if ($v === null) {
+                $i++;
+                $v = isset($argv[$i]) ? (string) $argv[$i] : '';
+            }
+            $o[$k] = $v;
+        }
+    }
+
+    $dir = (string) $o['dir'];
+    if (dah_is_windows()) {
+        $dir = str_replace('/', '\\', $dir);
+    }
+    $o['dir'] = rtrim($dir, '\\/');
+    if ($o['dir'] === '') {
+        dah_fail('The project folder (--dir) must not be empty.');
+    }
+
+    // Database settings: what you typed wins, then the project .env, then the Laragon defaults.
+    $env = dah_read_env($o['dir']);
+    $o['db-name'] = $o['db-name'] !== '' ? $o['db-name'] : ($env['DB_DATABASE'] ?? 'Dahiinn_v1');
+    $o['db-host'] = $o['db-host'] !== '' ? $o['db-host'] : ($env['DB_HOST'] ?? '127.0.0.1');
+    $o['db-port'] = $o['db-port'] !== '' ? $o['db-port'] : ($env['DB_PORT'] ?? '3306');
+    $o['db-user'] = $o['db-user'] !== '' ? $o['db-user'] : ($env['DB_USERNAME'] ?? 'root');
+    $o['db-pass'] = $o['db-pass'] !== null ? $o['db-pass'] : ($env['DB_PASSWORD'] ?? '');
+    return $o;
+}
+
+/* Stops unless this folder is a Dahiinn project at version 8.5 or newer. */
+function dah_require_project(string $dir): void
+{
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_fail('There is no Laravel project in ' . $dir . '. This installer upgrades sub-phase 8.5: run Dahiinn_P8_S5_001_LOCKED.php first.');
+    }
+    $m = dah_marker_read($dir);
+    $v = $m['version'] ?? null;
+    if ($v === null) {
+        dah_fail('The project in ' . $dir . ' has no Dahiinn version marker (storage/app/Dahiinn_version.json). Run Dahiinn_P1_S1_001_LOCKED.php first.');
+    }
+    if (version_compare((string) $v, '8.5', '<')) {
+        dah_fail('The project is at version ' . $v . '. This installer needs sub-phase 8.5 (run Dahiinn_P8_S5_001_LOCKED.php first).');
+    }
+    dah_ok('Project found: Dahiinn version ' . $v . ' in ' . $dir);
+}
+
+/* Stops the run if the project already holds a NEWER sub-phase than this installer. */
+function dah_guard_version(string $dir, ?PDO $pdo): void
+{
+    $fileV = dah_marker_read($dir)['version'] ?? null;
+    $dbV = $pdo ? dah_db_marker_read($pdo) : null;
+
+    foreach (['storage/app/Dahiinn_version.json' => $fileV, 'database table dahiinn_meta' => $dbV] as $where => $v) {
+        if ($v !== null && version_compare((string) $v, DAH_VERSION, '>')) {
+            dah_fail('This project is already at Dahiinn version ' . $v . ' (recorded in ' . $where . '). '
+                . 'This installer is version ' . DAH_VERSION . ' and must not run over a newer one. '
+                . 'Use the installer of the newest sub-phase you have.');
+        }
+    }
+    if ($fileV !== null && version_compare((string) $fileV, DAH_VERSION, '=')) {
+        dah_ok('The project is already at version ' . DAH_VERSION . '; the files are refreshed (nothing is lost).');
+    } else {
+        dah_ok('Upgrading from version ' . ($fileV ?? $dbV ?? 'unknown') . ' to ' . DAH_VERSION . '.');
+    }
+}
+
+/* Copies a file that is about to be replaced into storage/app/Dahiinn_backup_<date>/ (once per run and file). */
+function dah_backup(string $path, string $rel): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+    if ($GLOBALS['DAH']['backup_dir'] === null) {
+        $GLOBALS['DAH']['backup_dir'] = dah_dir() . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_backup_P8_S6_' . gmdate('Ymd_His');
+    }
+    $to = $GLOBALS['DAH']['backup_dir'] . DS . str_replace('/', DS, $rel);
+    if (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0777, true) && !is_dir(dirname($to))) {
+        dah_fail('Could not create the backup folder ' . dirname($to));
+    }
+    if (!@copy($path, $to)) {
+        dah_fail('Could not back up ' . $rel . '. Nothing was changed.');
+    }
+    $GLOBALS['DAH']['backup'][] = $rel;
+}
+
+/* ------------------------------------------------------------------ */
+/* Writing application files (with locked IDs, backup and manifest)     */
+/* ------------------------------------------------------------------ */
+
+/* Writes one application file. Adds the locked ID header comment and records the file for the manifest. */
+function dah_put(string $rel, string $content, string $purpose = ''): string
+{
+    $id = sprintf('ID-%04d', ++$GLOBALS['DAH']['counter']);
+    $tag = DAH_TAG . ' ' . $id . ' LOCKED ' . DAH_REVISION;
+    $name = basename($rel);
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+    $bin = strncmp($content, 'BASE64:', 7) === 0;
+    if ($bin) {
+        $content = (string) base64_decode(substr($content, 7), true);
+        if ($content === '') {
+            dah_fail('The picture file ' . $rel . ' inside this installer is damaged.');
+        }
+    }
+
+    if ($bin) {
+        // picture files carry no text tag
+    } elseif (substr($name, -10) === '.blade.php') {
+        $content = '{{-- ' . $tag . ' --}}' . "\n" . $content;
+    } elseif ($ext === 'php') {
+        if (strpos($content, '<?php') === 0) {
+            $nl = strpos($content, "\n");
+            $content = ($nl === false)
+                ? $content . "\n// " . $tag . "\n"
+                : substr($content, 0, $nl + 1) . '// ' . $tag . "\n" . substr($content, $nl + 1);
+        }
+    } elseif ($ext === 'css' || $ext === 'js') {
+        $content = '/* ' . $tag . ' */' . "\n" . $content;
+    }
+
+    if (!$bin && ($content === '' || substr($content, -1) !== "\n")) {
+        $content .= "\n";
+    }
+
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    $folder = dirname($path);
+    if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
+        dah_fail('Could not create folder ' . $folder);
+    }
+    if (is_file($path)) {
+        $old = (string) file_get_contents($path);
+        // Same text apart from the locked ID line: nothing to back up.
+        $strip = fn (string $t) => preg_replace('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED R\d+/', '', $t);
+        if ($strip($old) !== $strip($content)) {
+            dah_backup($path, $rel);
+        }
+    }
+    if (file_put_contents($path, $content) === false) {
+        dah_fail('Could not write ' . $path);
+    }
+
+    $GLOBALS['DAH']['manifest'][] = ['id' => $id, 'path' => $rel, 'purpose' => $purpose];
+    return $id;
+}
+
+/* ------------------------------------------------------------------ */
+/* Running other programs and PC checks                                 */
+/* ------------------------------------------------------------------ */
+
+function dah_exec(string $cmd, ?string $cwd = null): int
+{
+    $p = @proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return 127;
+    }
+    return proc_close($p);
+}
+
+function dah_capture(string $cmd, ?string $cwd = null): array
+{
+    $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return [127, 'could not start: ' . $cmd];
+    }
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $code = proc_close($p);
+    return [$code, trim((string) $out)];
+}
+
+function dah_required_extensions(): array
+{
+    return [
+        'mbstring', 'openssl', 'pdo_mysql', 'fileinfo', 'curl', 'zip', 'gd', 'intl', 'bcmath',
+        'xmlreader', 'xmlwriter', 'simplexml', 'zlib', 'iconv',
+        'ctype', 'tokenizer', 'json', 'dom', 'libxml',
+    ];
+}
+
+function dah_check_environment(): void
+{
+    dah_head('Checking your PC');
+
+    if (!function_exists('proc_open')) {
+        dah_fail('The PHP function proc_open is disabled in php.ini (disable_functions). The installer needs it to run Composer.');
+    }
+
+    if (version_compare(PHP_VERSION, '8.2.0', '<')) {
+        dah_fail('PHP ' . PHP_VERSION . ' is too old. Dahiinn needs PHP 8.2 or newer. In Laragon: right-click the Laragon window > PHP > choose a newer version, then open a NEW Laragon Terminal.');
+    }
+    dah_ok('PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')');
+
+    $missing = [];
+    foreach (dah_required_extensions() as $ext) {
+        if (!extension_loaded($ext)) {
+            $missing[] = $ext;
+        }
+    }
+    if ($missing) {
+        dah_say('  [FAIL] These PHP extensions are not enabled: ' . implode(', ', $missing));
+        dah_say();
+        dah_say('  How to enable them in Laragon (no file editing needed):');
+        dah_say('    1. Right-click the Laragon window (or click the menu button).');
+        dah_say('    2. Choose  PHP  >  Extensions.');
+        dah_say('    3. Click each missing name above so that it gets a tick.');
+        dah_say('    4. Laragon restarts its services by itself. Close this terminal,');
+        dah_say('       open a NEW Laragon Terminal, go to the folder again and re-run the installer.');
+        $ini = php_ini_loaded_file();
+        if ($ini) {
+            dah_say('  (Your active php.ini is: ' . $ini . ')');
+        }
+        exit(1);
+    }
+    dah_ok('All ' . count(dah_required_extensions()) . ' required PHP extensions are enabled.');
+
+    putenv('COMPOSER_MEMORY_LIMIT=-1');
+    putenv('COMPOSER_NO_INTERACTION=1');
+    putenv('COMPOSER_ALLOW_SUPERUSER=1');
+}
+
+function dah_db_connect(array $o, ?string $db = null): PDO
+{
+    $dsn = 'mysql:host=' . $o['db-host'] . ';port=' . $o['db-port'] . ($db !== null ? ';dbname=' . $db : '') . ';charset=utf8mb4';
+    return new PDO($dsn, (string) $o['db-user'], (string) $o['db-pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Version markers (file + database)                                    */
+/* ------------------------------------------------------------------ */
+
+function dah_marker_path(string $dir): string
+{
+    return $dir . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_version.json';
+}
+
+function dah_marker_read(string $dir): ?array
+{
+    $p = dah_marker_path($dir);
+    if (!is_file($p)) {
+        return null;
+    }
+    $j = json_decode((string) file_get_contents($p), true);
+    return is_array($j) ? $j : null;
+}
+
+function dah_marker_write(string $dir): void
+{
+    $p = dah_marker_path($dir);
+    if (!is_dir(dirname($p))) {
+        @mkdir(dirname($p), 0777, true);
+    }
+    $old = dah_marker_read($dir);
+    $data = [
+        'product' => DAH_PRODUCT,
+        'version' => DAH_VERSION,
+        'phase' => DAH_PHASE,
+        'subphase' => DAH_SUB,
+        'revision' => DAH_REVISION,
+        'installer' => DAH_INSTALLER_FILE,
+        'first_installed_utc' => $old['first_installed_utc'] ?? gmdate('c'),
+        'installed_at_utc' => gmdate('c'),
+    ];
+    file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+}
+
+function dah_db_marker_table(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS dahiinn_meta ('
+        . 'meta_key VARCHAR(100) NOT NULL PRIMARY KEY, '
+        . 'meta_value TEXT NULL, '
+        . 'updated_at DATETIME NULL'
+        . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function dah_db_marker_read(PDO $pdo): ?string
+{
+    try {
+        $st = $pdo->prepare('SELECT meta_value FROM dahiinn_meta WHERE meta_key = ?');
+        $st->execute(['version']);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string) $v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+function dah_db_marker_write(PDO $pdo): void
+{
+    dah_db_marker_table($pdo);
+    $st = $pdo->prepare(
+        'INSERT INTO dahiinn_meta (meta_key, meta_value, updated_at) VALUES (?, ?, UTC_TIMESTAMP()) '
+        . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = UTC_TIMESTAMP()'
+    );
+    $st->execute(['version', DAH_VERSION]);
+}
+
+/* ------------------------------------------------------------------ */
+/* --check : php -l on every generated PHP file, routes, views          */
+/* ------------------------------------------------------------------ */
+
+function dah_collect_generated(string $dir): array
+{
+    $found = [];
+    foreach (['app', 'routes', 'database', 'resources', 'config', 'bootstrap', 'public'] as $top) {
+        $base = $dir . DS . $top;
+        if (!is_dir($base)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            if (!in_array(strtolower($f->getExtension()), ['php', 'js', 'css'], true)) {
+                continue;
+            }
+            $fh = @fopen($f->getPathname(), 'rb');
+            if (!$fh) {
+                continue;
+            }
+            $head = (string) fread($fh, 400);
+            fclose($fh);
+            if (preg_match('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED/', $head) === 1) {
+                $found[] = $f->getPathname();
+            }
+        }
+    }
+    sort($found);
+    return $found;
+}
+
+function dah_run_check(string $dir): int
+{
+    dah_head('Check: PHP syntax, route names, view references, duplicate paths');
+
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_warn('No Laravel project found in ' . $dir . ' yet. Run the installer once (without --check) first.');
+        return 1;
+    }
+
+    $errors = 0;
+    $files = dah_collect_generated($dir);
+    dah_say('  Generated files found: ' . count($files));
+
+    $php = dah_q(PHP_BINARY);
+    $linted = 0;
+    $routeRefs = [];
+    $viewRefs = [];
+    $bladePairs = ['if' => 'endif', 'foreach' => 'endforeach', 'forelse' => 'endforelse', 'isset' => 'endisset'];
+
+    foreach ($files as $f) {
+        $rel = dah_rel($dir, $f);
+        $isBlade = substr($f, -10) === '.blade.php';
+        $isPhp = substr($f, -4) === '.php';
+        $src = (string) file_get_contents($f);
+
+        if ($isPhp && !$isBlade) {
+            [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+            $linted++;
+            if ($c !== 0) {
+                $errors++;
+                dah_say('  [FAIL] syntax: ' . $rel);
+                dah_say('         ' . str_replace("\n", "\n         ", $out));
+            }
+        }
+
+        if ($isBlade) {
+            foreach ($bladePairs as $open => $close) {
+                $o = preg_match_all('/@' . $open . '\s*\(/', $src);
+                $cl = preg_match_all('/@' . $close . '\b/', $src);
+                if ($o !== $cl) {
+                    $errors++;
+                    dah_say('  [FAIL] blade: ' . $rel . ' has ' . $o . ' @' . $open . ' but ' . $cl . ' @' . $close);
+                }
+            }
+        }
+
+        if ($isPhp) {
+            if (preg_match_all('/\broute\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $routeRefs[$n] = $routeRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/\bview\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/@(?:extends|include|includeIf)\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+        }
+    }
+    dah_ok('php -l run on ' . $linted . ' generated PHP files.');
+
+    /* Views referenced must exist */
+    $missingViews = 0;
+    foreach ($viewRefs as $name => $where) {
+        $file = $dir . DS . 'resources' . DS . 'views' . DS . str_replace('.', DS, $name) . '.blade.php';
+        if (!is_file($file)) {
+            $missingViews++;
+            $errors++;
+            dah_say('  [FAIL] view "' . $name . '" (used in ' . $where . ') does not exist.');
+        }
+    }
+    dah_ok(count($viewRefs) . ' view references checked, ' . $missingViews . ' missing.');
+
+    /* Routes */
+    [$c, $out] = dah_capture($php . ' artisan route:list --json', $dir);
+    $rows = null;
+    if ($c === 0) {
+        $start = strpos($out, '[');
+        $rows = json_decode($start === false ? $out : substr($out, $start), true);
+    }
+    if (!is_array($rows)) {
+        $errors++;
+        dah_say('  [FAIL] php artisan route:list did not work. Output:');
+        dah_say('         ' . str_replace("\n", "\n         ", substr($out, 0, 1500)));
+    } else {
+        $names = [];
+        $seen = [];
+        $dups = 0;
+        foreach ($rows as $r) {
+            if (!empty($r['name'])) {
+                $names[(string) $r['name']] = true;
+            }
+            foreach (explode('|', (string) ($r['method'] ?? '')) as $method) {
+                if ($method === 'HEAD' || $method === '') {
+                    continue;
+                }
+                $key = $method . ' /' . ltrim((string) ($r['uri'] ?? ''), '/');
+                if (isset($seen[$key])) {
+                    $dups++;
+                    $errors++;
+                    dah_say('  [FAIL] duplicate path: ' . $key);
+                }
+                $seen[$key] = true;
+            }
+        }
+        ksort($names);
+        dah_ok(count($rows) . ' routes registered, ' . count($names) . ' named, ' . $dups . ' duplicate paths.');
+        dah_say('  Route names:');
+        foreach (array_keys($names) as $n) {
+            dah_say('    ' . $n);
+        }
+        $missingRoutes = 0;
+        foreach ($routeRefs as $n => $where) {
+            if (substr((string) $n, -1) === '.') {
+                continue; /* the name is finished in code: not checkable here */
+            }
+            if (!isset($names[$n])) {
+                $missingRoutes++;
+                $errors++;
+                dah_say('  [FAIL] route name "' . $n . '" (used in ' . $where . ') is not defined.');
+            }
+        }
+        dah_ok(count($routeRefs) . ' route-name references checked, ' . $missingRoutes . ' undefined.');
+    }
+
+    dah_say();
+    if ($errors === 0) {
+        dah_say('  CHECK RESULT: PASS (no problems found)');
+        return 0;
+    }
+    dah_say('  CHECK RESULT: FAIL (' . $errors . ' problem(s) above). Paste this screen to me.');
+    return 1;
+}
+
+
+/* ====================================================================== */
+
+/* ====================================================================== */
+/* PART 1 of 3 - (Dahiinn P8.S6) tabs, print window, letterhead */
+/* ====================================================================== */
+
+function dah_files_code(): void
+{
+    dah_put('app/Services/SubTabService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use App\Support\Nav;
+
+/**
+ * The row of sub-feature tabs shown under the top bar on every page of a section.
+ * The section is found from the address of the page: the longest sub-feature address that the page starts with wins,
+ * so list, add, edit and print pages of one list all show the tabs of their section, with their own tab marked.
+ */
+class SubTabService
+{
+    /** Addresses that belong to no single section (they are shared by several features). */
+    private const SHARED = ['/', '/settings', '/account/password'];
+
+    /** @return array{key:string,label:string,url:string,tabs:array<int,array{label:string,url:string,active:bool}>}|null */
+    public function forPath(User $u, string $path): ?array
+    {
+        $path = '/' . trim($path, '/');
+        $best = null;
+        $bestLen = -1;
+        foreach (Nav::tree($u) as $m) {
+            $mp = $this->pathOf($m['url']);
+            if ($mp !== '' && $this->within($path, $mp) && strlen($mp) > $bestLen) {
+                $best = [$m, null];
+                $bestLen = strlen($mp);
+            }
+            foreach ($m['features'] as $f) {
+                $fp = $this->pathOf($f['url']);
+                if ($fp === '' || in_array($fp, self::SHARED, true)) {
+                    continue;
+                }
+                if ($this->within($path, $fp) && strlen($fp) > $bestLen) {
+                    $best = [$m, $fp];
+                    $bestLen = strlen($fp);
+                }
+            }
+        }
+        if ($best === null || count($best[0]['features']) === 0) {
+            return null;
+        }
+        [$m, $active] = $best;
+        $tabs = [['label' => $m['label'], 'url' => $m['url'], 'active' => $active === null]];
+        foreach ($m['features'] as $f) {
+            $tabs[] = ['label' => $f['label'], 'url' => $f['url'], 'active' => $active !== null && $this->pathOf($f['url']) === $active];
+        }
+        return ['key' => (string) $m['key'], 'label' => $m['label'], 'url' => $m['url'], 'tabs' => $tabs];
+    }
+
+    private function pathOf(string $url): string
+    {
+        $p = parse_url($url, PHP_URL_PATH);
+        return is_string($p) ? '/' . trim($p, '/') : '';
+    }
+
+    private function within(string $path, string $base): bool
+    {
+        return $path === $base || str_starts_with($path, rtrim($base, '/') . '/');
+    }
+}
+ST_EOF, 'Service: finds the section of a page and its sub-feature tabs');
+
+    dah_put('app/Support/PrintPeriod.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+use DateTimeImmutable;
+use DateTimeZone;
+
+/** The period chosen on a print: today, this month, this year, or a date range. All dates are plain Y-m-d texts. */
+class PrintPeriod
+{
+    public const CHOICES = ['all' => 'All dates', 'today' => 'Today', 'month' => 'This month', 'year' => 'This year', 'range' => 'Date range'];
+
+    /** @return array{0:string,1:string}|null  [from, to] inclusive, or null for "all dates" (or an unusable range). */
+    public static function resolve(string $period, string $today, ?string $from = null, ?string $to = null): ?array
+    {
+        if (!self::isDate($today)) {
+            return null;
+        }
+        $t = new DateTimeImmutable($today, new DateTimeZone('UTC'));
+        switch ($period) {
+            case 'today':
+                return [$today, $today];
+            case 'month':
+                return [$t->format('Y-m-01'), $t->format('Y-m-t')];
+            case 'year':
+                return [$t->format('Y-01-01'), $t->format('Y-12-31')];
+            case 'range':
+                if (!self::isDate((string) $from) && !self::isDate((string) $to)) {
+                    return null;
+                }
+                $a = self::isDate((string) $from) ? (string) $from : (string) $to;
+                $b = self::isDate((string) $to) ? (string) $to : (string) $from;
+                return $a <= $b ? [$a, $b] : [$b, $a];   // dates typed the wrong way round are put right
+        }
+        return null;
+    }
+
+    public static function isDate(string $v): bool
+    {
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) !== 1) {
+            return false;
+        }
+        return checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+    }
+
+    public static function label(?array $range, string $period): string
+    {
+        if ($range === null) {
+            return 'All dates';
+        }
+        $names = ['today' => 'Today', 'month' => 'This month', 'year' => 'This year', 'range' => 'Date range'];
+        return ($names[$period] ?? 'Period') . ': ' . ($range[0] === $range[1] ? $range[0] : $range[0] . ' to ' . $range[1]);
+    }
+
+    public static function content(string $c): string
+    {
+        return in_array($c, ['list', 'charts', 'both'], true) ? $c : 'list';
+    }
+}
+ST_EOF, 'Support: today, this month, this year and date-range periods for printing');
+
+    dah_put('app/Services/ModuleChartService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Record;
+use App\Models\User;
+use App\Support\Registers;
+
+/**
+ * The chart band at the front of every section (sub-phase 8.5). It is built from the section's own registers, so it needs no code per section:
+ *  - a figure tile per register (how many entries),
+ *  - a ring of the first status-like choice field, a bar list of the registers, a month chart of the first date field, a tube chart of a second choice field,
+ *  - plus the hotel charts that belong to the section (MODULE_USE).
+ * Only counts and dates are drawn. Money, pay, ID and other sensitive fields are never charted.
+ */
+class ModuleChartService
+{
+    /** Hotel charts (ids of ChartService overview charts) that belong at the front of a section. */
+    public const MODULE_USE = [
+        'front_desk' => ['occupancy', 'gauge', 'movement'],
+        'reservations' => ['pipeline', 'sources'],
+        'billing' => ['money', 'departments', 'months'],
+        'housekeeping' => ['rooms'],
+        'guests' => ['reviews'],
+        'maintenance' => ['work'],
+        'reports' => ['occupancy', 'money', 'departments'],
+        'rooms' => ['rooms'],
+    ];
+
+    /** Sections that never get a band. */
+    public const SKIP = ['settings', 'access', 'activity', 'subscription'];
+
+    /** At most this many charts in one band. */
+    private const MAX_CHARTS = 6;
+
+    /** Field names that are never used even when they look harmless. */
+    private const NEVER = '/salary|basic|gross|net_|iban|passport|id_number|password|secret|token|card_no|pin\b/i';
+
+    public function __construct(private OptionService $opts)
+    {
+    }
+
+    public function on(): bool
+    {
+        return $this->opts->on('charts_on') && $this->opts->on('chart_band');
+    }
+
+    /** The registers of a section that this person may open. */
+    public function registers(User $u, string $module): array
+    {
+        $out = [];
+        foreach (Registers::all() as $key => $spec) {
+            if (($spec['module'] ?? null) !== $module || !empty($spec['internal']) || empty($spec['feature']) || empty($spec['screen'])) {
+                continue;
+            }
+            if (app(FeatureService::class)->denial($u, $module, $module . '.' . $spec['feature']) !== null) {
+                continue;
+            }
+            if (!app(PermissionService::class)->can($u, $spec['screen'], 'view')) {
+                continue;
+            }
+            $out[$key] = Registers::get($key);
+        }
+        return $out;
+    }
+
+    /** Why this person gets no band in this section, or null. */
+    public function denial(User $u, string $module): ?string
+    {
+        if (in_array($module, self::SKIP, true) || !\App\Support\Modules::has($module)) {
+            return 'This section has no charts.';
+        }
+        if (!$this->on()) {
+            return 'Charts at the front of each section are switched off in Settings.';
+        }
+        if (app(FeatureService::class)->denial($u, $module) !== null || !app(PermissionService::class)->can($u, 'mod_' . $module, 'view')) {
+            return 'You do not have permission for this section.';
+        }
+        return null;
+    }
+
+    public function possible(User $u, string $module): bool
+    {
+        try {
+            return $this->denial($u, $module) === null && (isset(self::MODULE_USE[$module]) || $this->registers($u, $module) !== []);
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    private function field(array $reg, callable $match): ?array
+    {
+        foreach ($reg['parsed'] as $f) {
+            if (!$f['sensitive'] && !preg_match(self::NEVER, $f['name']) && $match($f)) {
+                return $f;
+            }
+        }
+        return null;
+    }
+
+    /** The dashboard JSON of one section. */
+    public function build(User $u, string $module, ChartService $svc): array
+    {
+        $today = app(FrontDeskService::class)->today($u);
+        $out = ['asOf' => $today, 'currency' => app(RecordService::class)->currency(), 'kpis' => [], 'charts' => []];
+        $topN = max(3, (int) $this->opts->get('chart_top_n'));
+
+        foreach (array_slice(array_keys($regs = $this->registers($u, $module)), 0, 4) as $k) {
+            try {
+                $out['kpis'][] = ['label' => $regs[$k]['label'], 'value' => number_format(Record::query()->where('register', $k)->count()), 'hint' => 'Entries'];
+            } catch (\Throwable $e) {
+            }
+        }
+
+        $charts = isset(self::MODULE_USE[$module]) ? $svc->reuse($u, $today, self::MODULE_USE[$module]) : [];
+
+        foreach ([
+            fn () => $this->statusRing($regs, 'donut'),
+            fn () => $this->registerBars($regs, $topN),
+            fn () => $this->monthBars($regs, $today),
+            fn () => $this->statusRing($regs, 'tubes', 1),
+            fn () => $this->recentArea($regs, $today),
+        ] as $make) {
+            if (count($charts) >= self::MAX_CHARTS) {
+                break;
+            }
+            try {
+                $c = $make();
+                if ($c && $svc->typeOn($c['type'])) {
+                    $charts[] = $c;
+                }
+            } catch (\Throwable $e) {
+                // a section chart that cannot be calculated is left out; the others stay
+            }
+        }
+        $out['charts'] = array_slice($charts, 0, self::MAX_CHARTS);
+        return $out;
+    }
+
+    /** A ring (or tube meters) of a choice field: how many entries have each choice. $skip = how many usable choice fields to pass first. */
+    private function statusRing(array $regs, string $type, int $skip = 0, ?array $win = null): ?array
+    {
+        $found = [];
+        foreach ($regs as $k => $reg) {
+            $f = $this->field($reg, fn ($f) => $f['type'] === 'select' && count($f['options']) >= 2);
+            if ($f) {
+                $pref = $f['name'] === 'status' ? 0 : 1;
+                $found[] = [$pref, $k, $reg, $f];
+            }
+        }
+        usort($found, fn ($a, $b) => $a[0] <=> $b[0]);
+        if (!isset($found[$skip])) {
+            return null;
+        }
+        [, $k, $reg, $f] = $found[$skip];
+        $segs = [];
+        $total = 0;
+        $df = $win ? $this->field($reg, fn ($x) => $x['type'] === 'date') : null;
+        foreach ($f['options'] as $v => $label) {
+            $q = Record::query()->where('register', $k)->where('data->' . $f['name'], (string) $v);
+            if ($win && $df) {
+                $q->where('data->' . $df['name'], '>=', $win[0])->where('data->' . $df['name'], '<=', $win[1]);   // only the chosen period
+            }
+            $n = $q->count();
+            if ($n > 0) {
+                $segs[] = ['label' => $label, 'value' => $n];
+                $total += $n;
+            }
+        }
+        $title = $reg['label'] . ' by ' . strtolower($f['label']);
+        if ($type === 'tubes') {
+            $items = array_map(fn ($s) => ['label' => $s['label'], 'value' => $total > 0 ? round($s['value'] / $total * 100, 1) : 0], $segs);
+            return ['id' => 'm-tubes', 'type' => 'tubes', 'title' => $title, 'sub' => 'Share of entries, in percent', 'size' => 's', 'data' => ['items' => $items]];
+        }
+        return ['id' => 'm-ring', 'type' => 'donut', 'title' => $title, 'sub' => 'Number of entries', 'size' => 's', 'data' => ['segments' => $segs, 'center' => ['value' => $total, 'label' => 'entries']]];
+    }
+
+    private function registerBars(array $regs, int $topN): ?array
+    {
+        if (count($regs) < 2) {
+            return null;
+        }
+        $by = [];
+        foreach ($regs as $k => $reg) {
+            $by[$reg['label']] = Record::query()->where('register', $k)->count();
+        }
+        arsort($by);
+        $items = [];
+        foreach (array_slice($by, 0, $topN, true) as $label => $n) {
+            $items[] = ['label' => $label, 'value' => $n];
+        }
+        return ['id' => 'm-bars', 'type' => 'hbars', 'title' => 'Entries in this section', 'sub' => 'Number of entries per list', 'size' => 's', 'data' => ['items' => $items]];
+    }
+
+    /** The charts of ONE list for a print (sub-phase 8.6): its choice fields inside the chosen period, a month chart and a 14-day line. */
+    public function forRegister(User $u, array $reg, ?array $range): array
+    {
+        $today = app(FrontDeskService::class)->today($u);
+        $ref = $range ? $range[1] : $today;
+        $regs = [$reg['key'] => $reg];
+        $svc = app(ChartService::class);
+        $charts = [];
+        foreach ([
+            fn () => $this->statusRing($regs, 'donut', 0, $range),
+            fn () => $this->statusRing($regs, 'tubes', 1, $range),
+            fn () => $this->monthBars($regs, $ref),
+            fn () => $this->recentArea($regs, $ref),
+        ] as $make) {
+            try {
+                $c = $make();
+                if ($c && $svc->typeOn($c['type'])) {
+                    $charts[] = $c;
+                }
+            } catch (\Throwable $e) {
+                // a chart that cannot be calculated is left out of the print
+            }
+        }
+        return ['asOf' => $today, 'currency' => app(RecordService::class)->currency(), 'kpis' => [], 'charts' => $charts];
+    }
+
+    /** First usable date field of the first register that has one. */
+    private function dateField(array $regs): ?array
+    {
+        foreach ($regs as $k => $reg) {
+            $f = $this->field($reg, fn ($f) => $f['type'] === 'date');
+            if ($f) {
+                return [$k, $reg, $f];
+            }
+        }
+        return null;
+    }
+
+    public function monthBars(array $regs, string $today): ?array
+    {
+        $d = $this->dateField($regs);
+        if (!$d) {
+            return null;
+        }
+        [$k, $reg, $f] = $d;
+        $year = substr($today, 0, 4);
+        $m = array_fill(0, 12, 0);
+        foreach (Record::query()->where('register', $k)->where('data->' . $f['name'], '>=', $year . '-01-01')->where('data->' . $f['name'], '<=', $year . '-12-31')->limit(2000)->get(['data']) as $r) {
+            $v = (string) ($r->data[$f['name']] ?? '');
+            if (preg_match('/^\d{4}-(\d{2})-\d{2}/', $v, $mm) && (int) $mm[1] >= 1 && (int) $mm[1] <= 12) {
+                $m[(int) $mm[1] - 1]++;
+            }
+        }
+        return ['id' => 'm-months', 'type' => 'monthbars', 'title' => $reg['label'] . ' by ' . strtolower($f['label']) . ', this year', 'sub' => 'Number of entries per month', 'size' => 's', 'data' => ['values' => $m]];
+    }
+
+    public function recentArea(array $regs, string $today): ?array
+    {
+        $d = $this->dateField($regs);
+        if (!$d) {
+            return null;
+        }
+        [$k, $reg, $f] = $d;
+        $labels = [];
+        $idx = [];
+        for ($i = 13; $i >= 0; $i--) {
+            $day = date('Y-m-d', strtotime($today . ' -' . $i . ' day'));
+            $idx[$day] = count($labels);
+            $labels[] = substr($day, 5);
+        }
+        $vals = array_fill(0, 14, 0);
+        $from = array_key_first($idx);
+        foreach (Record::query()->where('register', $k)->where('data->' . $f['name'], '>=', $from)->where('data->' . $f['name'], '<=', $today)->limit(2000)->get(['data']) as $r) {
+            $v = substr((string) ($r->data[$f['name']] ?? ''), 0, 10);
+            if (isset($idx[$v])) {
+                $vals[$idx[$v]]++;
+            }
+        }
+        return ['id' => 'm-recent', 'type' => 'area', 'title' => $reg['label'] . ', last 14 days', 'sub' => 'Entries by ' . strtolower($f['label']), 'size' => 'l', 'data' => ['labels' => $labels, 'series' => [['name' => 'Entries', 'values' => $vals]]]];
+    }
+}
+ST_EOF, 'Service: charts of one list for a print, limited to the chosen period');
+
+    dah_put('app/Services/DocumentService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\DocTemplate;
+use App\Models\HotelAccount;
+use App\Models\Property;
+use App\Models\User;
+use App\Support\TenantContext;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Documents: the header every printed page, PDF and export carries (standing rule: hotel or chain name, logo or monogram,
+ * property address, date issued with time zone) and the letter templates with merge fields.
+ */
+class DocumentService
+{
+    /** Merge fields a template may use, written {{ field }}. */
+    public const FIELDS = [
+        'guest_name' => 'Name of the guest or contact',
+        'hotel_name' => 'Hotel or chain name',
+        'property_name' => 'Property name',
+        'property_address' => 'Property address',
+        'date' => 'Date of issue',
+        'check_in' => 'Check-in date',
+        'check_out' => 'Check-out date',
+        'room' => 'Room',
+        'amount' => 'Amount',
+        'user_name' => 'Name of the person who prints it',
+    ];
+
+    public const DEFAULTS = [
+        'welcome_letter' => ['Welcome letter', 'Welcome to {{ hotel_name }}',
+            "Dear {{ guest_name }},\n\nWelcome to {{ property_name }}. We are delighted to host you from {{ check_in }} to {{ check_out }}.\nIf there is anything we can do to make your stay better, please tell any member of our team.\n\nWarm regards,\n{{ user_name }}\n{{ property_name }}, {{ property_address }}"],
+        'reservation_confirmation' => ['Reservation confirmation', 'Your reservation at {{ hotel_name }}',
+            "Dear {{ guest_name }},\n\nThis confirms your reservation at {{ property_name }}.\nArrival: {{ check_in }}\nDeparture: {{ check_out }}\nRoom: {{ room }}\n\nWe look forward to welcoming you.\n\n{{ user_name }}\n{{ property_name }}"],
+        'payment_reminder' => ['Payment reminder', 'Payment reminder from {{ hotel_name }}',
+            "Dear {{ guest_name }},\n\nOur records show an open amount of {{ amount }}. Please arrange payment at your earliest convenience.\nIf you have already paid, please ignore this message.\n\nKind regards,\n{{ user_name }}\n{{ property_name }}"],
+        'thank_you_note' => ['Thank-you note', 'Thank you for staying with us',
+            "Dear {{ guest_name }},\n\nThank you for choosing {{ property_name }}. We hope to see you again soon.\n\n{{ user_name }}\n{{ hotel_name }}"],
+    ];
+
+    /** @return array{name:string,monogram:string,logo:?string,property:string,address:string,phone:string,issued:string} */
+    public function header(?User $user): array
+    {
+        $ctx = app(TenantContext::class);
+        $name = 'Dahiinn';
+        $property = null;
+        if ($ctx->accountId() !== null) {
+            $acc = HotelAccount::query()->find($ctx->accountId());
+            $name = $acc ? (string) $acc->name : $name;
+            $property = $ctx->propertyId() !== null ? Property::query()->find($ctx->propertyId()) : null;
+            if (!$property && $user && $user->home_property_id) {
+                $property = Property::query()->find($user->home_property_id);
+            }
+            if (!$property) {
+                $property = Property::query()->orderBy('name')->first();
+            }
+        } elseif ($user && $user->scope === 'platform') {
+            $name = 'Dahiinn Platform';
+        }
+
+        $mono = $property && !empty($property->monogram) ? (string) $property->monogram : self::initials($name);
+        return [
+            'name' => $name,
+            'monogram' => $mono,
+            'logo' => $property && !empty($property->logo_path) ? (string) $property->logo_path : null,
+            'property' => $property ? (string) $property->name : '',
+            'address' => $property ? $property->fullAddress() : '',
+            'phone' => $property ? $this->phoneOf($property) : '',
+            'issued' => app(FormatService::class)->dateTime(now()->utc(), $user, true),
+        ];
+    }
+
+    /** The hotel phone number from the property, or an empty text when none is stored. */
+    private function phoneOf($property): string
+    {
+        $a = $property->getAttributes();
+        foreach (['phone', 'contact_phone', 'telephone'] as $k) {
+            if (!empty($a[$k])) {
+                return (string) $a[$k];
+            }
+        }
+        return '';
+    }
+
+    public static function initials(string $name): string
+    {
+        $out = '';
+        foreach (preg_split('/\s+/', trim($name)) ?: [] as $w) {
+            if ($w !== '' && mb_strlen($out) < 3 && preg_match('/\p{L}/u', $w) === 1) {
+                $out .= mb_strtoupper(mb_substr($w, 0, 1));
+            }
+        }
+        return $out !== '' ? $out : 'D';
+    }
+
+    /**
+     * Fills {{ field }} marks. The values are used as plain text; the page escapes them when it prints them,
+     * so a guest called "<script>" can never inject anything. A mark with no value becomes an empty text.
+     */
+    public static function merge(string $text, array $data): string
+    {
+        return (string) preg_replace_callback('/\{\{\s*([a-z_]+)\s*\}\}/', function ($m) use ($data) {
+            return (string) ($data[$m[1]] ?? '');
+        }, $text);
+    }
+
+    /** Values for a preview or a print: the header facts plus whatever the caller knows about the guest. */
+    public function data(?User $user, array $extra = []): array
+    {
+        $h = $this->header($user);
+        return array_merge([
+            'guest_name' => '',
+            'hotel_name' => $h['name'],
+            'property_name' => $h['property'],
+            'property_address' => $h['address'],
+            'date' => $h['issued'],
+            'check_in' => '', 'check_out' => '', 'room' => '', 'amount' => '',
+            'user_name' => $user ? (string) $user->name : '',
+        ], $extra);
+    }
+
+    /** Inserts the standard templates the hotel does not have yet. Returns how many were added. */
+    public function ensureDefaults(): int
+    {
+        $n = 0;
+        $have = DocTemplate::query()->withTrashed()->pluck('tkey')->all();
+        foreach (self::DEFAULTS as $key => [$name, $subject, $body]) {
+            if (!in_array($key, $have, true)) {
+                DocTemplate::query()->create(['tkey' => $key, 'name' => $name, 'subject' => $subject, 'body' => $body]);
+                $n++;
+            }
+        }
+        return $n;
+    }
+}
+ST_EOF, 'Service: the hotel letterhead now also gives the phone number');
+
+    dah_put('app/Http/Controllers/RecordController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Record;
+use App\Services\ApprovalService;
+use App\Services\AuditService;
+use App\Services\DocumentService;
+use App\Services\FeatureService;
+use App\Services\PermissionService;
+use App\Services\RecordService;
+use App\Services\SensitiveLog;
+use App\Support\FormSpec;
+use App\Support\PrintPeriod;
+use App\Support\Registers;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * One controller for every register built on the form engine: list (search, sort, pages, select all), form, delete and restore,
+ * print, PDF, Excel / CSV, import. The register decides the fields; the permission screen of the register decides who may do what.
+ */
+class RecordController extends Controller
+{
+    private const EXPORT_LIMIT = 5000;
+
+    public function __construct(private RecordService $svc, private DocumentService $docs, private AuditService $audit)
+    {
+    }
+
+    /* ----------------------------- helpers ----------------------------- */
+
+    private function reg(string $key): array
+    {
+        if (!Registers::has($key) || !empty(Registers::all()[$key]['internal'])) {
+            abort(404);
+        }
+        $reg = Registers::get($key);
+        $user = Auth::user();
+        if (app(FeatureService::class)->denial($user, $reg['module'], $reg['module'] . '.' . $reg['feature']) !== null) {
+            abort(403, 'This section is switched off in Settings, not in the plan, or not allowed for your role.');
+        }
+        return $reg;
+    }
+
+    private function gate(array $reg, string $action): void
+    {
+        if (!app(PermissionService::class)->can(Auth::user(), $reg['screen'], $action)) {
+            abort(403, 'You do not have permission for this action.');
+        }
+    }
+
+    private function can(array $reg, string $action): bool
+    {
+        return app(PermissionService::class)->can(Auth::user(), $reg['screen'], $action);
+    }
+
+    private function filters(Request $r): array
+    {
+        return [
+            'q' => mb_substr((string) $r->query('q', ''), 0, 100),
+            'sort' => (string) $r->query('sort', 'title'),
+            'dir' => $r->query('dir') === 'desc' ? 'desc' : 'asc',
+            'trash' => $r->query('trash') ? 1 : 0,
+            'per' => in_array((int) $r->query('per', 25), [25, 50, 100], true) ? (int) $r->query('per', 25) : 25,
+        ];
+    }
+
+    private function listColumns(array $reg): array
+    {
+        return array_values(array_filter($reg['parsed'], fn ($f) => $f['list']));
+    }
+
+    /** The records a print or export covers: the ticked rows (ids=a,b,c) or everything the search shows. */
+    private function selection(array $reg, Request $r)
+    {
+        $q = $this->svc->query($reg, $this->filters($r));
+        $ids = array_filter(explode(',', (string) $r->query('ids', '')), fn ($x) => preg_match('/^[0-9a-fA-F\-]{36}$/', $x) === 1);
+        if ($ids) {
+            $q->whereIn('id', $ids);
+        }
+        $range = $this->printRange($reg, $r);
+        if ($range) {
+            $df = $this->dateField($reg);
+            if ($df !== null) {
+                $q->where('data->' . $df, '>=', $range[0])->where('data->' . $df, '<=', $range[1]);
+            } else {
+                $q->whereDate('created_at', '>=', $range[0])->whereDate('created_at', '<=', $range[1]);
+            }
+        }
+        return $q->limit(self::EXPORT_LIMIT)->get();
+    }
+
+    /** The first date field of a list: the period of a print is applied to it (or to the day the entry was added when the list has none). */
+    private function dateField(array $reg): ?string
+    {
+        foreach ($reg['parsed'] as $f) {
+            if ($f['type'] === 'date' && empty($f['sensitive'])) {
+                return $f['name'];
+            }
+        }
+        return null;
+    }
+
+    /** [from, to] of the period chosen in the print window, or null for all dates. */
+    private function printRange(array $reg, Request $r): ?array
+    {
+        $period = (string) $r->query('period', 'all');
+        if ($period === 'all') {
+            return null;
+        }
+        return PrintPeriod::resolve($period, app(\App\Services\FrontDeskService::class)->today(Auth::user()), (string) $r->query('from', ''), (string) $r->query('to', ''));
+    }
+
+    private function back(array $reg)
+    {
+        return redirect(Registers::url($reg['key']));
+    }
+
+    /* ----------------------------- list ----------------------------- */
+
+    public function index(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'view');
+        $f = $this->filters($request);
+        $page = $this->svc->query($reg, $f)->paginate($f['per'])->withQueryString();
+
+        $cols = $this->listColumns($reg);
+        $names = array_column($cols, 'name');
+        $log = [];
+        $rows = [];
+        foreach ($page as $rec) {
+            $rows[] = ['rec' => $rec, 'v' => $this->svc->present($reg, $rec, Auth::user(), 'view', $log, $names)];
+        }
+        SensitiveLog::flush($log);
+
+        return view('engine.index', [
+            'reg' => $reg, 'cols' => $cols, 'rows' => $rows, 'page' => $page, 'f' => $f,
+            'can' => [
+                'add' => $this->can($reg, 'add'), 'edit' => $this->can($reg, 'edit'), 'delete' => $this->can($reg, 'delete'),
+                'print' => $this->can($reg, 'print'), 'export' => $this->can($reg, 'export'), 'import' => $this->can($reg, 'import'),
+            ],
+            'needsApproval' => $reg['delete_approval'] && !app(PermissionService::class)->can(Auth::user(), 'approvals', 'approve'),
+        ]);
+    }
+
+    /* ----------------------------- form ----------------------------- */
+
+    public function create(string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'add');
+        // ?f[field]=value fills the new form (used by links such as "Make a reservation" on the waiting list)
+        $prefill = [];
+        foreach ((array) request()->query('f', []) as $n => $v) {
+            foreach ($reg['parsed'] as $f) {
+                if ($f['name'] === $n && !$f['sensitive'] && $f['type'] !== 'file' && empty($f['hidden']) && is_scalar($v)) {
+                    $prefill[$n] = mb_substr((string) $v, 0, 190);
+                }
+            }
+        }
+        return view('engine.form', ['reg' => $reg, 'rec' => null, 'values' => $prefill, 'currency' => $this->svc->currency(), 'canReveal' => RecordService::canReveal(Auth::user())]);
+    }
+
+    public function store(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'add');
+        $clean = $this->svc->validate($reg, $request->all(), true);
+        $rec = $this->svc->save($reg, null, $clean, Auth::user(), $request->allFiles());
+        return $this->back($reg)->with('ok', ucfirst($reg['singular']) . ' "' . $rec->title . '" was saved.');
+    }
+
+    public function show(string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'view');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        $log = [];
+        $values = $this->svc->present($reg, $rec, Auth::user(), 'view', $log);
+        SensitiveLog::flush($log);
+        return view('engine.show', ['reg' => $reg, 'rec' => $rec, 'values' => $values, 'can' => ['edit' => $this->can($reg, 'edit'), 'print' => $this->can($reg, 'print'), 'add' => $this->can($reg, 'add'), 'approve' => $this->can($reg, 'approve')]]);
+    }
+
+    public function edit(string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'edit');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        $log = [];
+        $values = $this->svc->formValues($reg, $rec, Auth::user(), $log);
+        SensitiveLog::flush($log);
+        $masked = [];
+        if (!RecordService::canReveal(Auth::user())) {
+            $dummy = [];
+            $shown = $this->svc->present($reg, $rec, Auth::user(), 'view', $dummy);
+            foreach ($reg['parsed'] as $f) {
+                if ($f['sensitive']) {
+                    $masked[$f['name']] = $shown[$f['name']] ?? '';
+                }
+            }
+        }
+        return view('engine.form', ['reg' => $reg, 'rec' => $rec, 'values' => $values, 'masked' => $masked, 'currency' => $this->svc->currency(), 'canReveal' => RecordService::canReveal(Auth::user())]);
+    }
+
+    public function update(Request $request, string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'edit');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        $clean = $this->svc->validate($reg, $request->all(), false, $rec);
+        $rec = $this->svc->save($reg, $rec, $clean, Auth::user(), $request->allFiles());
+        return $this->back($reg)->with('ok', ucfirst($reg['singular']) . ' "' . $rec->title . '" was updated.');
+    }
+
+    /* ----------------------------- delete / restore ----------------------------- */
+
+    /** Deletes the record, or sends a delete request when the register needs approval and the person cannot approve. Returns 'deleted' or 'requested'. */
+    private function removeOrRequest(array $reg, Record $rec): string
+    {
+        $needs = $reg['delete_approval'] && !app(PermissionService::class)->can(Auth::user(), 'approvals', 'approve');
+        if ($needs) {
+            app(ApprovalService::class)->request('record.delete', 'Delete ' . $reg['singular'] . ' "' . $rec->title . '"', $rec,
+                ['register' => $reg['key']], Auth::user(), $rec->property_id);
+            return 'requested';
+        }
+        $this->svc->delete($reg, $rec);
+        return 'deleted';
+    }
+
+    public function destroy(string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'delete');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        if (($block = $this->svc->deleteBlock($reg, $rec)) !== null) {
+            return $this->back($reg)->with('warn', $block);
+        }
+        $r = $this->removeOrRequest($reg, $rec);
+        return $this->back($reg)->with('ok', $r === 'deleted' ? 'Deleted. It can be restored from the trash view.' : 'A delete request was sent for approval. Nothing was deleted yet.');
+    }
+
+    public function bulkDelete(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'delete');
+        $q = Record::query()->where('register', $reg['key']);
+        if ($request->input('all_matching')) {
+            $q = $this->svc->query($reg, ['q' => (string) $request->input('q', ''), 'trash' => 0]);
+        } else {
+            $ids = array_filter((array) $request->input('ids', []), fn ($x) => preg_match('/^[0-9a-fA-F\-]{36}$/', (string) $x) === 1);
+            if (!$ids) {
+                return $this->back($reg)->with('warn', 'Tick at least one row first.');
+            }
+            $q->whereIn('id', $ids);
+        }
+        $deleted = 0;
+        $requested = 0;
+        $blocked = [];
+        foreach ($q->limit(self::EXPORT_LIMIT)->get() as $rec) {
+            if (($block = $this->svc->deleteBlock($reg, $rec)) !== null) {
+                $blocked[] = $block;
+                continue;
+            }
+            $this->removeOrRequest($reg, $rec) === 'deleted' ? $deleted++ : $requested++;
+        }
+        $msg = [];
+        if ($deleted) {
+            $msg[] = $deleted . ' deleted (they can be restored from the trash view)';
+        }
+        if ($requested) {
+            $msg[] = $requested . ' sent for approval';
+        }
+        if ($blocked) {
+            $msg[] = count($blocked) . ' kept because other records still use them (first: ' . $blocked[0] . ')';
+        }
+        return $this->back($reg)->with('ok', $msg ? implode(', ', $msg) . '.' : 'Nothing matched.');
+    }
+
+    public function restore(string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'delete');
+        $rec = Record::query()->onlyTrashed()->where('register', $reg['key'])->findOrFail($id);
+        $this->svc->restore($reg, $rec);
+        return redirect(Registers::url($reg['key']))->with('ok', 'Restored.');
+    }
+
+    /* ----------------------------- print, PDF, Excel / CSV ----------------------------- */
+
+    private function documentData(array $reg, Request $r, string $action, bool $allFields): array
+    {
+        $user = Auth::user();
+        $fields = array_values(array_filter($reg['parsed'], fn ($f) => $f['type'] !== 'file' && ($allFields || $f['list'])));
+        $names = array_column($fields, 'name');
+        $log = [];
+        $rows = [];
+        $records = $this->selection($reg, $r);
+        foreach ($records as $rec) {
+            $v = $this->svc->present($reg, $rec, $user, $action, $log, $names);
+            $rows[] = array_map(fn ($n) => $v[$n] ?? '', $names);
+        }
+        SensitiveLog::flush($log);
+        $this->audit->log('record.' . ($action === 'print' ? 'printed' : 'exported'), null,
+            ['register' => $reg['key'], 'rows' => count($rows)], app(TenantContext::class)->accountId(), app(TenantContext::class)->propertyId());
+        $content = PrintPeriod::content((string) $r->query('content', 'list'));
+        $range = $this->printRange($reg, $r);
+        $period = (string) $r->query('period', 'all');
+        $dateName = $this->dateField($reg);
+        $dateLabel = '';
+        foreach ($reg['parsed'] as $f) {
+            if ($dateName !== null && $f['name'] === $dateName) {
+                $dateLabel = $f['label'];
+            }
+        }
+        $charts = null;
+        if ($action === 'print' && $content !== 'list') {
+            try {
+                $charts = app(\App\Services\ModuleChartService::class)->forRegister($user, $reg, $range);
+            } catch (\Throwable $e) {
+                $charts = null;   // the list still prints
+            }
+        }
+        return [
+            'header' => $this->docs->header($user),
+            'title' => $reg['label'],
+            'columns' => array_column($fields, 'label'),
+            'rows' => $rows,
+            'filters' => (string) $r->query('q', ''),
+            'content' => $content,
+            'periodText' => PrintPeriod::label($range, $period) . ($range && $dateLabel !== '' ? ' (by ' . strtolower($dateLabel) . ')' : ($range ? ' (by date added)' : '')),
+            'charts' => $charts,
+            'orient' => $r->query('orient') === 'landscape' ? 'landscape' : 'portrait',
+            'chartConfig' => app(\App\Services\ChartService::class)->config(),
+        ];
+    }
+
+    public function print(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'print');
+        $d = $this->documentData($reg, $request, 'print', false);
+        return view('engine.print', $d + ['autoprint' => true, 'pdf' => false, 'notice' => (string) $request->query('notice', '')]);
+    }
+
+    public function pdf(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'print');
+        if (!class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
+            // No PDF package here: the print page opens and the browser's "Save as PDF" does the same job.
+            return redirect()->route('records.print', ['register' => $reg['key'], 'q' => $request->query('q'), 'ids' => $request->query('ids'), 'content' => $request->query('content'), 'period' => $request->query('period'), 'from' => $request->query('from'), 'to' => $request->query('to'), 'orient' => $request->query('orient'), 'notice' => 'The PDF package is not installed on this computer. Choose "Save as PDF" in the print window instead.']);
+        }
+        $d = $this->documentData($reg, $request, 'print', false);
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('engine.print', $d + ['autoprint' => false, 'pdf' => true, 'notice' => ''])->setPaper('a4', $d['orient']);
+        return $pdf->download(str_replace('_', '-', $reg['key']) . '-' . gmdate('Ymd-His') . '.pdf');
+    }
+
+    /** A cell that starts with = + - or @ would be run as a formula by Excel: a leading apostrophe makes it plain text. */
+    public static function safeCell($v): string
+    {
+        $s = (string) $v;
+        return ($s !== '' && in_array($s[0], ['=', '+', '-', '@'], true) && !is_numeric($s)) ? "'" . $s : $s;
+    }
+
+    public function export(Request $request, string $register, string $format)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'export');
+        $d = $this->documentData($reg, $request, 'export', true);
+        $h = $d['header'];
+        $top = [[$h['name']], [$h['property'] . ($h['address'] !== '' ? ' - ' . $h['address'] : '')], [$reg['label'] . ' - issued ' . $h['issued']], []];
+        $name = str_replace('_', '-', $reg['key']) . '-' . gmdate('Ymd-His');
+
+        if ($format === 'xlsx' && class_exists(\PhpOffice\PhpSpreadsheet\Spreadsheet::class)) {
+            $book = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+            $sheet = $book->getActiveSheet();
+            $line = 1;
+            foreach (array_merge($top, [$d['columns']], $d['rows']) as $row) {
+                $col = 1;
+                foreach ($row as $cell) {
+                    $sheet->setCellValueExplicit([$col++, $line], self::safeCell($cell), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                }
+                $line++;
+            }
+            return response()->streamDownload(function () use ($book) {
+                (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save('php://output');
+            }, $name . '.xlsx');
+        }
+
+        return response()->streamDownload(function () use ($top, $d) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");                    // so Excel reads accents correctly
+            foreach (array_merge($top, [$d['columns']], $d['rows']) as $row) {
+                fputcsv($out, array_map([self::class, 'safeCell'], $row), ',', '"', '\\');
+            }
+            fclose($out);
+        }, $name . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /* ----------------------------- import ----------------------------- */
+
+    public function importForm(string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'import');
+        return view('engine.import', ['reg' => $reg, 'result' => null]);
+    }
+
+    public function importTemplate(string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'import');
+        $labels = FormSpec::labels($reg['parsed']);
+        return response()->streamDownload(function () use ($labels) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, $labels, ',', '"', '\\');
+            fclose($out);
+        }, str_replace('_', '-', $reg['key']) . '-import-template.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function importStore(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'import');
+        $request->validate(['file' => ['required', 'file', 'max:5120']]);
+        $file = $request->file('file');
+        $ext = strtolower($file->getClientOriginalExtension());
+        if (!in_array($ext, ['csv', 'txt', 'xlsx', 'xls'], true)) {
+            return back()->withErrors(['file' => 'Upload a CSV or Excel file.']);
+        }
+        try {
+            $rows = $this->svc->readUpload($file);
+            [$created, $errors] = $this->svc->import($reg, $rows, Auth::user());
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['file' => $e->getMessage()]);
+        }
+        return view('engine.import', ['reg' => $reg, 'result' => ['created' => $created, 'errors' => $errors, 'total' => count($rows)]]);
+    }
+
+    /* ----------------------------- files ----------------------------- */
+
+    public function file(string $register, string $id, string $field)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'view');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        $isFile = array_filter($reg['parsed'], fn ($f) => $f['name'] === $field && $f['type'] === 'file');
+        $info = $rec->data['_files'][$field] ?? null;
+        if (!$isFile || !$info || !Storage::exists($info['path'])) {
+            abort(404);
+        }
+        return Storage::download($info['path'], $info['name']);
+    }
+}
+ST_EOF, 'Controller: list print and PDF with content (list, charts, both), period and page layout');
+
+    dah_put('public/css/dahiinn-charts.css', <<<'ST_EOF'
+/* Dahiinn P8.S6 ID-0051 LOCKED R2 */
+/* Charts theme file: the five colour palettes, the chart variables mapped to the platform theme, the chart cards, and print rules. */
+/* Every chart colour is a variable. Nothing in the chart script holds a fixed colour. */
+
+/* ---- chart variables mapped to the platform theme ---- */
+:root {
+    --ch-text: var(--text);
+    --ch-label: var(--muted);
+    --ch-grid: var(--line);
+    --ch-track: var(--line);
+    --dash-bg: var(--bg);
+    --dash-card: var(--card);
+    --dash-border: var(--line);
+    --ch-1: var(--brand); --ch-2: #0e9aa7; --ch-3: #d9731a; --ch-4: #7a4fd6; --ch-5: #2e9e5b; --ch-6: #d6457a; --ch-7: #7d8aa0;
+}
+/* ---- palettes: set from Settings (default) or by the person (cookie); light and dark ---- */
+html[data-palette="ocean"] { --brand:#0f6fd6; --brand-2:#0a4fa0; --tile:#2a72a1; --tile-hover:#215d86; --tile-ink:#1f5f8f; --ch-1:#0f6fd6; --ch-2:#0e9aa7; --ch-3:#d9731a; --ch-4:#7a4fd6; --ch-5:#2e9e5b; --ch-6:#d6457a; --ch-7:#7d8aa0; }
+html[data-palette="emerald"] { --brand:#0c8a5b; --brand-2:#086a46; --tile:#1f7a5a; --tile-hover:#18634a; --tile-ink:#17684d; --ch-1:#0c8a5b; --ch-2:#1f9aa6; --ch-3:#c98a14; --ch-4:#5f7fd6; --ch-5:#7fae2a; --ch-6:#d6644a; --ch-7:#6f8f84; }
+html[data-palette="sunset"] { --brand:#d1501b; --brand-2:#a83c10; --tile:#b8552d; --tile-hover:#9a4423; --tile-ink:#9a4423; --ch-1:#d1501b; --ch-2:#d99a14; --ch-3:#c2386b; --ch-4:#7a4fd6; --ch-5:#2a8fb0; --ch-6:#5f9f45; --ch-7:#8f7f74; }
+html[data-palette="violet"] { --brand:#7a4fd6; --brand-2:#5e38b0; --tile:#6a4aa8; --tile-hover:#563b8b; --tile-ink:#5a3d9a; --ch-1:#7a4fd6; --ch-2:#d6457a; --ch-3:#2e86d6; --ch-4:#d99a14; --ch-5:#2eab84; --ch-6:#d6642e; --ch-7:#8a88a6; }
+html[data-palette="slate"] { --brand:#3f6f9a; --brand-2:#2c4f70; --tile:#4a6178; --tile-hover:#3a4e61; --tile-ink:#3a4e61; --ch-1:#3f6f9a; --ch-2:#5b8f96; --ch-3:#b8814a; --ch-4:#7f6aa0; --ch-5:#628f62; --ch-6:#a96666; --ch-7:#7f8a96; }
+@media (prefers-color-scheme: dark) {
+    html[data-palette="ocean"]:not([data-theme="light"]) { --brand:#4a9bff; --brand-2:#2f7fe0; --tile:#2a72a1; --tile-hover:#215d86; --tile-ink:#7dbcf0; --ch-1:#4a9bff; --ch-2:#2fc1d0; --ch-3:#f3a04d; --ch-4:#a58bff; --ch-5:#4cc983; --ch-6:#ff7aa8; --ch-7:#9aa7bb; }
+    html[data-palette="emerald"]:not([data-theme="light"]) { --brand:#3ccf91; --brand-2:#27b079; --tile:#1f7a5a; --tile-hover:#18634a; --tile-ink:#7fe0b8; --ch-1:#3ccf91; --ch-2:#46c8d4; --ch-3:#f0b84a; --ch-4:#8aa4ff; --ch-5:#b4dc5a; --ch-6:#ff8a6e; --ch-7:#9ab8ac; }
+    html[data-palette="sunset"]:not([data-theme="light"]) { --brand:#ff8a4d; --brand-2:#e8682a; --tile:#b8552d; --tile-hover:#9a4423; --tile-ink:#ffb48a; --ch-1:#ff8a4d; --ch-2:#f5c24a; --ch-3:#f06a98; --ch-4:#a58bff; --ch-5:#4cb8d8; --ch-6:#8cd16a; --ch-7:#b5a59a; }
+    html[data-palette="violet"]:not([data-theme="light"]) { --brand:#a58bff; --brand-2:#8766f0; --tile:#6a4aa8; --tile-hover:#563b8b; --tile-ink:#c8b8ff; --ch-1:#a58bff; --ch-2:#ff7aa8; --ch-3:#5aa8ff; --ch-4:#f5c24a; --ch-5:#4cd0a4; --ch-6:#ff8a5a; --ch-7:#a9a7c2; }
+    html[data-palette="slate"]:not([data-theme="light"]) { --brand:#8fb4d8; --brand-2:#6a95bd; --tile:#4a6178; --tile-hover:#3a4e61; --tile-ink:#b5cde6; --ch-1:#8fb4d8; --ch-2:#8cc0c6; --ch-3:#e0ad72; --ch-4:#b6a0d6; --ch-5:#98c498; --ch-6:#d69494; --ch-7:#aab4be; }
+}
+html[data-palette="ocean"][data-theme="dark"] { --brand:#4a9bff; --brand-2:#2f7fe0; --tile:#2a72a1; --tile-hover:#215d86; --tile-ink:#7dbcf0; --ch-1:#4a9bff; --ch-2:#2fc1d0; --ch-3:#f3a04d; --ch-4:#a58bff; --ch-5:#4cc983; --ch-6:#ff7aa8; --ch-7:#9aa7bb; }
+html[data-palette="emerald"][data-theme="dark"] { --brand:#3ccf91; --brand-2:#27b079; --tile:#1f7a5a; --tile-hover:#18634a; --tile-ink:#7fe0b8; --ch-1:#3ccf91; --ch-2:#46c8d4; --ch-3:#f0b84a; --ch-4:#8aa4ff; --ch-5:#b4dc5a; --ch-6:#ff8a6e; --ch-7:#9ab8ac; }
+html[data-palette="sunset"][data-theme="dark"] { --brand:#ff8a4d; --brand-2:#e8682a; --tile:#b8552d; --tile-hover:#9a4423; --tile-ink:#ffb48a; --ch-1:#ff8a4d; --ch-2:#f5c24a; --ch-3:#f06a98; --ch-4:#a58bff; --ch-5:#4cb8d8; --ch-6:#8cd16a; --ch-7:#b5a59a; }
+html[data-palette="violet"][data-theme="dark"] { --brand:#a58bff; --brand-2:#8766f0; --tile:#6a4aa8; --tile-hover:#563b8b; --tile-ink:#c8b8ff; --ch-1:#a58bff; --ch-2:#ff7aa8; --ch-3:#5aa8ff; --ch-4:#f5c24a; --ch-5:#4cd0a4; --ch-6:#ff8a5a; --ch-7:#a9a7c2; }
+html[data-palette="slate"][data-theme="dark"] { --brand:#8fb4d8; --brand-2:#6a95bd; --tile:#4a6178; --tile-hover:#3a4e61; --tile-ink:#b5cde6; --ch-1:#8fb4d8; --ch-2:#8cc0c6; --ch-3:#e0ad72; --ch-4:#b6a0d6; --ch-5:#98c498; --ch-6:#d69494; --ch-7:#aab4be; }
+html:not([data-palette]) { --ch-2: #0e9aa7; }
+/* ---- page and cards ---- */
+.dch-page { max-width: 1280px; margin: 0 auto; }
+.dch-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; margin-bottom: 14px; }
+.dch-head h1 { margin: 0 0 2px; }
+.dch-head p { margin: 0; color: var(--ch-label); }
+.dch-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; padding: 10px 12px; background: var(--dash-card); border: 1px solid var(--dash-border); border-radius: var(--radius); }
+.dch-toolbar .sp { flex: 1 1 auto; }
+.dch-toolbar label { color: var(--ch-label); font-size: 13px; }
+.dch-toolbar select { min-height: 34px; }
+.dch-asof { color: var(--ch-label); font-size: 12px; }
+.dch-btn { display: inline-block; min-height: 34px; padding: 6px 12px; border: 1px solid var(--dash-border); border-radius: 8px; background: var(--dash-card); color: var(--ch-text); font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
+.dch-btn:hover { border-color: var(--ch-1); }
+.dch-btn:focus-visible, .dch-tab:focus-visible, .dch-col:focus-visible { outline: 2px solid var(--ch-1); outline-offset: 2px; }
+.dch-btn.is-on { background: var(--ch-1); color: var(--brand-text); border-color: var(--ch-1); }
+
+.dch-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.dch-kpi { position: relative; background: var(--dash-card); border: 1px solid var(--dash-border); border-radius: var(--radius); padding: 16px 14px 12px; overflow: hidden; }
+.dch-kpi::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--kc, var(--ch-1)); }
+.dch-kpi .k-label { color: var(--ch-label); font-size: 13px; }
+.dch-kpi .k-value { font-size: 28px; font-weight: 700; line-height: 1.2; color: var(--ch-text); }
+.dch-kpi .k-hint { color: var(--ch-label); font-size: 12px; }
+
+.dch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+.dch-card { position: relative; background: var(--dash-card); border: 1px solid var(--dash-border); border-radius: var(--radius); padding: 16px 14px 12px; overflow: hidden; min-width: 0; }
+.dch-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--cc, var(--ch-1)); }
+.dch-card.s-l { grid-column: span 2; }
+.dch-card.s-xl { grid-column: 1 / -1; }
+.dch-card h3 { margin: 0; font-size: 16px; color: var(--ch-text); }
+.dch-card .c-sub { margin: 2px 0 8px; color: var(--ch-label); font-size: 12px; }
+.dch-cardhead { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.dch-cardbtns { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.dch-cardbtns button { min-height: 28px; padding: 2px 8px; border: 1px solid var(--dash-border); border-radius: 6px; background: var(--dash-card); color: var(--ch-label); font: inherit; font-size: 11px; cursor: pointer; }
+.dch-cardbtns button:hover { color: var(--ch-text); border-color: var(--ch-1); }
+.dch-body { min-height: 120px; }
+.dch-svg { display: block; width: 100%; height: auto; max-height: 380px; }
+.dch-svg text { fill: var(--ch-label); font-family: var(--font); font-size: 11px; }
+
+.dch-svg.w text { font-size: 15px; }
+.dch-svg text.t-main { fill: var(--ch-text); font-weight: 700; }
+.dch-svg .grid { stroke: var(--ch-grid); stroke-width: 1; }
+.dch-svg .track { fill: var(--ch-track); }
+.dch-svg .track-s { stroke: var(--ch-track); fill: none; }
+.dch-svg .edge { stroke: var(--dash-card); stroke-width: 1.5; }
+.dch-svg .dot { fill: var(--dash-card); stroke-width: 2.5; }
+.dch-col .dch-dot, .dch-col .dch-vline { display: none; }
+.dch-col:hover .dch-dot, .dch-col:focus .dch-dot, .dch-col:hover .dch-vline, .dch-col:focus .dch-vline { display: inline; }
+.dch-col:hover .dch-hit { fill: var(--ch-grid); }
+.dch-bar:hover { stroke: var(--ch-text); stroke-width: 1.5; }
+.dch-vline { stroke: var(--ch-label); stroke-width: 1; stroke-dasharray: 3 3; }
+.dch-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--ch-label); }
+.dch-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 5px; vertical-align: -1px; }
+.dch-empty, .dch-error, .dch-load { display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; min-height: 120px; padding: 14px; border: 2px dashed var(--ch-grid); border-radius: 10px; color: var(--ch-label); text-align: center; font-size: 13px; }
+.dch-error { border-color: var(--danger); color: var(--danger); }
+.dch-nums { margin-top: 8px; font-size: 12px; }
+.dch-nums summary { cursor: pointer; color: var(--ch-label); }
+.dch-nums .tw { overflow-x: auto; max-height: 220px; }
+.dch-nums table { border-collapse: collapse; width: 100%; margin-top: 6px; }
+.dch-nums th, .dch-nums td { border-bottom: 1px solid var(--ch-grid); padding: 3px 8px; text-align: start; color: var(--ch-text); white-space: nowrap; }
+.dch-nums th { color: var(--ch-label); font-weight: 600; }
+.dch-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.dch-tab { min-height: 32px; padding: 4px 12px; border: 1px solid var(--dash-border); border-radius: 16px; background: var(--dash-card); color: var(--ch-text); font: inherit; font-size: 13px; cursor: pointer; }
+.dch-tab[aria-selected="true"] { background: var(--ch-1); border-color: var(--ch-1); color: var(--brand-text); }
+.dch-tip { position: fixed; z-index: 9999; pointer-events: none; max-width: 260px; padding: 8px 10px; border-radius: 8px; background: var(--ch-text); color: var(--dash-card); font-size: 12px; line-height: 1.45; white-space: pre-line; display: none; }
+.dch-tip b { display: block; }
+.dch-fade { animation: dchfade .35s ease-out; }
+@keyframes dchfade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dch-fade { animation: none; } }
+.dch-sw { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dch-sw button { min-height: 34px; padding: 4px 12px; border: 1px solid var(--dash-border); border-radius: 8px; background: var(--dash-card); color: var(--ch-text); font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.dch-sw button i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
+.dch-sw button[aria-pressed="true"] { border-color: var(--ch-1); border-width: 2px; }
+.dch-text { background: var(--dash-card); border: 1px solid var(--dash-border); border-radius: var(--radius); padding: 14px; margin-top: 14px; }
+.dch-text table { width: 100%; border-collapse: collapse; }
+.dch-text th, .dch-text td { border-bottom: 1px solid var(--dash-border); padding: 6px 8px; text-align: start; }
+
+@media (max-width: 760px) {
+    .dch-grid { grid-template-columns: 1fr; }
+    .dch-card.s-l, .dch-card.s-xl { grid-column: auto; }
+    .dch-kpis { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ---- print: charts only (data-print="charts"), page text only (data-print="text"), one chart ("one"), everything (default) ---- */
+@media print {
+    html { background: #fff !important; }
+    body { background: #fff !important; color: #000 !important; padding: 0 !important; }
+    .topbar, .pagebar, .assistant, .mbar, .msheet, .msheet-bg, .navtoggle, .dch-toolbar, .dch-cardbtns, .dch-tip, .sidebar, nav, #sync-badge, .bell, .flash { display: none !important; }
+    .dch-card, .dch-kpi, .dch-text { break-inside: avoid; box-shadow: none !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .dch-svg, .dch-kpi, .dch-card::before, .dch-kpi::before { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .dch-grid { grid-template-columns: repeat(2, 1fr); }
+    .dch-card.s-l, .dch-card.s-xl { grid-column: 1 / -1; }
+    .dch-nums { display: none; }
+    html[data-print="charts"] .print-text, html[data-print="charts"] .dch-text { display: none !important; }
+    html[data-print="text"] .dch-grid, html[data-print="text"] .dch-kpis, html[data-print="text"] .dch-card, html[data-print="text"] .dch-band { display: none !important; }
+    html[data-print="one"] .dch-card:not(.dch-printing), html[data-print="one"] .dch-kpis, html[data-print="one"] .dch-text, html[data-print="one"] .print-text { display: none !important; }
+    html[data-print="one"] .dch-grid { display: block; }
+    html[data-print="one"] .dch-printing { grid-column: 1 / -1; }
+}
+
+/* ---- sub-phase 8.6: sub-feature tabs under the top bar, Back and Home at the right ---- */
+.pagebar { align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.subtabs { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.subtab { display: inline-block; padding: 7px 13px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text); text-decoration: none; font-size: .9rem; line-height: 1.2; }
+.subtab:hover { background: var(--tile-hover); color: var(--tile-ink); }
+.subtab.active { background: var(--brand); border-color: var(--brand); color: var(--brand-text); font-weight: 600; }
+.pagebar-right { display: flex; gap: 8px; margin-inline-start: auto; flex: 0 0 auto; }
+@media (max-width: 760px) {
+    .pagebar { flex-direction: column-reverse; align-items: stretch; }
+    .pagebar-right { margin-inline-start: 0; justify-content: flex-end; }
+    .subtabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+    .subtab { white-space: nowrap; }
+}
+
+/* ---- sub-phase 8.6: print window of a list ---- */
+.printbox { position: relative; display: inline-block; }
+.printbox > summary { list-style: none; cursor: pointer; }
+.printbox > summary::-webkit-details-marker { display: none; }
+.printform { position: absolute; z-index: 30; top: 100%; inset-inline-start: 0; margin-top: 6px; min-width: 280px; display: grid; gap: 10px; }
+.printform .field label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 3px; }
+.printform [hidden] { display: none !important; }
+.printform select, .printform input[type="date"] { width: 100%; }
+ST_EOF, 'Styles: sub-feature tabs, Back and Home at the right, print window');
+
+    dah_put('public/sw.js', <<<'ST_EOF'
+/* Dahiinn service worker (sub-phase 1.4). Keeps only the page frame: styles, scripts, icon and the offline page.
+   Pages with hotel data are never stored here. */
+var VERSION = 'dahiinn-shell-v8.6';
+var SHELL = ['/offline', '/css/dahiinn.css', '/css/dahiinn-engine.css', '/js/dahiinn.js', '/js/dahiinn-engine.js', '/js/dahiinn-offline.js', '/css/dahiinn-mobile.css', '/js/dahiinn-mobile.js', '/icons/dahiinn-192.png', '/icons/dahiinn-512.png', '/icons/apple-touch-icon.png', '/manifest.webmanifest', '/icons/dahiinn.svg'];
+
+self.addEventListener('install', function (event) {
+    event.waitUntil(caches.open(VERSION).then(function (cache) {
+        return Promise.all(SHELL.map(function (url) { return cache.add(url).catch(function () {}); }));
+    }).then(function () { return self.skipWaiting(); }));
+});
+
+self.addEventListener('activate', function (event) {
+    event.waitUntil(caches.keys().then(function (keys) {
+        return Promise.all(keys.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
+    }).then(function () { return self.clients.claim(); }));
+});
+
+self.addEventListener('message', function (event) {
+    if (event.data && event.data.type === 'clear-caches') {
+        event.waitUntil(caches.keys().then(function (keys) { return Promise.all(keys.map(function (k) { return caches.delete(k); })); }));
+    }
+});
+
+self.addEventListener('fetch', function (event) {
+    var req = event.request;
+    if (req.method !== 'GET') { return; }
+    var url = new URL(req.url);
+    if (url.origin !== self.location.origin) { return; }
+
+    if (req.mode === 'navigate') {
+        event.respondWith(fetch(req).catch(function () { return caches.match('/offline'); }));
+        return;
+    }
+    if (/\.(css|js|svg|png|ico|webmanifest)$/.test(url.pathname) && url.pathname !== '/sw.js') {
+        event.respondWith(caches.match(req).then(function (hit) {
+            var net = fetch(req).then(function (res) {
+                if (res && res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req, copy); }); }
+                return res;
+            }).catch(function () { return hit; });
+            return hit || net;
+        }));
+    }
+});
+ST_EOF, 'Service worker: new cache version so the phone gets the new files');
+
+    dah_ok('7 code files written.');
+}
+
+/* ===================== END OF PART 1 of 3 - continue with part 2 ===================== */

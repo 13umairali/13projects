@@ -1,0 +1,20 @@
+Dahiinn P2.S3 ID-0003 LOCKED R1 - manifest of generated files
+Version 2.3, written (UTC) 2026-11-03 04:24:04
+ID-0001  Dahiinn_P2_S3_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: Guests & CRM registers, guest, corporate and agent links on reservations, and the earlier ones
+ID-0005  app/Services/RecordService.php  -  Service: register engine (pick lists of at most 500, faster title lookup)
+ID-0006  app/Services/RateService.php  -  Service: rate calculation (corporate discount)
+ID-0007  app/Services/ReservationService.php  -  Service: reservation rules (blacklist, corporate account, agent commission)
+ID-0008  app/Services/GuestService.php  -  Service: guest status, history, consents, loyalty
+ID-0009  app/Http/Controllers/GuestsController.php  -  Controller: Blacklist / VIP and loyalty balances
+ID-0010  app/Http/Controllers/ModuleController.php  -  Controller: module dashboards (Guests facts)
+ID-0011  resources/views/guests/_profile.blade.php  -  Partial: guest page (status, history, preferences, consents)
+ID-0012  resources/views/guests/flags.blade.php  -  Page: Blacklist / VIP
+ID-0013  resources/views/guests/loyalty.blade.php  -  Page: loyalty balances and tiers
+ID-0014  resources/views/engine/_field.blade.php  -  Partial: one form field (pick list keeps the chosen value)
+ID-0015  routes/web.php  -  Routes (2.3 adds Blacklist / VIP and loyalty balances)
+ID-0016  app/Support/Modules.php  -  Catalogue (2.3: the eight Guests & CRM features are real screens)
+ID-0017  app/Console/Commands/DahiinnSelftest.php  -  Self-test (2.3 adds groups 26 and 27)
+
+14 generated files.

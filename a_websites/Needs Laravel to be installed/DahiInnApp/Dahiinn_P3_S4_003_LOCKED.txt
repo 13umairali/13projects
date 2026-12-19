@@ -1,0 +1,22 @@
+Dahiinn P3.S4 ID-0003 LOCKED R3 - manifest of generated files
+Version 3.4, written (UTC) 2026-11-06 18:15:54
+ID-0001  Dahiinn_P3_S4_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: Tables, Menu, Recipes, Recipe Lines, Orders, Order Lines, Waste
+ID-0005  app/Services/KitchenService.php  -  Service: recipes and costing, POS orders, kitchen flow, stock issue, settle, waste, food cost
+ID-0006  app/Http/Controllers/KitchenController.php  -  Controller: POS, tables, kitchen display, room service, take-away, waste, food cost
+ID-0007  app/Http/Controllers/ModuleController.php  -  Controller: module dashboards (Kitchen facts)
+ID-0008  resources/views/kitchen/pos.blade.php  -  Page: POS
+ID-0009  resources/views/kitchen/_orders.blade.php  -  Partial: list of open orders
+ID-0010  resources/views/kitchen/tables.blade.php  -  Page: table board
+ID-0011  resources/views/kitchen/service.blade.php  -  Page: room service and take-away
+ID-0012  resources/views/kitchen/order.blade.php  -  Page: one order
+ID-0013  resources/views/kitchen/display.blade.php  -  Page: kitchen display
+ID-0014  resources/views/kitchen/waste.blade.php  -  Page: waste
+ID-0015  resources/views/kitchen/food_cost.blade.php  -  Page: food cost report
+ID-0016  resources/views/kitchen/_recipe.blade.php  -  Partial: recipe ingredients and portion cost
+ID-0017  routes/web.php  -  Routes (3.4 adds the Kitchen pages)
+ID-0018  app/Support/Modules.php  -  Catalogue (3.4: the nine Kitchen features are real screens)
+ID-0019  app/Console/Commands/DahiinnSelftest.php  -  Self-test (3.4 adds groups 38 and 39)
+
+16 generated files.

@@ -1,0 +1,63 @@
+DAHIINN 10.10 - SELFIE ATTENDANCE AND THE DAHIINN ATTENDANCE APP - GUIDE (R1)
+
+HOW IT WORKS (one minute)
+1. HR sets the hotel point once and the radius (500 m by default).
+2. HR makes a one-time LINK CODE for a person. The person installs the Dahiinn Attendance app (downloaded from your Dahiinn server), types the server address and the code. The phone is now linked to that person ONLY for attendance. No password is stored on the phone.
+3. To check in, the person opens the app and takes a LIVE selfie (no gallery). The app reads the GPS position at that moment and sends both to the server.
+4. The SERVER decides: is the phone inside the circle, is the GPS accurate, is it a fake (mock) location, is it today's shift, is it on time. If yes, the person is PRESENT (or LATE after the grace time) in HR > Attendance at once. The time is the SERVER clock in the hotel's time zone; the phone clock is never used.
+5. Check-out works the same way and closes the same record with the minutes worked.
+6. Leave (approved in HR > Leave), the weekly day off and the Rosters day off are shown as Leave / Day off. A day with nothing recorded is shown as Absent and is written as Absent when HR presses "Close this day" (or by the nightly job), so Payroll counts it.
+
+WHERE TO FIND IT (signed in as HR or manager)
+- HR > Attendance list > link "Selfie attendance" (or the address /hr/attendance/live): the day view with selfies, time, distance, exceptions, corrections, Close this day.
+- On the day page, button "Setup, phones and the app" (address /hr/attendance/setup).
+
+FIRST-TIME SETUP (do these in order, one property at a time; choose the property in the top bar)
+A. Attendance setup > 2. The hotel's circle: stand at the hotel (reception) on a phone or laptop with GPS, press "Use my current location", check the numbers, press Save. Nobody can check in until the point is set.
+   Radius 500 m, worst GPS accuracy 100 m, grace 10 minutes, check-in opens 60 minutes before the shift, standard shift 09:00-17:00, weekly day off Sunday, keep selfies 90 days. All can be changed by a manager (rank 70 or more).
+B. Attendance setup > 3. Weekly day off of each person: seven days a week are worked with one day off. Choose the day for each person if it is not the hotel's day.
+C. Rosters (HR > Rosters) decide the shift of a date (Morning 06-14, General 09-17, Evening 14-22, Night 22-06, Day off). A roster entry beats the weekly day off. With no roster entry the standard shift is used.
+
+BUILD THE APP (once, on your computer with Android Studio)
+1. Open Android Studio > Open > choose  C:\Laragon\www\DahiInn\mobile\attendance-android   (this is a NEW project, separate from mobile\android which is the hotel app).
+2. If it asks, press Sync Now and wait.
+3. Menu Build > Build Bundle(s) / APK(s) > Build APK(s). When it finishes press "locate".
+   The file is app\build\outputs\apk\debug\app-debug.apk
+4. Copy that file to the server and RENAME it exactly:
+   C:\Laragon\www\DahiInn\storage\app\private\app-releases\dahiinn-attendance.apk
+5. Staff open  YOUR-SERVER-ADDRESS/get-attendance-app  on their phone or tablet, download and install (Android asks once to allow installing from the browser or Files app).
+   The page shows the address; it needs no sign-in, and the file holds no key and no hotel address.
+(A signed release build for the Play Store or a managed fleet is part of plan item 9.4.)
+
+LINK A PHONE
+1. Attendance setup > 4. Link a phone to a person > choose the person > Make a link code. The code is shown ONCE (8 characters, valid 24 hours, works once).
+2. On the phone: open Dahiinn Attendance, type the server address and the code, tick the privacy box, press Link.
+   - A hotel server on your own Wi-Fi: type like 192.168.1.20:8000 (phone and computer on the same Wi-Fi; http is allowed only for private addresses).
+   - A hosted server: the https address, like hotel.example.com. Open Internet addresses MUST use https; the app refuses plain http there.
+3. Allow Camera and Location when Android asks. Switch Location (GPS) on.
+A person may have 2 linked phones. "Unlink" in the setup page cuts a phone off at once (for example a lost phone). The person can also unlink from the app.
+
+WHAT STAFF SEE
+Name, hotel, today's date and time (server), the shift, and one big button: "Check in with a selfie" or "Check out with a selfie". After the selfie the app waits up to 25 seconds for a good GPS fix, sends, and shows: "Checked in at 09:04. You are marked PRESENT." or the reason it was refused, for example "You are about 640 m from the hotel. You must be within 500 m to check in."
+
+WHAT HR SEES (day view)
+Counts (present, late, absent, leave, day off, to look at), one row per person with the shift, status, check-in and check-out selfie thumbnails (click for the large photo), the distance from the hotel, the minutes worked, and notes: same photo used again, no check-out, times typed by HR, number of refused tries and the last reason.
+Correct a record: for a forgotten phone; the reason is required and the old values go to the audit log.
+Close this day: for a finished day, writes Absent / Leave / Day off for people with nothing recorded. The nightly command does the same for the last 3 days and deletes selfie photos older than the keep time:
+   php artisan Dahiinn:attendance-close
+It is registered to run at 03:30 when the Laravel scheduler runs (php artisan schedule:run every minute, or Windows Task Scheduler). Without the scheduler, use the button.
+
+SECURITY (decided for you)
+- Each phone has its own long secret key, kept on the server only as a hash. A code can be used once and expires in 24 hours. Unlinking or removing the HR user who linked the phone stops it at once.
+- The server checks the place, the accuracy, the shift and the time. A fake (mock) location is refused and logged. The phone clock is ignored.
+- Selfies are re-saved as small JPEG files (hidden camera data removed) in PRIVATE storage; they are not reachable by a web address, only through the HR page with a sign-in, and opening a large photo is written to the audit log. Photos are deleted after the keep time (90 days); the time, place and result stay.
+- The app reads the location only at the moment of check-in or check-out and has no gallery picker. Privacy notice is shown at linking and the consent time is stored.
+- Public addresses: /api/attendance/pair (10 per minute), /status (60), /punch (20), /unpair (10); each refuses a missing or wrong key.
+- Add one sentence to your staff privacy notice: "We record your location and a selfie when you check in or out, to record attendance. HR can see them and they are deleted after 90 days."
+
+LIMITS (honest)
+- GPS can be faked by rooted phones or special tools; the app and server refuse the common fake-location apps (mock flag), the repeated-photo flag and the circle check make cheating hard but not impossible. A buddy can still take a selfie for a friend who is in the circle: HR can spot this by looking at the selfies.
+- Indoors GPS may be weak: the app waits for a better fix; if it still cannot reach the accuracy limit the person goes near a window. Raise the accuracy limit only if needed.
+- Night shifts that cross midnight work for check-out after midnight. For check-in after midnight use a correction.
+- iPhone is not built (Android only).
+- I could not build the app or run the screens here: the Kotlin was checked for structure only. The first Android Studio build may show a small compile message: paste it to me and I will send a corrected file.

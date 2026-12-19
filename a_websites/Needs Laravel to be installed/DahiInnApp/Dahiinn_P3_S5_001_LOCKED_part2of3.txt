@@ -1,0 +1,600 @@
+/* ====================================================================== */
+/* PART 2 of 3 - pages, routes, catalogue (Dahiinn P3.S5) */
+/* ====================================================================== */
+
+function dah_files_views(): void
+{
+    dah_put('resources/views/operations/overview.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Operations overview')
+
+@section('content')
+@php $m = fn ($v) => \App\Support\Money::format((int) $v, $currency); @endphp
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('home') }}">Home</a></div>
+        <h1>Operations overview</h1>
+        <div class="muted">Month so far: {{ $d['from'] }} to {{ $d['to'] }}</div>
+    </div>
+</div>
+@if (isset($d['inventory']))
+<div class="card" style="margin-bottom:14px">
+    <h3>Stock</h3>
+    <div class="table-wrap"><table class="list"><tbody>
+        <tr><td>Stock value (quantity x last cost)</td><td class="right">{{ $m($d['inventory']['value']) }}</td></tr>
+        <tr><td>Items</td><td class="right">{{ $d['inventory']['items'] }}</td></tr>
+        <tr><td>Items at or below the reorder level</td><td class="right">{{ $d['inventory']['low'] }}</td></tr>
+        <tr><td>Batches expired or expiring in 30 days</td><td class="right">{{ $d['inventory']['expiring'] }}</td></tr>
+    </tbody></table></div>
+</div>
+@endif
+@if (isset($d['purchasing']))
+<div class="card" style="margin-bottom:14px">
+    <h3>Purchasing</h3>
+    <div class="table-wrap"><table class="list"><tbody>
+        <tr><td>Owed to suppliers</td><td class="right">{{ $m($d['purchasing']['owed']) }}</td></tr>
+        <tr><td>Bills past their due date</td><td class="right">{{ $d['purchasing']['overdue'] }}</td></tr>
+        <tr><td>Requests and orders waiting for a decision</td><td class="right">{{ $d['purchasing']['waiting'] }}</td></tr>
+        <tr><td>Goods returned to suppliers this month</td><td class="right">{{ $m($d['purchasing']['returns']) }}</td></tr>
+    </tbody></table></div>
+</div>
+@endif
+@if (isset($d['kitchen']))
+<div class="card" style="margin-bottom:14px">
+    <h3>Kitchen &amp; Restaurant</h3>
+    <div class="table-wrap"><table class="list"><tbody>
+        <tr><td>Food and drink sales (paid orders)</td><td class="right">{{ $m($d['kitchen']['sales']) }}</td></tr>
+        <tr><td>Cost of the dishes sold</td><td class="right">{{ $m($d['kitchen']['cost']) }}</td></tr>
+        <tr><td>Food cost %</td><td class="right">{{ $d['kitchen']['pct'] === null ? '-' : $d['kitchen']['pct'] . ' %' }}</td></tr>
+        <tr><td>Waste</td><td class="right">{{ $m($d['kitchen']['waste']) }}</td></tr>
+        <tr><td>Tips collected</td><td class="right">{{ $m($d['kitchen']['tips']) }}</td></tr>
+        <tr><td>Open orders now</td><td class="right">{{ $d['kitchen']['open'] }}</td></tr>
+    </tbody></table></div>
+</div>
+@endif
+<p class="muted">You see only the parts you are allowed to view. The figures are read live; nothing here can be changed.</p>
+@endsection
+ST_EOF, 'Page: operations overview');
+
+    dah_put('resources/views/purchasing/_order.blade.php', <<<'ST_EOF'
+@php
+    $svc = app(\App\Services\PurchasingService::class);
+    $st = $rec->data['status'] ?? 'draft';
+    $lines = $svc->lines($rec);
+    $cur = app(\App\Services\RecordService::class)->currency();
+    $itemNames = \App\Models\Record::query()->where('register', 'inv_items')->pluck('title', 'id')->all();
+    $items = \App\Models\Record::query()->where('register', 'inv_items')->where('property_id', $rec->property_id)->orderBy('title')->get()->filter(fn ($i) => ($i->data['active'] ?? true) !== false);
+    $labels = ['draft' => 'Draft', 'submitted' => 'Waiting for approval', 'approved' => 'Approved', 'partial' => 'Partly received', 'received' => 'Received', 'cancelled' => 'Cancelled'];
+@endphp
+<div class="card" style="margin-top:14px">
+    <h3>Order {{ $rec->data['number'] ?? '' }} - {{ $labels[$st] ?? $st }}</h3>
+    <div class="table-wrap">
+        <table class="list">
+            <thead><tr><th>Item</th><th class="right">Quantity</th><th class="right">Unit price</th><th class="right">Line total</th><th class="right">Received</th><th class="right">Returned</th><th></th></tr></thead>
+            <tbody>
+            @forelse ($lines as $l)
+                <tr>
+                    <td>{{ $itemNames[$l->data['item']] ?? '-' }}</td><td class="right">{{ $l->data['quantity'] }}</td>
+                    <td class="right">{{ \App\Support\Money::format((int) $l->data['unit_price'], $cur) }}</td>
+                    <td class="right">{{ \App\Support\Money::format((int) $l->data['quantity'] * (int) $l->data['unit_price'], $cur) }}</td>
+                    <td class="right">{{ $l->data['received'] ?? 0 }}</td><td class="right">{{ $l->data['returned'] ?? 0 }}</td>
+                    <td class="right">@if (in_array($st, ['partial', 'received'], true) && ($can['approve'] ?? false) && (int) ($l->data['received'] ?? 0) > (int) ($l->data['returned'] ?? 0))<form method="POST" action="{{ route('purchasing.return', ['id' => $l->id]) }}" class="inline">@csrf<input type="number" name="quantity" min="1" value="1" aria-label="Quantity to return" style="width:70px"><select name="reason" aria-label="Reason"><option value="damaged">Damaged</option><option value="wrong_item">Wrong item</option><option value="expired">Expired</option><option value="other">Other</option></select><button class="btn" type="submit" data-confirm="Send these goods back to the supplier?">Return</button></form>@endif @if ($st === 'draft' && ($can['edit'] ?? false))<form method="POST" action="{{ route('purchasing.line.remove', ['id' => $l->id]) }}" class="inline">@csrf<button class="btn btn-danger" type="submit">Remove</button></form>@endif</td>
+                </tr>
+            @empty
+                <tr><td colspan="7" class="muted">No lines yet.</td></tr>
+            @endforelse
+            <tr><td colspan="3" class="right"><strong>Total</strong></td><td class="right"><strong>{{ \App\Support\Money::format($svc->total($rec), $cur) }}</strong></td><td colspan="3"></td></tr>
+            </tbody>
+        </table>
+    </div>
+    @if ($st === 'draft' && ($can['edit'] ?? false))
+        <form method="POST" action="{{ route('purchasing.order.line', ['id' => $rec->id]) }}" class="inline" style="margin-top:10px">
+            @csrf
+            <select name="item" required aria-label="Item"><option value="">Item</option>@foreach ($items as $i)<option value="{{ $i->id }}">{{ $i->title }}</option>@endforeach</select>
+            <input type="number" name="quantity" min="1" value="1" required aria-label="Quantity">
+            <input type="text" name="price" placeholder="Unit price" required aria-label="Unit price">
+            <button class="btn" type="submit">Add line</button>
+        </form>
+    @endif
+    <div style="margin-top:12px">
+        @if ($st === 'draft' && ($can['edit'] ?? false))
+            <form method="POST" action="{{ route('purchasing.order.submit', ['id' => $rec->id]) }}" class="inline">@csrf<button class="btn btn-primary" type="submit">Send for approval</button></form>
+        @endif
+        @if ($st === 'submitted' && ($can['approve'] ?? false))
+            <form method="POST" action="{{ route('purchasing.order.approve', ['id' => $rec->id]) }}" class="inline">@csrf<button class="btn btn-primary" type="submit">Approve</button></form>
+        @endif
+        @if (in_array($st, ['approved', 'partial'], true) && ($can['add'] ?? false))
+            <a class="btn btn-primary" href="{{ route('purchasing.receipt', ['po' => $rec->id]) }}">Receive goods</a>
+        @endif
+        @if (in_array($st, ['submitted', 'approved'], true) && ($can['edit'] ?? false))
+            <form method="POST" action="{{ route('purchasing.order.back', ['id' => $rec->id]) }}" class="inline">@csrf<button class="btn" type="submit">Send back to draft</button></form>
+        @endif
+        @if (in_array($st, ['draft', 'submitted', 'approved'], true) && ($can['edit'] ?? false))
+            <form method="POST" action="{{ route('purchasing.order.cancel', ['id' => $rec->id]) }}" class="inline">@csrf<button class="btn btn-danger" type="submit" data-confirm="Cancel this order?">Cancel the order</button></form>
+        @endif
+    </div>
+    @if (!empty($rec->data['ack_on']))<p class="muted">The supplier confirmed this order on {{ $rec->data['ack_on'] }}@if (!empty($rec->data['ack_note'])): {{ $rec->data['ack_note'] }}@endif .</p>@endif
+    <p class="muted">A draft can be changed; once it is sent for approval it is fixed. Goods received go into the stock of the delivery store.</p>
+</div>
+ST_EOF, 'Partial: order lines with returns');
+
+    dah_put('resources/views/kitchen/order.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Order ' . ($o->data['number'] ?? ''))
+
+@section('content')
+@php
+    $st = $o->data['status'] ?? 'open';
+    $type = $o->data['type'] ?? '';
+    $ls = ['draft' => 'Not sent', 'new' => 'Sent', 'preparing' => 'Preparing', 'ready' => 'Ready', 'served' => 'Served', 'cancelled' => 'Cancelled'];
+@endphp
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('kitchen.pos') }}">POS</a></div>
+        <h1>{{ $o->title }}</h1>
+        @php $tipShown = (int) ($o->data['tip'] ?? 0); @endphp
+        <div class="muted">{{ ['open' => 'Open', 'paid' => 'Paid', 'cancelled' => 'Cancelled'][$st] ?? $st }}@if ($type === 'delivery') - {{ $o->data['phone'] ?? '' }}, {{ $o->data['address'] ?? '' }}@endif @if (!empty($o->data['method'])) - paid by {{ ['cash' => 'cash', 'card' => 'card', 'room' => 'room folio'][$o->data['method']] ?? '' }}@endif</div>
+    </div>
+    <div class="inline"><a class="btn" href="{{ route('kitchen.display') }}">Kitchen display</a></div>
+</div>
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Dish</th><th class="right">Qty</th><th class="right">Price</th><th class="right">Total</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+        @forelse ($lines as $l)
+            @php $s = $l->data['status'] ?? ''; @endphp
+            <tr>
+                <td>{{ $l->data['name'] ?? '' }}@if (!empty($l->data['note']))<div class="muted">{{ $l->data['note'] }}</div>@endif @if (!empty($l->data['short']))<div class="muted">Not in stock: {{ implode(', ', (array) $l->data['short']) }}</div>@endif</td>
+                <td class="right">{{ $l->data['quantity'] ?? '' }}</td>
+                <td class="right">{{ \App\Support\Money::format((int) ($l->data['unit_price'] ?? 0), $currency) }}</td>
+                <td class="right">{{ \App\Support\Money::format((int) ($l->data['quantity'] ?? 0) * (int) ($l->data['unit_price'] ?? 0), $currency) }}</td>
+                <td>{{ $ls[$s] ?? $s }}</td>
+                <td class="right">
+                    @if ($st === 'open' && $canEdit)
+                        @if ($s === 'draft')<form method="POST" action="{{ route('kitchen.line.remove', ['id' => $l->id]) }}" class="inline">@csrf<button class="btn btn-danger" type="submit">Remove</button></form>@endif
+                        @if (in_array($s, ['new', 'preparing'], true))<form method="POST" action="{{ route('kitchen.line.cancel', ['id' => $l->id]) }}" class="inline">@csrf<button class="btn btn-danger" type="submit" data-confirm="Cancel this dish?">Cancel</button></form>@endif
+                        @if ($s === 'ready')<form method="POST" action="{{ route('kitchen.line.serve', ['id' => $l->id]) }}" class="inline">@csrf<button class="btn btn-primary" type="submit">Served</button></form>@endif
+                    @endif
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="6" class="muted">No dishes yet.</td></tr>
+        @endforelse
+        <tr><td colspan="3" class="right"><strong>Total</strong></td><td class="right"><strong>{{ \App\Support\Money::format($total, $currency) }}</strong></td><td colspan="2"></td></tr>
+        @if ((int) ($o->data['tip'] ?? 0) > 0)<tr><td colspan="3" class="right">Tip</td><td class="right">{{ \App\Support\Money::format((int) $o->data['tip'], $currency) }}</td><td colspan="2"></td></tr>@endif
+        </tbody>
+    </table>
+</div>
+@if ($st === 'open')
+    @if ($canAdd)
+    <form method="POST" action="{{ route('kitchen.order.line', ['id' => $o->id]) }}" class="card" style="margin-top:14px">
+        @csrf
+        <div class="form-grid">
+            <div class="field"><label for="menu_item">Dish</label>
+                <select id="menu_item" name="menu_item" required><option value="">Choose</option>@foreach ($menu as $m)<option value="{{ $m->id }}">{{ $m->title }} - {{ \App\Support\Money::format((int) ($m->data['price'] ?? 0), $currency) }}</option>@endforeach</select></div>
+            <div class="field"><label for="quantity">Quantity</label><input type="number" id="quantity" name="quantity" min="1" max="99" value="1" required></div>
+            <div class="field"><label for="note">Note (no onion, well done...)</label><input type="text" id="note" name="note" maxlength="120"></div>
+        </div>
+        <div class="savebar"><button class="btn" type="submit">Add the dish</button></div>
+    </form>
+    @endif
+    @if ($canEdit)
+    <div class="card" style="margin-top:14px">
+        <form method="POST" action="{{ route('kitchen.order.send', ['id' => $o->id]) }}" class="inline">@csrf<button class="btn btn-primary" type="submit">Send to the kitchen</button></form>
+        <form method="POST" action="{{ route('kitchen.order.settle', ['id' => $o->id]) }}" class="inline">
+            @csrf
+            <input type="text" name="tip" placeholder="Tip (optional)" size="10" aria-label="Tip">
+            <select name="method" aria-label="Paid by"><option value="cash">Cash</option><option value="card">Card</option>@if ($type === 'room_service')<option value="room">Charge to the room</option>@endif</select>
+            <button class="btn btn-primary" type="submit">Settle the order</button>
+        </form>
+        <form method="POST" action="{{ route('kitchen.order.cancel', ['id' => $o->id]) }}" class="inline">@csrf<button class="btn btn-danger" type="submit" data-confirm="Cancel the whole order?">Cancel the order</button></form>
+        <p class="muted">Settle is possible when every dish is served. The kitchen marks a dish ready on the Kitchen display; the ingredients leave the stock then.</p>
+    </div>
+    @endif
+@endif
+@endsection
+ST_EOF, 'Page: one order (tip)');
+
+    dah_put('resources/views/kitchen/food_cost.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Food cost report')
+
+@section('content')
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('module.show', ['module' => 'kitchen']) }}">Kitchen &amp; Restaurant</a></div>
+        <h1>Food cost report</h1>
+    </div>
+</div>
+<form method="GET" action="{{ route('kitchen.food_cost') }}" class="card" style="margin-bottom:14px">
+    <div class="form-grid">
+        <div class="field"><label for="from">From (paid on)</label><input type="date" id="from" name="from" value="{{ $from }}"></div>
+        <div class="field"><label for="to">To</label><input type="date" id="to" name="to" value="{{ $to }}"></div>
+    </div>
+    <div class="savebar"><button class="btn" type="submit">Show</button></div>
+</form>
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Dish</th><th class="right">Sold</th><th class="right">Revenue</th><th class="right">Cost per portion</th><th class="right">Cost</th><th class="right">Food cost %</th></tr></thead>
+        <tbody>
+        @forelse ($rep['rows'] as $r)
+            <tr>
+                <td>{{ $r['name'] }}@if (!$r['recipe']) <span class="muted">(no recipe)</span>@endif</td><td class="right">{{ $r['sold'] }}</td>
+                <td class="right">{{ \App\Support\Money::format($r['revenue'], $currency) }}</td><td class="right">{{ \App\Support\Money::format($r['unit_cost'], $currency) }}</td>
+                <td class="right">{{ \App\Support\Money::format($r['cost'], $currency) }}</td><td class="right">{{ $r['pct'] === null ? '-' : $r['pct'] . ' %' }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="6" class="muted">No paid orders in this period.</td></tr>
+        @endforelse
+        <tr><td><strong>Total</strong></td><td class="right"><strong>{{ $rep['total']['sold'] }}</strong></td><td class="right"><strong>{{ \App\Support\Money::format($rep['total']['revenue'], $currency) }}</strong></td><td></td>
+            <td class="right"><strong>{{ \App\Support\Money::format($rep['total']['cost'], $currency) }}</strong></td><td class="right"><strong>{{ $rep['total']['pct'] === null ? '-' : $rep['total']['pct'] . ' %' }}</strong></td></tr>
+        </tbody>
+    </table>
+</div>
+<p>Waste in the period: <strong>{{ \App\Support\Money::format($rep['waste'], $currency) }}</strong>. Tips collected: <strong>{{ \App\Support\Money::format($rep['tips'], $currency) }}</strong> (not counted as revenue). Dishes made with ingredients that were not in stock: <strong>{{ $rep['shortages'] }}</strong>.</p>
+<p class="muted">Revenue is the price of the dishes served on orders that were paid in the period. Cost uses the CURRENT last cost of the ingredients in the recipe, so it is an estimate. A dish without a recipe shows a cost of 0.</p>
+@endsection
+ST_EOF, 'Page: food cost report (tips)');
+
+    dah_ok('4 pages written.');
+}
+
+function dah_files_patched(): void
+{
+    dah_put('routes/web.php', <<<'ST_EOF'
+<?php
+
+use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\MyAccountController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\RecordController;
+use App\Http\Controllers\SensitiveLogController;
+use App\Http\Controllers\ShellExtrasController;
+use App\Http\Controllers\SyncController;
+use App\Http\Controllers\TemplateController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\AssistantController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\HotelSettingsController;
+use App\Http\Controllers\ModuleController;
+use App\Http\Controllers\Platform\AccountController;
+use App\Http\Controllers\Platform\ActivityController;
+use App\Http\Controllers\Platform\DashboardController;
+use App\Http\Controllers\LoginHistoryController;
+use App\Http\Controllers\PermissionController;
+use App\Http\Controllers\Platform\PlanController;
+use App\Http\Controllers\Platform\SettingsController;
+use App\Http\Controllers\Platform\SignInController;
+use App\Http\Controllers\Platform\UserController;
+use App\Http\Controllers\PropertyController;
+use App\Http\Controllers\PublicController;
+use App\Http\Controllers\StructureController;
+use App\Http\Controllers\UserAccessController;
+use Illuminate\Support\Facades\Route;
+
+// Ids in the address are UUIDs.
+Route::pattern('id', '[0-9a-fA-F\-]{36}');
+Route::pattern('register', '[a-z_]+');
+
+// ---- Public: front page, registration availability check, sign in -------------------------------------------
+Route::get('/', [PublicController::class, 'home'])->name('public.home');
+Route::get('/register', [PublicController::class, 'registerForm'])->name('public.register');
+Route::post('/register/check', [PublicController::class, 'registerCheck'])->middleware('throttle:20,1')->name('public.register.check');
+
+// Supplier portal: a private link per supplier, no login. The link code is the only key (see PurchasingService::portalFor).
+Route::get('/supplier/{token}', [\App\Http\Controllers\SupplierPortalController::class, 'show'])->where('token', '[A-Za-z0-9]{30,64}')->middleware('throttle:60,1')->name('supplier.portal');
+Route::post('/supplier/{token}/confirm', [\App\Http\Controllers\SupplierPortalController::class, 'confirm'])->where('token', '[A-Za-z0-9]{30,64}')->middleware('throttle:20,1')->name('supplier.portal.confirm');
+
+Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+// The page the service worker shows when there is no connection (public, holds no hotel data).
+Route::get('/offline', [ShellExtrasController::class, 'offline'])->name('offline');
+Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
+
+// ---- Signed in: idle timeout, forced password change, tenant context, then the permission of each screen ---------
+Route::middleware(['auth', 'dahiinn.active', 'dahiinn.idle', 'dahiinn.context', 'dahiinn.locale', 'dahiinn.password'])->group(function () {
+    Route::get('/home', [HomeController::class, 'index'])->name('home');
+    Route::post('/switch-property', [HomeController::class, 'switchProperty'])->name('property.switch');
+
+    // Your own account: every signed-in person, no permission needed (nobody manages himself anywhere else).
+    Route::get('/account', [MyAccountController::class, 'show'])->name('account.show');
+    Route::put('/account', [MyAccountController::class, 'update'])->name('account.update');
+    Route::get('/account/password', [MyAccountController::class, 'passwordForm'])->name('account.password');
+    Route::put('/account/password', [MyAccountController::class, 'passwordUpdate'])->name('account.password.update');
+    Route::post('/account/theme', [MyAccountController::class, 'theme'])->name('account.theme');
+    Route::post('/account/layout', [MyAccountController::class, 'layout'])->name('account.layout');
+
+    // Help assistant (the switch, the plan and the cleaning of the question are checked inside)
+    Route::post('/assistant', [AssistantController::class, 'ask'])->middleware('throttle:20,1')->name('assistant.ask');
+
+    // Module dashboards and sub-feature pages: tile, plan, permission and Settings tree are checked by dahiinn.module
+    Route::get('/m/{module}', [ModuleController::class, 'show'])->where('module', '[a-z_]+')->middleware('dahiinn.module')->name('module.show');
+    Route::get('/m/{module}/{feature}', [ModuleController::class, 'feature'])->where(['module' => '[a-z_]+', 'feature' => '[a-z0-9_]+'])->middleware('dahiinn.module')->name('module.feature');
+
+    // Settings of the hotel or chain
+    Route::get('/settings', [HotelSettingsController::class, 'index'])->middleware('dahiinn.can:settings,view')->name('settings.index');
+    Route::put('/settings', [HotelSettingsController::class, 'update'])->middleware('dahiinn.can:settings,edit')->name('settings.update');
+
+    // Chain & Properties
+    Route::middleware('dahiinn.can:properties,view')->group(function () {
+        Route::get('/properties', [PropertyController::class, 'index'])->name('properties.index');
+    });
+    Route::middleware('dahiinn.can:properties,add')->group(function () {
+        Route::get('/properties/create', [PropertyController::class, 'create'])->name('properties.create');
+        Route::post('/properties', [PropertyController::class, 'store'])->name('properties.store');
+    });
+    Route::middleware('dahiinn.can:properties,edit')->group(function () {
+        Route::get('/properties/{property}/edit', [PropertyController::class, 'edit'])->name('properties.edit');
+        Route::put('/properties/{property}', [PropertyController::class, 'update'])->name('properties.update');
+        Route::post('/properties/{property}/structure/{type}', [StructureController::class, 'store'])
+            ->where('type', 'outlets|departments|stores')->name('structure.store');
+        Route::delete('/structure/{type}/{id}', [StructureController::class, 'destroy'])
+            ->where('type', 'outlets|departments|stores')->name('structure.destroy');
+    });
+    Route::post('/properties/{property}/status', [PropertyController::class, 'status'])->middleware('dahiinn.can:properties,approve')->name('properties.status');
+    Route::middleware('dahiinn.can:properties,delete')->group(function () {
+        Route::delete('/properties/{property}', [PropertyController::class, 'destroy'])->name('properties.destroy');
+        Route::post('/properties/{id}/restore', [PropertyController::class, 'restore'])->name('properties.restore');
+    });
+
+    // Users & Access
+    Route::get('/access/users', [UserAccessController::class, 'index'])->middleware('dahiinn.can:users,view')->name('access.users.index');
+    Route::middleware('dahiinn.can:users,add')->group(function () {
+        Route::get('/access/users/create', [UserAccessController::class, 'create'])->name('access.users.create');
+        Route::post('/access/users', [UserAccessController::class, 'store'])->name('access.users.store');
+    });
+    Route::middleware('dahiinn.can:users,edit')->group(function () {
+        Route::get('/access/users/{id}/edit', [UserAccessController::class, 'edit'])->name('access.users.edit');
+        Route::put('/access/users/{id}', [UserAccessController::class, 'update'])->name('access.users.update');
+        Route::post('/access/users/{id}/status', [UserAccessController::class, 'status'])->name('access.users.status');
+        Route::post('/access/users/{id}/reset-password', [UserAccessController::class, 'resetPassword'])->name('access.users.reset');
+        Route::get('/access/users/{id}/permissions', [PermissionController::class, 'user'])->name('access.users.permissions');
+        Route::put('/access/users/{id}/permissions', [PermissionController::class, 'updateUser'])->name('access.users.permissions.update');
+        Route::post('/access/users/{id}/permissions/reset', [PermissionController::class, 'resetUser'])->name('access.users.permissions.reset');
+    });
+    Route::middleware('dahiinn.can:users,delete')->group(function () {
+        Route::delete('/access/users/{id}', [UserAccessController::class, 'destroy'])->name('access.users.destroy');
+        Route::post('/access/users/{id}/restore', [UserAccessController::class, 'restore'])->name('access.users.restore');
+    });
+
+    // Roles & Permissions
+    Route::middleware('dahiinn.can:roles,view')->group(function () {
+        Route::get('/access/roles', [PermissionController::class, 'roles'])->name('access.roles.index');
+        Route::get('/access/roles/{role}', [PermissionController::class, 'role'])->where('role', '[a-z_]+')->name('access.roles.show');
+    });
+    Route::middleware('dahiinn.can:roles,edit')->group(function () {
+        Route::put('/access/roles/{role}', [PermissionController::class, 'updateRole'])->where('role', '[a-z_]+')->name('access.roles.update');
+        Route::post('/access/roles/{role}/reset', [PermissionController::class, 'resetRole'])->where('role', '[a-z_]+')->name('access.roles.reset');
+    });
+
+    // Sign-in history
+    Route::get('/access/history', [LoginHistoryController::class, 'index'])->middleware('dahiinn.can:login_history,view')->name('access.history.index');
+    Route::get('/access/history/export', [LoginHistoryController::class, 'export'])->middleware('dahiinn.can:login_history,export')->name('access.history.export');
+
+    // ---- Sub-phase 1.4 ----------------------------------------------------------------------------------------
+    // Notifications and the sync endpoint: every signed-in person (each one sees only his own messages).
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/notifications/count', [NotificationController::class, 'count'])->name('notifications.count');
+    Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read_all');
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'read'])->name('notifications.read');
+    Route::get('/sync/token', [SyncController::class, 'token'])->name('sync.token');
+    Route::post('/sync', [SyncController::class, 'push'])->middleware('throttle:60,1')->name('sync.push');
+
+    // Activity: audit log, sensitive-access log, approvals, document templates
+    Route::get('/activity/log', [AuditLogController::class, 'index'])->middleware('dahiinn.can:audit_log,view')->name('activity.index');
+    Route::get('/activity/log/print', [AuditLogController::class, 'print'])->middleware('dahiinn.can:audit_log,print')->name('activity.print');
+    Route::get('/activity/log/export', [AuditLogController::class, 'export'])->middleware('dahiinn.can:audit_log,export')->name('activity.export');
+    Route::post('/activity/log/verify', [AuditLogController::class, 'verify'])->middleware('dahiinn.can:audit_log,approve')->name('activity.verify');
+    Route::get('/activity/sensitive', [SensitiveLogController::class, 'index'])->middleware('dahiinn.can:sensitive_log,view')->name('sensitive.index');
+    Route::get('/activity/sensitive/export', [SensitiveLogController::class, 'export'])->middleware('dahiinn.can:sensitive_log,export')->name('sensitive.export');
+    Route::get('/approvals', [ApprovalController::class, 'index'])->middleware('dahiinn.can:approvals,view')->name('approvals.index');
+    Route::post('/approvals/{id}/decide', [ApprovalController::class, 'decide'])->middleware('dahiinn.can:approvals,approve')->name('approvals.decide');
+    Route::get('/templates', [TemplateController::class, 'index'])->middleware('dahiinn.can:templates,view')->name('templates.index');
+    Route::get('/templates/create', [TemplateController::class, 'create'])->middleware('dahiinn.can:templates,add')->name('templates.create');
+    Route::post('/templates', [TemplateController::class, 'store'])->middleware('dahiinn.can:templates,add')->name('templates.store');
+    Route::get('/templates/{id}/edit', [TemplateController::class, 'edit'])->middleware('dahiinn.can:templates,edit')->name('templates.edit');
+    Route::put('/templates/{id}', [TemplateController::class, 'update'])->middleware('dahiinn.can:templates,edit')->name('templates.update');
+    Route::delete('/templates/{id}', [TemplateController::class, 'destroy'])->middleware('dahiinn.can:templates,delete')->name('templates.destroy');
+    Route::get('/templates/{id}/preview', [TemplateController::class, 'preview'])->middleware('dahiinn.can:templates,view')->name('templates.preview');
+    Route::get('/profile/details', [ShellExtrasController::class, 'details'])->middleware('dahiinn.can:mod_profile,view')->name('profile.details');
+
+    // Registers built on the form engine. The list page of each register has its own name (reg.<register>.index);
+    // everything else is one set of routes, guarded inside RecordController by the register's own permission screen.
+    foreach (array_keys(array_filter(\App\Support\Registers::all(), fn ($r) => empty($r['internal']))) as $registerKey) {
+        Route::get('/r/' . $registerKey, [RecordController::class, 'index'])->defaults('register', $registerKey)->name('reg.' . $registerKey . '.index');
+    }
+    // Rooms & Rates: the inventory calendar and the price check (permissions are checked inside RoomsController)
+    Route::get('/rooms/calendar', [\App\Http\Controllers\RoomsController::class, 'calendar'])->name('rooms.calendar');
+    Route::post('/rooms/calendar', [\App\Http\Controllers\RoomsController::class, 'calendarSave'])->name('rooms.calendar.save');
+    Route::get('/rooms/quote', [\App\Http\Controllers\RoomsController::class, 'quote'])->name('rooms.quote');
+
+    // Reservations: status buttons and the pages that are not plain lists (permissions are checked inside ReservationsController)
+    Route::post('/reservations/{id}/confirm', [\App\Http\Controllers\ReservationsController::class, 'confirm'])->name('reservations.confirm');
+    Route::post('/reservations/{id}/cancel', [\App\Http\Controllers\ReservationsController::class, 'cancel'])->name('reservations.cancel');
+    Route::post('/reservations/{id}/no-show', [\App\Http\Controllers\ReservationsController::class, 'noShow'])->name('reservations.no_show');
+    Route::post('/reservations/{id}/reinstate', [\App\Http\Controllers\ReservationsController::class, 'reinstate'])->name('reservations.reinstate');
+    Route::get('/reservations/cancellations', [\App\Http\Controllers\ReservationsController::class, 'cancellations'])->name('reservations.cancellations');
+    Route::get('/reservations/online', [\App\Http\Controllers\ReservationsController::class, 'online'])->name('reservations.online');
+    Route::get('/reservations/waitlist-match', [\App\Http\Controllers\ReservationsController::class, 'waitlistMatch'])->name('reservations.waitlist_match');
+    Route::get('/reservations/booking-engine', [\App\Http\Controllers\ReservationsController::class, 'engine'])->name('reservations.engine');
+    Route::post('/reservations/booking-engine', [\App\Http\Controllers\ReservationsController::class, 'engineSave'])->name('reservations.engine.save');
+
+    // Guests & CRM: Blacklist / VIP and loyalty balances (permissions are checked inside GuestsController)
+    Route::get('/guests/flags', [\App\Http\Controllers\GuestsController::class, 'flags'])->name('guests.flags');
+    Route::post('/guests/flags', [\App\Http\Controllers\GuestsController::class, 'flagSave'])->name('guests.flags.save');
+    Route::get('/guests/loyalty', [\App\Http\Controllers\GuestsController::class, 'loyalty'])->name('guests.loyalty');
+
+    // Front Desk: arrivals, departures, in-house, check-in, check-out, room move, walk-in, night audit (permissions are checked inside FrontDeskController)
+    Route::get('/front-desk/arrivals', [\App\Http\Controllers\FrontDeskController::class, 'arrivals'])->name('front_desk.arrivals');
+    Route::get('/front-desk/departures', [\App\Http\Controllers\FrontDeskController::class, 'departures'])->name('front_desk.departures');
+    Route::get('/front-desk/in-house', [\App\Http\Controllers\FrontDeskController::class, 'inHouse'])->name('front_desk.in_house');
+    Route::get('/front-desk/check-in', [\App\Http\Controllers\FrontDeskController::class, 'checkInFind'])->name('front_desk.check_in');
+    Route::get('/front-desk/check-out', [\App\Http\Controllers\FrontDeskController::class, 'checkOutFind'])->name('front_desk.check_out');
+    Route::get('/front-desk/room-move', [\App\Http\Controllers\FrontDeskController::class, 'moveFind'])->name('front_desk.room_move');
+    Route::get('/front-desk/walk-in', [\App\Http\Controllers\FrontDeskController::class, 'walkIn'])->name('front_desk.walk_in');
+    Route::post('/front-desk/walk-in', [\App\Http\Controllers\FrontDeskController::class, 'walkInSave'])->name('front_desk.walk_in.save');
+    Route::get('/front-desk/night-audit', [\App\Http\Controllers\FrontDeskController::class, 'nightAudit'])->name('front_desk.night_audit');
+    Route::post('/front-desk/night-audit', [\App\Http\Controllers\FrontDeskController::class, 'nightAuditClose'])->name('front_desk.night_audit.close');
+    Route::get('/front-desk/{id}/check-in', [\App\Http\Controllers\FrontDeskController::class, 'checkInForm'])->name('front_desk.check_in.form');
+    Route::post('/front-desk/{id}/check-in', [\App\Http\Controllers\FrontDeskController::class, 'checkInSave'])->name('front_desk.check_in.save');
+    Route::get('/front-desk/{id}/check-out', [\App\Http\Controllers\FrontDeskController::class, 'checkOutForm'])->name('front_desk.check_out.form');
+    Route::post('/front-desk/{id}/check-out', [\App\Http\Controllers\FrontDeskController::class, 'checkOutSave'])->name('front_desk.check_out.save');
+    Route::get('/front-desk/{id}/move', [\App\Http\Controllers\FrontDeskController::class, 'moveForm'])->name('front_desk.move.form');
+    Route::post('/front-desk/{id}/move', [\App\Http\Controllers\FrontDeskController::class, 'moveSave'])->name('front_desk.move.save');
+    Route::post('/front-desk/handovers/{id}/acknowledge', [\App\Http\Controllers\FrontDeskController::class, 'acknowledge'])->name('front_desk.handover.ack');
+
+    // Kitchen & Restaurant (permissions are checked inside KitchenController)
+    $kc = \App\Http\Controllers\KitchenController::class;
+    Route::get('/kitchen/pos', [$kc, 'pos'])->name('kitchen.pos');
+    Route::get('/kitchen/tables', [$kc, 'tables'])->name('kitchen.tables');
+    Route::get('/kitchen/room-service', [$kc, 'roomService'])->name('kitchen.room_service');
+    Route::get('/kitchen/take-away', [$kc, 'takeAway'])->name('kitchen.take_away');
+    Route::post('/kitchen/orders', [$kc, 'openOrder'])->name('kitchen.order.open');
+    Route::get('/kitchen/orders/{id}', [$kc, 'order'])->name('kitchen.order');
+    Route::post('/kitchen/orders/{id}/line', [$kc, 'lineAdd'])->name('kitchen.order.line');
+    Route::post('/kitchen/orders/{id}/send', [$kc, 'send'])->name('kitchen.order.send');
+    Route::post('/kitchen/orders/{id}/settle', [$kc, 'settle'])->name('kitchen.order.settle');
+    Route::post('/kitchen/orders/{id}/cancel', [$kc, 'orderCancel'])->name('kitchen.order.cancel');
+    Route::post('/kitchen/lines/{id}/remove', [$kc, 'lineRemove'])->name('kitchen.line.remove');
+    Route::post('/kitchen/lines/{id}/cancel', [$kc, 'lineCancel'])->name('kitchen.line.cancel');
+    Route::post('/kitchen/lines/{id}/serve', [$kc, 'lineServe'])->name('kitchen.line.serve');
+    Route::post('/kitchen/lines/{id}/start', [$kc, 'lineStart'])->name('kitchen.line.start');
+    Route::post('/kitchen/lines/{id}/ready', [$kc, 'lineReady'])->name('kitchen.line.ready');
+    Route::get('/kitchen/display', [$kc, 'display'])->name('kitchen.display');
+    Route::get('/kitchen/waste', [$kc, 'waste'])->name('kitchen.waste');
+    Route::post('/kitchen/waste', [$kc, 'wastePost'])->name('kitchen.waste.post');
+    Route::get('/kitchen/food-cost', [$kc, 'foodCost'])->name('kitchen.food_cost');
+    Route::post('/kitchen/recipes/{id}/line', [$kc, 'recipeLineAdd'])->name('kitchen.recipe.line');
+    Route::post('/kitchen/recipe-lines/{id}/remove', [$kc, 'recipeLineRemove'])->name('kitchen.recipe.line.remove');
+
+    // Purchasing & Suppliers (permissions are checked inside PurchasingController)
+    Route::get('/operations', [\App\Http\Controllers\OperationsController::class, 'overview'])->name('operations.overview');
+    $pc = \App\Http\Controllers\PurchasingController::class;
+    Route::get('/purchasing/approvals', [$pc, 'approvals'])->name('purchasing.approvals');
+    Route::post('/purchasing/requests/{id}/approve', [$pc, 'requestApprove'])->name('purchasing.request.approve');
+    Route::post('/purchasing/requests/{id}/reject', [$pc, 'requestReject'])->name('purchasing.request.reject');
+    Route::post('/purchasing/requests/{id}/order', [$pc, 'requestOrder'])->name('purchasing.request.order');
+    Route::post('/purchasing/orders/{id}/line', [$pc, 'lineAdd'])->name('purchasing.order.line');
+    Route::post('/purchasing/lines/{id}/remove', [$pc, 'lineRemove'])->name('purchasing.line.remove');
+    Route::post('/purchasing/orders/{id}/submit', [$pc, 'orderSubmit'])->name('purchasing.order.submit');
+    Route::post('/purchasing/orders/{id}/approve', [$pc, 'orderApprove'])->name('purchasing.order.approve');
+    Route::post('/purchasing/orders/{id}/back', [$pc, 'orderBack'])->name('purchasing.order.back');
+    Route::post('/purchasing/orders/{id}/cancel', [$pc, 'orderCancel'])->name('purchasing.order.cancel');
+    Route::get('/purchasing/receipt', [$pc, 'receipt'])->name('purchasing.receipt');
+    Route::post('/purchasing/receipt/{id}', [$pc, 'receiptPost'])->name('purchasing.receipt.post');
+    Route::post('/purchasing/bills/{id}/pay', [$pc, 'billPay'])->name('purchasing.bill.pay');
+    Route::get('/purchasing/returns', [$pc, 'returns'])->name('purchasing.returns');
+    Route::post('/purchasing/lines/{id}/return', [$pc, 'returnPost'])->name('purchasing.return');
+    Route::get('/purchasing/portal', [$pc, 'portal'])->name('purchasing.portal');
+    Route::post('/purchasing/portal/{id}/on', [$pc, 'portalOn'])->name('purchasing.portal.on');
+    Route::post('/purchasing/portal/{id}/off', [$pc, 'portalOff'])->name('purchasing.portal.off');
+
+    // Inventory & Stores (permissions are checked inside StockController)
+    $st = \App\Http\Controllers\StockController::class;
+    Route::get('/inventory/balance', [$st, 'balance'])->name('inventory.balance');
+    Route::get('/inventory/batches', [$st, 'batches'])->name('inventory.batches');
+    Route::get('/inventory/alerts', [$st, 'alerts'])->name('inventory.alerts');
+    Route::get('/inventory/count', [$st, 'count'])->name('inventory.count');
+    Route::post('/inventory/count', [$st, 'countPost'])->name('inventory.count.post');
+    Route::get('/inventory/receive', [$st, 'form'])->defaults('mode', 'receive')->name('inventory.receive');
+    Route::post('/inventory/receive', [$st, 'formPost'])->defaults('mode', 'receive')->name('inventory.receive.post');
+    Route::get('/inventory/issue', [$st, 'form'])->defaults('mode', 'issue')->name('inventory.issue');
+    Route::post('/inventory/issue', [$st, 'formPost'])->defaults('mode', 'issue')->name('inventory.issue.post');
+    Route::get('/inventory/transfer', [$st, 'form'])->defaults('mode', 'transfer')->name('inventory.transfer');
+    Route::post('/inventory/transfer', [$st, 'formPost'])->defaults('mode', 'transfer')->name('inventory.transfer.post');
+    Route::get('/inventory/adjust', [$st, 'form'])->defaults('mode', 'adjust')->name('inventory.adjust');
+    Route::post('/inventory/adjust', [$st, 'formPost'])->defaults('mode', 'adjust')->name('inventory.adjust.post');
+
+    // Housekeeping & Laundry (permissions are checked inside HousekeepingController)
+    $hk = \App\Http\Controllers\HousekeepingController::class;
+    Route::get('/housekeeping/board', [$hk, 'board'])->name('housekeeping.board');
+    Route::post('/housekeeping/rooms/{id}/status', [$hk, 'status'])->name('housekeeping.status');
+    Route::post('/housekeeping/tasks/generate', [$hk, 'generate'])->name('housekeeping.tasks.generate');
+    Route::post('/housekeeping/tasks/{id}/start', [$hk, 'taskStart'])->name('housekeeping.task.start');
+    Route::post('/housekeeping/tasks/{id}/done', [$hk, 'taskDone'])->name('housekeeping.task.done');
+    Route::post('/housekeeping/tasks/{id}/cancel', [$hk, 'taskCancel'])->name('housekeeping.task.cancel');
+    Route::get('/housekeeping/minibar', [$hk, 'minibar'])->name('housekeeping.minibar');
+    Route::post('/housekeeping/minibar', [$hk, 'minibarPost'])->name('housekeeping.minibar.post');
+    Route::post('/housekeeping/laundry/{id}/advance', [$hk, 'laundryAdvance'])->name('housekeeping.laundry.advance');
+
+    // Billing and Folio (permissions are checked inside BillingController)
+    $billing = \App\Http\Controllers\BillingController::class;
+    Route::get('/billing/windows', [$billing, 'windows'])->name('billing.windows');
+    Route::get('/billing/statements', [$billing, 'statements'])->name('billing.statements');
+    Route::get('/billing/reservations/{id}/folio', [$billing, 'open'])->name('billing.folio.open');
+    Route::post('/billing/folios/{id}/charge', [$billing, 'charge'])->name('billing.charge');
+    Route::post('/billing/folios/{id}/payment', [$billing, 'payment'])->name('billing.payment');
+    Route::post('/billing/folios/{id}/charges/{cid}/move', [$billing, 'move'])->name('billing.move');
+    Route::post('/billing/folios/{id}/charges/{cid}/void', [$billing, 'void'])->name('billing.void');
+    Route::post('/billing/folios/{id}/close', [$billing, 'close'])->name('billing.close');
+    Route::post('/billing/deposits/{id}/apply', [$billing, 'depositApply'])->name('billing.deposit.apply');
+    Route::post('/billing/deposits/{id}/refund', [$billing, 'depositRefund'])->name('billing.deposit.refund');
+    Route::post('/billing/invoices/{id}/credit', [$billing, 'creditNote'])->name('billing.credit');
+
+    Route::prefix('r/{register}')->group(function () {
+        Route::get('/new', [RecordController::class, 'create'])->name('records.create');
+        Route::post('/', [RecordController::class, 'store'])->name('records.store');
+        Route::get('/print', [RecordController::class, 'print'])->name('records.print');
+        Route::get('/pdf', [RecordController::class, 'pdf'])->name('records.pdf');
+        Route::get('/export/{format}', [RecordController::class, 'export'])->where('format', 'csv|xlsx')->name('records.export');
+        Route::get('/import', [RecordController::class, 'importForm'])->name('records.import');
+        Route::get('/import/template', [RecordController::class, 'importTemplate'])->name('records.import.template');
+        Route::post('/import', [RecordController::class, 'importStore'])->name('records.import.store');
+        Route::post('/bulk-delete', [RecordController::class, 'bulkDelete'])->name('records.bulk');
+        Route::get('/{id}', [RecordController::class, 'show'])->name('records.show');
+        Route::get('/{id}/edit', [RecordController::class, 'edit'])->name('records.edit');
+        Route::put('/{id}', [RecordController::class, 'update'])->name('records.update');
+        Route::delete('/{id}', [RecordController::class, 'destroy'])->name('records.destroy');
+        Route::post('/{id}/restore', [RecordController::class, 'restore'])->name('records.restore');
+        Route::get('/{id}/file/{field}', [RecordController::class, 'file'])->where('field', '[a-z_]+')->name('records.file');
+    });
+});
+
+// ---- Platform console: Platform Owner (Original) and (Staff) only ---------------------------------------------
+Route::middleware(['auth', 'dahiinn.active', 'dahiinn.idle', 'dahiinn.context', 'dahiinn.locale', 'dahiinn.password', 'dahiinn.platform'])
+    ->prefix('platform')->name('platform.')->group(function () {
+        Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+
+        Route::get('/accounts', [AccountController::class, 'index'])->name('accounts.index');
+        Route::get('/accounts/create', [AccountController::class, 'create'])->name('accounts.create');
+        Route::post('/accounts', [AccountController::class, 'store'])->name('accounts.store');
+        Route::get('/accounts/{id}', [AccountController::class, 'show'])->name('accounts.show');
+        Route::get('/accounts/{id}/edit', [AccountController::class, 'edit'])->name('accounts.edit');
+        Route::put('/accounts/{id}', [AccountController::class, 'update'])->name('accounts.update');
+        Route::post('/accounts/{id}/status', [AccountController::class, 'status'])->name('accounts.status');
+        Route::delete('/accounts/{id}', [AccountController::class, 'destroy'])->name('accounts.destroy');
+        Route::post('/accounts/{id}/restore', [AccountController::class, 'restore'])->name('accounts.restore');
+        Route::post('/accounts/{id}/workspace', [AccountController::class, 'workspace'])->name('accounts.workspace');
+        Route::post('/workspace/close', [AccountController::class, 'closeWorkspace'])->name('workspace.close');
+
+        Route::get('/plans', [PlanController::class, 'index'])->name('plans.index');
+        Route::get('/plans/create', [PlanController::class, 'create'])->name('plans.create');
+        Route::post('/plans', [PlanController::class, 'store'])->name('plans.store');
+        Route::get('/plans/{id}/edit', [PlanController::class, 'edit'])->name('plans.edit');
+        Route::put('/plans/{id}', [PlanController::class, 'update'])->name('plans.update');
+        Route::delete('/plans/{id}', [PlanController::class, 'destroy'])->name('plans.destroy');
+
+        Route::get('/users', [UserController::class, 'index'])->name('users.index');
+        Route::post('/users/{id}/status', [UserController::class, 'status'])->name('users.status');
+        Route::post('/users/{id}/reset-password', [UserController::class, 'reset'])->name('users.reset');
+        Route::delete('/users/{id}', [UserController::class, 'destroy'])->name('users.destroy');
+        Route::post('/users/{id}/restore', [UserController::class, 'restore'])->name('users.restore');
+
+        Route::get('/sign-ins', [SignInController::class, 'index'])->name('signins');
+
+        Route::get('/activity', [ActivityController::class, 'index'])->name('activity');
+        Route::post('/activity/verify', [ActivityController::class, 'verify'])->name('activity.verify');
+
+        Route::get('/settings', [SettingsController::class, 'edit'])->name('settings');
+        Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
+    });
+ST_EOF, 'Routes (3.5 adds returns and the operations overview)');
+
+    dah_ok('1 files updated (copies of the old ones are kept).');
+}
+
+/* ===================== END OF PART 2 of 3 - continue with part 3 ===================== */

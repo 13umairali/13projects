@@ -1,0 +1,228 @@
+
+/* ====================================================================== */
+/* PART 6 of 6 - main program flow, manifest, final report (Dahiinn P1.S1) */
+/*                                                                         */
+/* Join the parts in this order into ONE file (Windows, in the folder that  */
+/* holds the part files):                                                  */
+/*   copy /b Dahiinn_P1_S1_001_LOCKED_part1of6.txt + ...part2of6.txt +      */
+/*           ...part3of6.txt + ...part4of6.txt + ...part4bof6.txt +         */
+/*           ...part5of6.txt + ...part5bof6.txt + ...part6of6.txt           */
+/*           Dahiinn_P1_S1_001_LOCKED.php                                   */
+/* The step-by-step command guide (file 002) shows the exact boxes.         */
+/* ====================================================================== */
+
+/* php -l on every generated PHP file BEFORE the database is touched. Returns the number of files with a syntax error. */
+function dah_lint_generated(string $dir): int
+{
+    $bad = 0;
+    $n = 0;
+    $php = dah_q(PHP_BINARY);
+    foreach (dah_collect_generated($dir) as $f) {
+        if (substr($f, -4) !== '.php' || substr($f, -10) === '.blade.php') {
+            continue;
+        }
+        $n++;
+        [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+        if ($c !== 0) {
+            $bad++;
+            dah_say('  [FAIL] syntax: ' . dah_rel($dir, $f));
+            dah_say('         ' . str_replace("\n", "\n         ", $out));
+        }
+    }
+    if ($bad === 0) {
+        dah_ok('Syntax check: ' . $n . ' PHP files are clean.');
+    }
+    return $bad;
+}
+
+/* Writes the manifest of everything this run generated (locked ID, path, purpose). Returns the file path. */
+function dah_write_manifest(string $dir): string
+{
+    $path = $dir . DS . 'Dahiinn_P1_S1_003_LOCKED.txt';
+    $lines = [
+        'Dahiinn P1.S1 ID-0003 LOCKED ' . DAH_REVISION . ' - manifest of generated files',
+        'Version ' . DAH_VERSION . ', written (UTC) ' . gmdate('Y-m-d H:i:s'),
+        'ID-0001  ' . DAH_INSTALLER_FILE . '  -  the installer itself',
+        '',
+    ];
+    foreach ($GLOBALS['DAH']['manifest'] as $m) {
+        $lines[] = $m['id'] . '  ' . $m['path'] . '  -  ' . $m['purpose'];
+    }
+    $lines[] = '';
+    $lines[] = count($GLOBALS['DAH']['manifest']) . ' generated files.';
+    file_put_contents($path, implode(PHP_EOL, $lines) . PHP_EOL);
+    return $path;
+}
+
+/* Runs one artisan command in the project folder. Returns the exit code. */
+function dah_artisan(string $args): int
+{
+    return dah_exec(dah_q(PHP_BINARY) . ' artisan ' . $args, dah_dir());
+}
+
+function dah_main(array $argv): int
+{
+    $o = dah_parse_args($argv);
+    $GLOBALS['DAH']['opt'] = $o;
+
+    if ($o['help']) {
+        dah_usage();
+        return 0;
+    }
+
+    $dir = dah_dir();
+
+    dah_say();
+    dah_say('==============================================================');
+    dah_say(' DAHIINN installer  -  Phase ' . DAH_PHASE . ', Sub-phase ' . DAH_SUB . '  (version ' . DAH_VERSION . ', ' . DAH_REVISION . ')');
+    dah_say('==============================================================');
+    dah_say('  Project folder : ' . $dir);
+    dah_say('  Database       : ' . $o['db-name'] . ' on ' . $o['db-host'] . ':' . $o['db-port']);
+
+    /* ---------------- --check only ---------------- */
+    if ($o['check']) {
+        return dah_run_check($dir);
+    }
+
+    /* ---------------- 1. environment, folder, database ---------------- */
+    dah_check_environment();
+    dah_prepare_dir($dir);
+
+    $pdo = null;
+    if (!$o['files-only']) {
+        dah_head('MySQL database');
+        $pdo = dah_db_create($o);
+    }
+    dah_guard_version($dir, $pdo);
+
+    /* ---------------- 2. Laravel and packages ---------------- */
+    $composer = '';
+    if (!$o['files-only']) {
+        $composer = dah_find_composer($dir);
+        dah_create_project($composer, $dir);
+        dah_install_packages($composer, $dir);
+
+        if ($o['laravel']) {
+            dah_head('Done (--laravel)');
+            dah_ok('The Laravel skeleton and the extra packages are ready. Run the installer again without --laravel to continue.');
+            return 0;
+        }
+    }
+
+    /* ---------------- 3. .env ---------------- */
+    $envFile = $dir . DS . '.env';
+    if (!$o['files-only'] && is_file($envFile)) {
+        dah_head('Configuring .env');
+        dah_env_set($envFile, 'APP_NAME', 'Dahiinn');
+        dah_env_set($envFile, 'APP_URL', 'http://dahiinn.test');
+        dah_env_set($envFile, 'DB_CONNECTION', 'mysql');
+        dah_env_set($envFile, 'DB_HOST', (string) $o['db-host']);
+        dah_env_set($envFile, 'DB_PORT', (string) $o['db-port']);
+        dah_env_set($envFile, 'DB_DATABASE', (string) $o['db-name']);
+        dah_env_set($envFile, 'DB_USERNAME', (string) $o['db-user']);
+        dah_env_set($envFile, 'DB_PASSWORD', (string) $o['db-pass']);
+        dah_env_set($envFile, 'SESSION_DRIVER', 'database');
+        dah_env_set($envFile, 'CACHE_STORE', 'database');
+        dah_env_set($envFile, 'QUEUE_CONNECTION', 'sync');
+        if ((string) $o['anthropic-key'] !== '') {
+            dah_env_set($envFile, 'ANTHROPIC_API_KEY', (string) $o['anthropic-key']);
+        }
+        if (strpos((string) file_get_contents($envFile), 'ANTHROPIC_MODEL=') === false) {
+            dah_env_set($envFile, 'ANTHROPIC_MODEL', 'claude-sonnet-5-5');
+        }
+        dah_ok('.env now points to database ' . $o['db-name'] . '.');
+    }
+
+    /* ---------------- 4. application files ---------------- */
+    dah_files_migrations();
+    dah_files_core();
+    dah_files_web_php();
+    dah_files_web_views();
+    dah_files_seed();
+    dah_files_selftest();
+
+    $manifest = dah_write_manifest($dir);
+    dah_ok(count($GLOBALS['DAH']['manifest']) . ' files written. Manifest: ' . dah_rel($dir, $manifest));
+
+    if ($o['files-only']) {
+        dah_head('Done (--files-only)');
+        dah_ok('The application files were written. No Composer, database or migration step was run.');
+        return 0;
+    }
+
+    /* ---------------- 5. syntax check before touching the database ---------------- */
+    dah_head('Checking the written code');
+    if (dah_lint_generated($dir) > 0) {
+        dah_fail('Some generated files have a syntax error (listed above). Nothing was written to the database. Paste this screen to me and I will send the corrected file.');
+    }
+    foreach (['config:clear', 'route:clear', 'view:clear'] as $cmd) {
+        dah_artisan($cmd . ' --ansi');
+    }
+
+    /* ---------------- 6. migrations ---------------- */
+    dah_head('Database tables (migrations)');
+    $code = dah_artisan('migrate --force');
+    if ($code !== 0) {
+        dah_fail('The migrations stopped with an error (exit code ' . $code . '). Read the message above. Your data is safe: every migration checks before it creates. Paste this screen to me.');
+    }
+    dah_ok('All tables are in place.');
+
+    /* ---------------- 7. reference data, owners, demo ---------------- */
+    dah_head('Reference data, platform owners and demo data');
+    $args = 'Dahiinn:install';
+    if ($o['no-demo']) {
+        $args .= ' --no-demo';
+    }
+    if ($o['random-passwords']) {
+        $args .= ' --random-passwords';
+    }
+    $code = dah_artisan($args);
+    if ($code !== 0) {
+        dah_fail('Dahiinn:install stopped with an error (exit code ' . $code . '). Read the message above and paste this screen to me.');
+    }
+
+    /* ---------------- 8. version markers ---------------- */
+    dah_head('Version markers');
+    dah_marker_write($dir);
+    if ($pdo) {
+        dah_db_marker_write($pdo);
+    }
+    dah_ok('Version ' . DAH_VERSION . ' recorded in storage/app/Dahiinn_version.json and in the database.');
+    dah_update_gitignore();
+
+    /* ---------------- 9. checks ---------------- */
+    dah_head('Install check');
+    $checkCode = dah_artisan('Dahiinn:install --check');
+
+    dah_head('Full code check (syntax, routes, views)');
+    $codeCheck = dah_run_check($dir);
+
+    dah_head('Self-test (isolation, switcher, rank rule, plan limits, settings locks, audit chain, pages)');
+    $selftestCode = dah_artisan('Dahiinn:selftest');
+
+    /* ---------------- 10. final report ---------------- */
+    dah_say();
+    dah_say('==============================================================');
+    dah_say(' DAHIINN P1.S1 - FINAL REPORT');
+    dah_say('==============================================================');
+    dah_say('  Install check : ' . ($checkCode === 0 ? 'PASS' : 'PROBLEMS (see above)'));
+    dah_say('  Code check    : ' . ($codeCheck === 0 ? 'PASS' : 'PROBLEMS (see above)'));
+    dah_say('  Self-test     : ' . ($selftestCode === 0 ? 'ALL PASSED' : 'FAILURES (see the list above)'));
+    dah_say('  Files written : ' . count($GLOBALS['DAH']['manifest']) . '  (list: ' . dah_rel($dir, $manifest) . ')');
+    dah_say();
+    dah_say('  Open the site:');
+    dah_say('    - Laragon with auto virtual hosts:  http://dahiinn.test');
+    dah_say('    - or in this folder run  php artisan serve  and open  http://127.0.0.1:8000');
+    dah_say('  Sign in at  /login . The platform owner goes to the console at /platform .');
+    dah_say('  The key logins (User ID and password) were printed above and saved in CREDENTIALS_P1_S1.txt');
+    dah_say('  (that file is private and ignored by git).');
+    dah_say();
+    dah_say('  Next sub-phase: 1.2 (sign-in history, forced password change, roles and permissions).');
+    dah_say('==============================================================');
+
+    return ($checkCode === 0 && $codeCheck === 0 && $selftestCode === 0) ? 0 : 1;
+}
+
+exit(dah_main($argv));
+
+/* ===================== END OF PART 6 of 6 - the installer is complete ===================== */

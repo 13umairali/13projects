@@ -1,0 +1,15 @@
+Dahiinn P8.S11 ID-0003 LOCKED R2 - manifest of generated files
+Version 8.11, written (UTC) 2026-11-18 04:47:26
+ID-0001  Dahiinn_P8_S11_001_LOCKED.php  -  the installer itself
+
+ID-0004  database/migrations/2026_11_25_100100_create_dahiinn_demo_imports_table.php  -  Table of demo data copies (demo_imports)
+ID-0005  app/Services/DemoImportService.php  -  Demo data service: copies setup, customers, staff and logins of the demo hotel into your hotel
+ID-0006  app/Http/Controllers/DemoImportController.php  -  Demo data page and the copy action
+ID-0007  public/sw.js  -  Service worker: new cache version so the phone gets the new files
+ID-0008  resources/views/demo/import.blade.php  -  Demo data page: what to copy into your hotel
+ID-0009  resources/views/demo/imported.blade.php  -  Result of the copy, with the new logins and their temporary passwords
+ID-0010  resources/views/layouts/app.blade.php  -  Page layout: Demo data link for owners and managers
+ID-0011  routes/web.php  -  Routes: Demo data page and copy
+ID-0012  app/Console/Commands/DahiinnSelftest.php  -  Self-test (8.11 adds group 89)
+
+9 generated files.

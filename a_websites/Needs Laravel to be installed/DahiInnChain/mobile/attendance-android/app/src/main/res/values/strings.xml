@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dahiinn Attendance</string>
+    <string name="pair_title">Link this phone</string>
+    <string name="pair_help">Type the server address and the one-time code that HR gave you. This app is only for your attendance.</string>
+    <string name="pair_server_hint">Server address</string>
+    <string name="pair_code_hint">Code from HR (8 characters)</string>
+    <string name="pair_consent">I agree that the app reads my location and takes my selfie only when I check in or out, and that HR can see them.</string>
+    <string name="pair_button">Link</string>
+    <string name="pair_working">Linking...</string>
+    <string name="pair_bad_address">The server address is not valid. Hotels on the Internet need https.</string>
+    <string name="pair_bad_code">Type the 8-character code from HR.</string>
+    <string name="pair_need_consent">Tick the box to continue.</string>
+    <string name="pair_unreachable">The server could not be reached. Check the Internet or Wi-Fi and the server address.</string>
+    <string name="loading">Loading...</string>
+    <string name="check_in">Check in with a selfie</string>
+    <string name="check_out">Check out with a selfie</string>
+    <string name="refresh">Refresh</string>
+    <string name="unlink">Unlink this phone</string>
+    <string name="unlink_ask">Unlink this phone from your attendance? HR will have to give you a new code.</string>
+    <string name="unlink_yes">Unlink</string>
+    <string name="cancel">Cancel</string>
+    <string name="need_permissions">The app needs Camera and Location to record your attendance. Allow them in the phone settings.</string>
+    <string name="finding_location">Finding your location... please wait.</string>
+    <string name="location_off">Location is switched off. Turn on Location (GPS) in the phone settings and try again.</string>
+    <string name="no_fix">Your location could not be found. Go near a window or outside and try again.</string>
+    <string name="sending">Sending...</string>
+    <string name="no_place">HR has not set the hotel location yet.</string>
+    <string name="selfie_hint">Look at the camera and take your selfie.</string>
+    <string name="selfie_take">Take selfie</string>
+    <string name="selfie_no_camera">The front camera could not be started.</string>
+    <string name="selfie_failed">The photo could not be saved. Try again.</string>
+</resources>

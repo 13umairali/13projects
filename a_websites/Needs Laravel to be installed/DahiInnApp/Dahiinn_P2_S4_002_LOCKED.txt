@@ -1,0 +1,53 @@
+Dahiinn P2.S4 ID-0002 LOCKED R2 - Guide to sub-phase 2.4 (Front Desk)
+
+WHAT YOU GET (Home > Front Desk)
+1. Arrivals: guests expected on a day (today by default; pick another day). Today's page also lists LATE arrivals (arrival date passed, not
+   checked in) and the guests who already arrived. A "Check in" button sits on every confirmed reservation.
+2. Departures: guests due to leave on a day, the OVERDUE ones (in-house after their planned departure) and the ones who already left.
+3. In-House: every guest who is checked in, with room, stay, and buttons Check out and Move room.
+4. Check-in: search by reservation number or guest name, then choose a room and fill the registration card (nationality, ID type and number,
+   address, purpose of visit, companions, vehicle, typed signature of the guest). The card is saved in Registration Cards.
+5. Check-out: confirmation page. The room becomes DIRTY, the reservation becomes "Checked out", loyalty points are added.
+6. Room Move: for an in-house guest. Needs a reason; the old room becomes dirty; every move is kept in the room history.
+7. Walk-in: a guest without a booking. One form creates the reservation (source Walk-in, arriving today), saves the registration card and
+   checks the guest in. A guest with the same e-mail in the Guest Register is linked to that profile.
+8. Night Audit: closes the business day (one day at a time, in order) and records arrivals, departures, in-house rooms and guests, no-shows,
+   occupancy % and room revenue.
+9. Shift Handover: the outgoing shift writes cash in the drawer, pending tasks and notes. The NEXT shift acknowledges it (the person who
+   wrote it cannot).
+10. Registration Cards: the list of all cards (the ID number is stored encrypted and masked like every sensitive field).
+Reservations have two new statuses, Checked in and Checked out, and a Room. A guest who is checked in keeps the room in the inventory until
+the planned departure date; after an early check-out the rooms are free again. The reservation page now has Check in / Check out / Move room.
+
+RULES (what the program refuses)
+- Check-in needs a CONFIRMED reservation (a tentative one must be confirmed first), on or after the arrival date and before the departure date.
+- The room must be of the booked type, not out of order / out of service, not occupied, and clean or inspected. A DIRTY room is given only
+  when a manager (permission "approve") ticks the approval box.
+- Check-in needs nationality, an ID number (or one already kept in the guest profile) and the signature. Nothing is half-saved.
+- An in-house reservation can be extended or shortened, but its guest profile, arrival date and room type cannot be changed. A checked-out
+  reservation cannot be edited.
+- Room move: the new room must be free and clean; when it is of another type that type must have a free room for the rest of the stay.
+- Night audit is refused while a guest who should have left is still in-house, and while arrivals of that day are not checked in (unless the
+  box "mark the remaining arrivals as no-shows" is ticked; the no-show fee then applies).
+
+ASSUMPTIONS I MADE (please confirm or tell me to change)
+- The master text for 2.4 was not available, so the ten features are the tiles of the Front Desk catalogue.
+- "Today" is the date in the time zone of the person (own setting, else the property's, else the chain's, else UTC).
+- Loyalty: 10 points per night stayed, added once at check-out, only when the reservation is linked to a guest profile. Nights = nights
+  really stayed (an early departure counts the nights up to today, at least 1).
+- An early departure keeps the planned dates on the reservation (the real departure is stored separately); the rooms are freed anyway.
+- The first night audit closes TODAY; after that each audit closes the next day. A closed day is only recorded: earlier records can still
+  be changed (a hard lock comes with Billing).
+- Room revenue of the audit = the price of every in-house stay divided by its nights (half up). Occupancy = in-house rooms / sellable rooms.
+- Registration cards are created by the check-in. A card typed in by hand on the Registration Cards list has no reservation link.
+- Upgrades to another room type are possible only through Room Move; the price is NOT changed by a move.
+
+WHO CAN DO WHAT (defaults, changeable on Roles & Permissions)
+- Front desk agent: view, check in, check out, move, walk-in, close the night audit, write and acknowledge handovers; cannot approve a dirty room.
+- General manager, front office manager, chain owner: everything, including approving a dirty room.
+
+NOT IN THIS SUB-PHASE
+- The bill, room charges and payment at check-out (Billing and Folio, 2.5): check-out does not check a balance yet.
+- Housekeeping task lists and cleaning (3.1): rooms only change to dirty; cleaning them is done by editing the room status for now.
+- Hard lock of closed days, key cards, early check-in / late check-out fees, upgrades with price change, group check-in.
+- Printing of the registration card as a form (the list can be printed).

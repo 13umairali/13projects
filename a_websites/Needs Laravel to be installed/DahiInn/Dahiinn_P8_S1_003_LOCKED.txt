@@ -1,0 +1,16 @@
+Dahiinn P8.S1 ID-0003 LOCKED R1 - manifest of generated files
+Version 8.1, written (UTC) 2026-11-14 13:42:12
+ID-0001  Dahiinn_P8_S1_001_LOCKED.php  -  the installer itself
+
+ID-0004  public/css/dahiinn-mobile.css  -  Style sheet: phone and tablet rules (touch sizes, cards for lists, bottom bar, safe areas)
+ID-0005  public/js/dahiinn-mobile.js  -  Script: bottom bar, More sheet, table cards, install button
+ID-0006  public/manifest.webmanifest  -  App manifest: name, icons, start page, shortcuts (Android and iOS install)
+ID-0007  public/sw.js  -  Service worker: also keeps the phone files and icons for offline use
+ID-0008  public/icons/dahiinn-192.png  -  App icon 192 px
+ID-0009  public/icons/dahiinn-512.png  -  App icon 512 px
+ID-0010  public/icons/dahiinn-maskable-512.png  -  App icon 512 px for Android round and square shapes
+ID-0011  public/icons/apple-touch-icon.png  -  App icon for the iPhone and iPad home screen
+ID-0012  resources/views/layouts/app.blade.php  -  Page layout: phone viewport, install tags, loads the phone files
+ID-0013  app/Console/Commands/DahiinnSelftest.php  -  Self-test (8.1 adds groups 78 and 79)
+
+10 generated files.

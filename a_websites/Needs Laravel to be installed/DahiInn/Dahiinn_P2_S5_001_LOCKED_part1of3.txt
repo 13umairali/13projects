@@ -1,0 +1,2942 @@
+<?php
+/**
+
+
+ * Dahiinn P2.S5 ID-0001 LOCKED R1
+ *
+ * DAHIINN - Hotel Management SaaS
+ * Installer for Phase 2, Sub-phase 2.5 (Billing and Folio: guest folios, split windows, payments, invoices, credit notes,
+ * deposits, corporate and agent statements). An UPGRADE of sub-phase 2.4.
+ * Locked file name : Dahiinn_P2_S5_001_LOCKED.php   (assembled from 3 numbered parts)
+ * Revision         : R1
+ *
+ * Run it from the Laragon Terminal, inside C:\Laragon\www\DahiInn :
+ *     php Dahiinn_P2_S5_001_LOCKED.php
+ *
+ * PART MAP (the three parts are joined in order into ONE php file):
+ *   part 1 : header, options, helpers, version markers, file writer (with automatic backup), --check,
+ *            then the code: billing service and controller, front desk, registers
+ *   part 2 : the pages (Blade views), routes, catalogue
+ *   part 3 : self-test (groups 30 and 31), main program flow, final report
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    echo "Please run this file from a terminal:  php Dahiinn_P2_S5_001_LOCKED.php\n";
+    exit(1);
+}
+
+date_default_timezone_set('UTC');
+
+const DS = DIRECTORY_SEPARATOR;
+const DAH_PRODUCT = 'Dahiinn';
+const DAH_PHASE = 2;
+const DAH_SUB = 5;
+const DAH_VERSION = '2.5';
+const DAH_REVISION = 'R1';
+const DAH_INSTALLER_FILE = 'Dahiinn_P2_S5_001_LOCKED.php';
+const DAH_TAG = 'Dahiinn P2.S5';
+const DAH_MANIFEST_FILE = 'Dahiinn_P2_S5_003_LOCKED.txt';
+
+/* Shared state: options, counter for locked file IDs, list of generated files (for the manifest). */
+$GLOBALS['DAH'] = [
+    'opt' => [],
+    'counter' => 3,      // ID-0001 is this installer, ID-0003 the manifest; generated files start at ID-0004
+    'manifest' => [],
+    'backup' => [],      // files of an earlier sub-phase that were replaced (copied first)
+    'backup_dir' => null,
+];
+
+/* ------------------------------------------------------------------ */
+/* Small output helpers                                                */
+/* ------------------------------------------------------------------ */
+
+function dah_say(string $m = ''): void
+{
+    echo $m . PHP_EOL;
+}
+
+function dah_ok(string $m): void
+{
+    dah_say('  [ OK ] ' . $m);
+}
+
+function dah_warn(string $m): void
+{
+    dah_say('  [WARN] ' . $m);
+}
+
+function dah_info(string $m): void
+{
+    dah_say('         ' . $m);
+}
+
+function dah_head(string $m): void
+{
+    dah_say();
+    dah_say('== ' . $m . ' ==');
+}
+
+function dah_fail(string $m, int $code = 1): never
+{
+    dah_say('  [FAIL] ' . $m);
+    dah_say();
+    dah_say('Nothing was damaged. Fix the point above, then run the same command again');
+    dah_say('(this installer is safe to re-run). If you are stuck, paste this screen to me.');
+    exit($code);
+}
+
+function dah_is_windows(): bool
+{
+    return DIRECTORY_SEPARATOR === '\\';
+}
+
+function dah_opt(string $key)
+{
+    return $GLOBALS['DAH']['opt'][$key] ?? null;
+}
+
+function dah_dir(): string
+{
+    return (string) $GLOBALS['DAH']['opt']['dir'];
+}
+
+function dah_q(string $s): string
+{
+    return '"' . str_replace('"', '\\"', $s) . '"';
+}
+
+function dah_rel(string $base, string $path): string
+{
+    $base = rtrim($base, '\\/') . DS;
+    return (strpos($path, $base) === 0) ? substr($path, strlen($base)) : $path;
+}
+
+
+function dah_usage(): void
+{
+    dah_say('Dahiinn installer - Phase ' . DAH_PHASE . ', Sub-phase ' . DAH_SUB . ' (version ' . DAH_VERSION . ', ' . DAH_REVISION . ')');
+    dah_say();
+    dah_say('Usage:  php ' . DAH_INSTALLER_FILE . ' [options]');
+    dah_say('This installer UPGRADES a project that already runs sub-phase 2.4.');
+    dah_say();
+    dah_say('  --dir=PATH            project folder (default C:\\Laragon\\www\\DahiInn)');
+    dah_say('  --db-name=NAME        database name (default: read from the project .env, else Dahiinn_v1)');
+    dah_say('  --db-host=HOST        MySQL host (default: from .env, else 127.0.0.1)');
+    dah_say('  --db-port=PORT        MySQL port (default: from .env, else 3306)');
+    dah_say('  --db-user=USER        MySQL user (default: from .env, else root)');
+    dah_say('  --db-pass=PASSWORD    MySQL password (default: from .env, else empty)');
+    dah_say('  --random-passwords    random passwords for demo accounts that are created now');
+    dah_say('  --no-demo             do not create missing demo data');
+    dah_say('  --files-only          write the application files only (no database, no migrations)');
+    dah_say('  --check               do not install: run php -l on every generated PHP file, list route names,');
+    dah_say('                        view references and duplicate paths');
+    dah_say('  --help                show this text');
+}
+
+/* Reads KEY=VALUE pairs from the project .env (only what the installer needs). */
+function dah_read_env(string $dir): array
+{
+    $file = $dir . DS . '.env';
+    $out = [];
+    if (!is_file($file)) {
+        return $out;
+    }
+    foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) {
+            continue;
+        }
+        [$k, $v] = explode('=', $line, 2);
+        $v = trim($v);
+        if (strlen($v) >= 2 && ($v[0] === '"' || $v[0] === "'") && substr($v, -1) === $v[0]) {
+            $v = substr($v, 1, -1);
+        }
+        $out[trim($k)] = $v;
+    }
+    return $out;
+}
+
+function dah_parse_args(array $argv): array
+{
+    $defaultDir = dah_is_windows() ? 'C:\\Laragon\\www\\DahiInn' : (getcwd() . DS . 'DahiInn');
+    $o = [
+        'dir' => $defaultDir,
+        'db-name' => '',
+        'db-host' => '',
+        'db-port' => '',
+        'db-user' => '',
+        'db-pass' => null,
+        'random-passwords' => false,
+        'no-demo' => false,
+        'files-only' => false,
+        'check' => false,
+        'help' => false,
+    ];
+
+    $count = count($argv);
+    for ($i = 1; $i < $count; $i++) {
+        $a = (string) $argv[$i];
+        if (strpos($a, '--') !== 0) {
+            dah_fail('Unknown argument "' . $a . '". Options start with two dashes. Run with --help to see them.');
+        }
+        $a = substr($a, 2);
+        $v = null;
+        if (strpos($a, '=') !== false) {
+            [$k, $v] = explode('=', $a, 2);
+        } else {
+            $k = $a;
+        }
+        if (!array_key_exists($k, $o)) {
+            dah_fail('Unknown option --' . $k . '. Run with --help to see the list.');
+        }
+        if (is_bool($o[$k])) {
+            $o[$k] = true;
+        } else {
+            if ($v === null) {
+                $i++;
+                $v = isset($argv[$i]) ? (string) $argv[$i] : '';
+            }
+            $o[$k] = $v;
+        }
+    }
+
+    $dir = (string) $o['dir'];
+    if (dah_is_windows()) {
+        $dir = str_replace('/', '\\', $dir);
+    }
+    $o['dir'] = rtrim($dir, '\\/');
+    if ($o['dir'] === '') {
+        dah_fail('The project folder (--dir) must not be empty.');
+    }
+
+    // Database settings: what you typed wins, then the project .env, then the Laragon defaults.
+    $env = dah_read_env($o['dir']);
+    $o['db-name'] = $o['db-name'] !== '' ? $o['db-name'] : ($env['DB_DATABASE'] ?? 'Dahiinn_v1');
+    $o['db-host'] = $o['db-host'] !== '' ? $o['db-host'] : ($env['DB_HOST'] ?? '127.0.0.1');
+    $o['db-port'] = $o['db-port'] !== '' ? $o['db-port'] : ($env['DB_PORT'] ?? '3306');
+    $o['db-user'] = $o['db-user'] !== '' ? $o['db-user'] : ($env['DB_USERNAME'] ?? 'root');
+    $o['db-pass'] = $o['db-pass'] !== null ? $o['db-pass'] : ($env['DB_PASSWORD'] ?? '');
+    return $o;
+}
+
+/* Stops unless this folder is a Dahiinn project at version 2.4 or newer. */
+function dah_require_project(string $dir): void
+{
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_fail('There is no Laravel project in ' . $dir . '. This installer upgrades sub-phase 2.4: run Dahiinn_P2_S4_001_LOCKED.php first.');
+    }
+    $m = dah_marker_read($dir);
+    $v = $m['version'] ?? null;
+    if ($v === null) {
+        dah_fail('The project in ' . $dir . ' has no Dahiinn version marker (storage/app/Dahiinn_version.json). Run Dahiinn_P1_S1_001_LOCKED.php first.');
+    }
+    if (version_compare((string) $v, '2.4', '<')) {
+        dah_fail('The project is at version ' . $v . '. This installer needs sub-phase 2.4 (run Dahiinn_P2_S4_001_LOCKED.php first).');
+    }
+    dah_ok('Project found: Dahiinn version ' . $v . ' in ' . $dir);
+}
+
+/* Stops the run if the project already holds a NEWER sub-phase than this installer. */
+function dah_guard_version(string $dir, ?PDO $pdo): void
+{
+    $fileV = dah_marker_read($dir)['version'] ?? null;
+    $dbV = $pdo ? dah_db_marker_read($pdo) : null;
+
+    foreach (['storage/app/Dahiinn_version.json' => $fileV, 'database table dahiinn_meta' => $dbV] as $where => $v) {
+        if ($v !== null && version_compare((string) $v, DAH_VERSION, '>')) {
+            dah_fail('This project is already at Dahiinn version ' . $v . ' (recorded in ' . $where . '). '
+                . 'This installer is version ' . DAH_VERSION . ' and must not run over a newer one. '
+                . 'Use the installer of the newest sub-phase you have.');
+        }
+    }
+    if ($fileV !== null && version_compare((string) $fileV, DAH_VERSION, '=')) {
+        dah_ok('The project is already at version ' . DAH_VERSION . '; the files are refreshed (nothing is lost).');
+    } else {
+        dah_ok('Upgrading from version ' . ($fileV ?? $dbV ?? 'unknown') . ' to ' . DAH_VERSION . '.');
+    }
+}
+
+/* Copies a file that is about to be replaced into storage/app/Dahiinn_backup_<date>/ (once per run and file). */
+function dah_backup(string $path, string $rel): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+    if ($GLOBALS['DAH']['backup_dir'] === null) {
+        $GLOBALS['DAH']['backup_dir'] = dah_dir() . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_backup_P2_S5_' . gmdate('Ymd_His');
+    }
+    $to = $GLOBALS['DAH']['backup_dir'] . DS . str_replace('/', DS, $rel);
+    if (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0777, true) && !is_dir(dirname($to))) {
+        dah_fail('Could not create the backup folder ' . dirname($to));
+    }
+    if (!@copy($path, $to)) {
+        dah_fail('Could not back up ' . $rel . '. Nothing was changed.');
+    }
+    $GLOBALS['DAH']['backup'][] = $rel;
+}
+
+/* ------------------------------------------------------------------ */
+/* Writing application files (with locked IDs, backup and manifest)     */
+/* ------------------------------------------------------------------ */
+
+/* Writes one application file. Adds the locked ID header comment and records the file for the manifest. */
+function dah_put(string $rel, string $content, string $purpose = ''): string
+{
+    $id = sprintf('ID-%04d', ++$GLOBALS['DAH']['counter']);
+    $tag = DAH_TAG . ' ' . $id . ' LOCKED ' . DAH_REVISION;
+    $name = basename($rel);
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+
+    if (substr($name, -10) === '.blade.php') {
+        $content = '{{-- ' . $tag . ' --}}' . "\n" . $content;
+    } elseif ($ext === 'php') {
+        if (strpos($content, '<?php') === 0) {
+            $nl = strpos($content, "\n");
+            $content = ($nl === false)
+                ? $content . "\n// " . $tag . "\n"
+                : substr($content, 0, $nl + 1) . '// ' . $tag . "\n" . substr($content, $nl + 1);
+        }
+    } elseif ($ext === 'css' || $ext === 'js') {
+        $content = '/* ' . $tag . ' */' . "\n" . $content;
+    }
+
+    if ($content === '' || substr($content, -1) !== "\n") {
+        $content .= "\n";
+    }
+
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    $folder = dirname($path);
+    if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
+        dah_fail('Could not create folder ' . $folder);
+    }
+    if (is_file($path)) {
+        $old = (string) file_get_contents($path);
+        // Same text apart from the locked ID line: nothing to back up.
+        $strip = fn (string $t) => preg_replace('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED R\d+/', '', $t);
+        if ($strip($old) !== $strip($content)) {
+            dah_backup($path, $rel);
+        }
+    }
+    if (file_put_contents($path, $content) === false) {
+        dah_fail('Could not write ' . $path);
+    }
+
+    $GLOBALS['DAH']['manifest'][] = ['id' => $id, 'path' => $rel, 'purpose' => $purpose];
+    return $id;
+}
+
+/* ------------------------------------------------------------------ */
+/* Running other programs and PC checks                                 */
+/* ------------------------------------------------------------------ */
+
+function dah_exec(string $cmd, ?string $cwd = null): int
+{
+    $p = @proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return 127;
+    }
+    return proc_close($p);
+}
+
+function dah_capture(string $cmd, ?string $cwd = null): array
+{
+    $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return [127, 'could not start: ' . $cmd];
+    }
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $code = proc_close($p);
+    return [$code, trim((string) $out)];
+}
+
+function dah_required_extensions(): array
+{
+    return [
+        'mbstring', 'openssl', 'pdo_mysql', 'fileinfo', 'curl', 'zip', 'gd', 'intl', 'bcmath',
+        'xmlreader', 'xmlwriter', 'simplexml', 'zlib', 'iconv',
+        'ctype', 'tokenizer', 'json', 'dom', 'libxml',
+    ];
+}
+
+function dah_check_environment(): void
+{
+    dah_head('Checking your PC');
+
+    if (!function_exists('proc_open')) {
+        dah_fail('The PHP function proc_open is disabled in php.ini (disable_functions). The installer needs it to run Composer.');
+    }
+
+    if (version_compare(PHP_VERSION, '8.2.0', '<')) {
+        dah_fail('PHP ' . PHP_VERSION . ' is too old. Dahiinn needs PHP 8.2 or newer. In Laragon: right-click the Laragon window > PHP > choose a newer version, then open a NEW Laragon Terminal.');
+    }
+    dah_ok('PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')');
+
+    $missing = [];
+    foreach (dah_required_extensions() as $ext) {
+        if (!extension_loaded($ext)) {
+            $missing[] = $ext;
+        }
+    }
+    if ($missing) {
+        dah_say('  [FAIL] These PHP extensions are not enabled: ' . implode(', ', $missing));
+        dah_say();
+        dah_say('  How to enable them in Laragon (no file editing needed):');
+        dah_say('    1. Right-click the Laragon window (or click the menu button).');
+        dah_say('    2. Choose  PHP  >  Extensions.');
+        dah_say('    3. Click each missing name above so that it gets a tick.');
+        dah_say('    4. Laragon restarts its services by itself. Close this terminal,');
+        dah_say('       open a NEW Laragon Terminal, go to the folder again and re-run the installer.');
+        $ini = php_ini_loaded_file();
+        if ($ini) {
+            dah_say('  (Your active php.ini is: ' . $ini . ')');
+        }
+        exit(1);
+    }
+    dah_ok('All ' . count(dah_required_extensions()) . ' required PHP extensions are enabled.');
+
+    putenv('COMPOSER_MEMORY_LIMIT=-1');
+    putenv('COMPOSER_NO_INTERACTION=1');
+    putenv('COMPOSER_ALLOW_SUPERUSER=1');
+}
+
+function dah_db_connect(array $o, ?string $db = null): PDO
+{
+    $dsn = 'mysql:host=' . $o['db-host'] . ';port=' . $o['db-port'] . ($db !== null ? ';dbname=' . $db : '') . ';charset=utf8mb4';
+    return new PDO($dsn, (string) $o['db-user'], (string) $o['db-pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Version markers (file + database)                                    */
+/* ------------------------------------------------------------------ */
+
+function dah_marker_path(string $dir): string
+{
+    return $dir . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_version.json';
+}
+
+function dah_marker_read(string $dir): ?array
+{
+    $p = dah_marker_path($dir);
+    if (!is_file($p)) {
+        return null;
+    }
+    $j = json_decode((string) file_get_contents($p), true);
+    return is_array($j) ? $j : null;
+}
+
+function dah_marker_write(string $dir): void
+{
+    $p = dah_marker_path($dir);
+    if (!is_dir(dirname($p))) {
+        @mkdir(dirname($p), 0777, true);
+    }
+    $old = dah_marker_read($dir);
+    $data = [
+        'product' => DAH_PRODUCT,
+        'version' => DAH_VERSION,
+        'phase' => DAH_PHASE,
+        'subphase' => DAH_SUB,
+        'revision' => DAH_REVISION,
+        'installer' => DAH_INSTALLER_FILE,
+        'first_installed_utc' => $old['first_installed_utc'] ?? gmdate('c'),
+        'installed_at_utc' => gmdate('c'),
+    ];
+    file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+}
+
+function dah_db_marker_table(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS dahiinn_meta ('
+        . 'meta_key VARCHAR(100) NOT NULL PRIMARY KEY, '
+        . 'meta_value TEXT NULL, '
+        . 'updated_at DATETIME NULL'
+        . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function dah_db_marker_read(PDO $pdo): ?string
+{
+    try {
+        $st = $pdo->prepare('SELECT meta_value FROM dahiinn_meta WHERE meta_key = ?');
+        $st->execute(['version']);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string) $v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+function dah_db_marker_write(PDO $pdo): void
+{
+    dah_db_marker_table($pdo);
+    $st = $pdo->prepare(
+        'INSERT INTO dahiinn_meta (meta_key, meta_value, updated_at) VALUES (?, ?, UTC_TIMESTAMP()) '
+        . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = UTC_TIMESTAMP()'
+    );
+    $st->execute(['version', DAH_VERSION]);
+}
+
+/* ------------------------------------------------------------------ */
+/* --check : php -l on every generated PHP file, routes, views          */
+/* ------------------------------------------------------------------ */
+
+function dah_collect_generated(string $dir): array
+{
+    $found = [];
+    foreach (['app', 'routes', 'database', 'resources', 'config', 'bootstrap', 'public'] as $top) {
+        $base = $dir . DS . $top;
+        if (!is_dir($base)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            if (!in_array(strtolower($f->getExtension()), ['php', 'js', 'css'], true)) {
+                continue;
+            }
+            $fh = @fopen($f->getPathname(), 'rb');
+            if (!$fh) {
+                continue;
+            }
+            $head = (string) fread($fh, 400);
+            fclose($fh);
+            if (preg_match('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED/', $head) === 1) {
+                $found[] = $f->getPathname();
+            }
+        }
+    }
+    sort($found);
+    return $found;
+}
+
+function dah_run_check(string $dir): int
+{
+    dah_head('Check: PHP syntax, route names, view references, duplicate paths');
+
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_warn('No Laravel project found in ' . $dir . ' yet. Run the installer once (without --check) first.');
+        return 1;
+    }
+
+    $errors = 0;
+    $files = dah_collect_generated($dir);
+    dah_say('  Generated files found: ' . count($files));
+
+    $php = dah_q(PHP_BINARY);
+    $linted = 0;
+    $routeRefs = [];
+    $viewRefs = [];
+    $bladePairs = ['if' => 'endif', 'foreach' => 'endforeach', 'forelse' => 'endforelse', 'isset' => 'endisset'];
+
+    foreach ($files as $f) {
+        $rel = dah_rel($dir, $f);
+        $isBlade = substr($f, -10) === '.blade.php';
+        $isPhp = substr($f, -4) === '.php';
+        $src = (string) file_get_contents($f);
+
+        if ($isPhp && !$isBlade) {
+            [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+            $linted++;
+            if ($c !== 0) {
+                $errors++;
+                dah_say('  [FAIL] syntax: ' . $rel);
+                dah_say('         ' . str_replace("\n", "\n         ", $out));
+            }
+        }
+
+        if ($isBlade) {
+            foreach ($bladePairs as $open => $close) {
+                $o = preg_match_all('/@' . $open . '\s*\(/', $src);
+                $cl = preg_match_all('/@' . $close . '\b/', $src);
+                if ($o !== $cl) {
+                    $errors++;
+                    dah_say('  [FAIL] blade: ' . $rel . ' has ' . $o . ' @' . $open . ' but ' . $cl . ' @' . $close);
+                }
+            }
+        }
+
+        if ($isPhp) {
+            if (preg_match_all('/\broute\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $routeRefs[$n] = $routeRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/\bview\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/@(?:extends|include|includeIf)\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+        }
+    }
+    dah_ok('php -l run on ' . $linted . ' generated PHP files.');
+
+    /* Views referenced must exist */
+    $missingViews = 0;
+    foreach ($viewRefs as $name => $where) {
+        $file = $dir . DS . 'resources' . DS . 'views' . DS . str_replace('.', DS, $name) . '.blade.php';
+        if (!is_file($file)) {
+            $missingViews++;
+            $errors++;
+            dah_say('  [FAIL] view "' . $name . '" (used in ' . $where . ') does not exist.');
+        }
+    }
+    dah_ok(count($viewRefs) . ' view references checked, ' . $missingViews . ' missing.');
+
+    /* Routes */
+    [$c, $out] = dah_capture($php . ' artisan route:list --json', $dir);
+    $rows = null;
+    if ($c === 0) {
+        $start = strpos($out, '[');
+        $rows = json_decode($start === false ? $out : substr($out, $start), true);
+    }
+    if (!is_array($rows)) {
+        $errors++;
+        dah_say('  [FAIL] php artisan route:list did not work. Output:');
+        dah_say('         ' . str_replace("\n", "\n         ", substr($out, 0, 1500)));
+    } else {
+        $names = [];
+        $seen = [];
+        $dups = 0;
+        foreach ($rows as $r) {
+            if (!empty($r['name'])) {
+                $names[(string) $r['name']] = true;
+            }
+            foreach (explode('|', (string) ($r['method'] ?? '')) as $method) {
+                if ($method === 'HEAD' || $method === '') {
+                    continue;
+                }
+                $key = $method . ' /' . ltrim((string) ($r['uri'] ?? ''), '/');
+                if (isset($seen[$key])) {
+                    $dups++;
+                    $errors++;
+                    dah_say('  [FAIL] duplicate path: ' . $key);
+                }
+                $seen[$key] = true;
+            }
+        }
+        ksort($names);
+        dah_ok(count($rows) . ' routes registered, ' . count($names) . ' named, ' . $dups . ' duplicate paths.');
+        dah_say('  Route names:');
+        foreach (array_keys($names) as $n) {
+            dah_say('    ' . $n);
+        }
+        $missingRoutes = 0;
+        foreach ($routeRefs as $n => $where) {
+            if (!isset($names[$n])) {
+                $missingRoutes++;
+                $errors++;
+                dah_say('  [FAIL] route name "' . $n . '" (used in ' . $where . ') is not defined.');
+            }
+        }
+        dah_ok(count($routeRefs) . ' route-name references checked, ' . $missingRoutes . ' undefined.');
+    }
+
+    dah_say();
+    if ($errors === 0) {
+        dah_say('  CHECK RESULT: PASS (no problems found)');
+        return 0;
+    }
+    dah_say('  CHECK RESULT: FAIL (' . $errors . ' problem(s) above). Paste this screen to me.');
+    return 1;
+}
+
+
+/* ====================================================================== */
+
+/* ====================================================================== */
+/* PART 1 of 3 - (Dahiinn P2.S5) services, controllers, engine, registers */
+/* ====================================================================== */
+
+function dah_files_code(): void
+{
+    dah_put('app/Support/Registers.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * The registers built on the form engine. A register is a list of records with one form, one list, print, PDF, Excel / CSV,
+ * import, select all and delete. Later sub-phases add their own registers (guests, suppliers, items ...) with just a spec here.
+ *
+ *  screen          : permission screen that guards it (view, add, edit, delete, print, export, import)
+ *  module/feature  : where it sits on Home
+ *  delete_approval : a person who may delete but may not approve only SENDS a delete request to an approver
+ *  check / prepare : 'Class@method' hooks: check() adds rules to validation, prepare() computes values just before saving (reservations)
+ *  show_extra      : a view included under the record page (action buttons)
+ *  offline         : the form may be queued on the device while offline (never for registers with sensitive fields)
+ *  unique          : fields whose value must differ between the records of one property (letters in any case)
+ *  used_by         : [register, field, label] lists: a record that is still used there cannot be deleted
+ *  rules           : extra Laravel rules per field, for example 'end' => 'after_or_equal:start'
+ *  needs_property  : the record belongs to ONE property, so a property must be chosen in the top bar (automatic when there is only one)
+ *  title_template  : the list title built from fields, for example '{room_type} {start}'
+ *  links           : extra buttons on the list page: [label, route name]
+ *  internal        : used by the code only, no list page of its own
+ */
+class Registers
+{
+    public static function all(): array
+    {
+        return [
+            'address_book' => [
+                'label' => 'Address Book',
+                'singular' => 'contact',
+                'screen' => 'mod_profile',
+                'module' => 'profile',
+                'feature' => 'address_book',
+                'title_field' => 'full_name',
+                'delete_approval' => true,
+                'offline' => false,   // holds a sensitive field (ID number): never stored in the browser
+                'fields' => [
+                    'full_name|Full name|text|rl',
+                    'company|Company|text|l',
+                    'phone|Phone|phone|l',
+                    'email|E-mail|email|l',
+                    'country|Country (2 letters)|country|l',
+                    'id_number|ID / passport number|id_number|e',
+                    'credit_limit|Credit limit|money|',
+                    'vip|VIP|checkbox|l',
+                    'notes|Notes|textarea|',
+                ],
+            ],
+            'reminders' => [
+                'label' => 'Reminders',
+                'singular' => 'reminder',
+                'screen' => 'mod_profile',
+                'module' => 'profile',
+                'feature' => 'reminders',
+                'title_field' => 'what',
+                'delete_approval' => false,
+                'offline' => true,
+                'fields' => [
+                    'what|What|text|rl',
+                    'due|Due date|date|rl',
+                    'priority|Priority|select|l|low=Low,normal=Normal,high=High',
+                    'done|Done|checkbox|l',
+                    'note|Note|textarea|',
+                ],
+            ],
+            // ------------------------------------------------------------------ Rooms & Rates (sub-phase 2.1)
+            'room_types' => [
+                'label' => 'Room Types', 'singular' => 'room type', 'screen' => 'mod_rooms', 'module' => 'rooms', 'feature' => 'room_types',
+                'title_field' => 'name', 'delete_approval' => false, 'offline' => false,
+                'unique' => ['code'],
+                'used_by' => [['rooms', 'room_type', 'rooms'], ['rates', 'room_type', 'rate rows'], ['packages', 'room_type', 'packages'], ['inventory_overrides', 'room_type', 'calendar settings'], ['reservations', 'room_type', 'reservations'], ['group_blocks', 'room_type', 'group blocks'], ['waitlist', 'room_type', 'waiting-list entries']],
+                'fields' => [
+                    'code|Code|text|rl',
+                    'name|Name|text|rl',
+                    'bed_type|Bed type|select|l|single=Single,twin=Twin,double=Double,queen=Queen,king=King,suite=Suite',
+                    'base_occupancy|Standard occupancy (adults)|number|rl',
+                    'max_adults|Maximum adults|number|rl',
+                    'max_children|Maximum children|number|r',
+                    'size_m2|Size in square metres|number|',
+                    'view|View|select||city=City,garden=Garden,sea=Sea,pool=Pool,mountain=Mountain,none=None',
+                    'base_rate|Base rate per night|money|rl',
+                    'extra_adult|Extra adult per night|money|',
+                    'extra_child|Child per night|money|',
+                    'amenities|Amenities|textarea|',
+                    'active|Active|checkbox|ld',
+                ],
+            ],
+            'rooms' => [
+                'label' => 'Rooms', 'singular' => 'room', 'screen' => 'mod_rooms', 'module' => 'rooms', 'feature' => 'rooms',
+                'title_field' => 'number', 'delete_approval' => false, 'offline' => false,
+                'unique' => ['number'], 'needs_property' => true,
+                'links' => [['Inventory calendar', 'rooms.calendar']],
+                'fields' => [
+                    'number|Room number|text|rl',
+                    'room_type|Room type|lookup|rl|room_types',
+                    'floor|Floor|text|l',
+                    'status|Status|select|rl|clean=Clean,dirty=Dirty,inspected=Inspected,out_of_order=Out of order,out_of_service=Out of service',
+                    'smoking|Smoking room|checkbox|',
+                    'connecting|Connecting room number|text|',
+                    'notes|Notes|textarea|',
+                ],
+            ],
+            'rate_plans' => [
+                'label' => 'Rate Plans', 'singular' => 'rate plan', 'screen' => 'mod_rooms', 'module' => 'rooms', 'feature' => 'rate_plans',
+                'title_field' => 'name', 'delete_approval' => false, 'offline' => false,
+                'unique' => ['code'],
+                'used_by' => [['rates', 'rate_plan', 'rate rows'], ['reservations', 'rate_plan', 'reservations']],
+                'fields' => [
+                    'code|Code|text|rl',
+                    'name|Name|text|rl',
+                    'meal_plan|Meal plan|select|rl|room_only=Room only,bb=Bed and breakfast,hb=Half board,fb=Full board,ai=All inclusive',
+                    'adjust_percent|Adjustment against the base rate (%, minus = cheaper)|number|l',
+                    'refundable|Refundable|checkbox|ld',
+                    'cancel_days|Free cancellation until (days before arrival)|number|',
+                    'min_stay|Minimum nights|number|',
+                    'active|Active|checkbox|ld',
+                ],
+            ],
+            'seasons' => [
+                'label' => 'Seasons', 'singular' => 'season', 'screen' => 'mod_rooms', 'module' => 'rooms', 'feature' => 'seasons',
+                'title_field' => 'name', 'delete_approval' => false, 'offline' => false,
+                'rules' => ['end' => 'after_or_equal:start'],
+                'fields' => [
+                    'name|Name|text|rl',
+                    'start|From date|date|rl',
+                    'end|To date (included)|date|rl',
+                    'adjust_percent|Adjustment against the base rate (%, minus = cheaper)|number|rl',
+                    'priority|Priority (higher wins when seasons overlap)|number|l',
+                ],
+            ],
+            'rates' => [
+                'label' => 'Rates', 'singular' => 'rate', 'screen' => 'mod_rooms', 'module' => 'rooms', 'feature' => 'rates',
+                'title_field' => 'rate', 'title_template' => '{room_type}: {start} to {end}', 'delete_approval' => false, 'offline' => false,
+                'needs_property' => true,
+                'rules' => ['end' => 'after_or_equal:start'],
+                'links' => [['Price check', 'rooms.quote']],
+                'fields' => [
+                    'room_type|Room type|lookup|rl|room_types',
+                    'rate_plan|Rate plan (blank = every plan)|lookup|l|rate_plans',
+                    'start|From date|date|rl',
+                    'end|To date (included)|date|rl',
+                    'rate|Rate per night|money|rl',
+                    'weekend_rate|Weekend rate (Friday and Saturday nights)|money|l',
+                ],
+            ],
+            'packages' => [
+                'label' => 'Packages', 'singular' => 'package', 'screen' => 'mod_rooms', 'module' => 'rooms', 'feature' => 'packages',
+                'title_field' => 'name', 'delete_approval' => false, 'offline' => false,
+                'unique' => ['code'],
+                'used_by' => [['reservations', 'package', 'reservations']],
+                'rules' => ['end' => 'after_or_equal:start'],
+                'fields' => [
+                    'code|Code|text|rl',
+                    'name|Name|text|rl',
+                    'price_mode|Price is charged|select|rl|per_night=Per night,per_stay=Per stay,per_person_night=Per person per night',
+                    'price|Price|money|rl',
+                    'start|Valid from|date|rl',
+                    'end|Valid to (included)|date|rl',
+                    'room_type|Only for this room type (blank = all)|lookup|l|room_types',
+                    'description|Description and what is included|textarea|',
+                    'active|Active|checkbox|ld',
+                ],
+            ],
+            'inventory_overrides' => [
+                'label' => 'Inventory settings', 'singular' => 'setting', 'screen' => 'mod_rooms', 'module' => 'rooms', 'feature' => 'inventory_calendar',
+                'title_field' => 'day', 'title_template' => '{room_type} {day}', 'delete_approval' => false, 'offline' => false,
+                'needs_property' => true, 'internal' => true,
+                'fields' => [
+                    'room_type|Room type|lookup|r|room_types',
+                    'day|Date|date|r',
+                    'stop_sell|Stop sell|checkbox|',
+                    'sell_limit|Sell at most (rooms)|number|',
+                ],
+            ],
+            // ------------------------------------------------------------------ Reservations (sub-phase 2.2)
+            'reservations' => [
+                'label' => 'Reservations', 'singular' => 'reservation', 'screen' => 'mod_reservations', 'module' => 'reservations', 'feature' => 'reservations',
+                'title_field' => 'guest_name', 'title_template' => '{number} - {guest_name}', 'delete_approval' => false, 'offline' => false,
+                'needs_property' => true,
+                'check' => 'App\\Services\\ReservationService@check', 'prepare' => 'App\\Services\\ReservationService@prepare',
+                'show_extra' => 'reservations._actions',
+                'rules' => ['check_out' => 'after:check_in'],
+                'links' => [['Cancellations & no-shows', 'reservations.cancellations'], ['Online bookings', 'reservations.online']],
+                'fields' => [
+                    'number|Reservation number|text|lh',
+                    'guest_name|Guest name|text|rl',
+                    'guest|Guest profile (optional)|lookup||guests',
+                    'phone|Phone|phone|l',
+                    'email|E-mail|email|',
+                    'room_type|Room type|lookup|rl|room_types',
+                    'rate_plan|Rate plan|lookup||rate_plans',
+                    'package|Package|lookup||packages',
+                    'corporate|Corporate account|lookup||corporate_accounts',
+                    'agent|Agent|lookup||agents',
+                    'group_block|Group block|lookup||group_blocks',
+                    'check_in|Check-in date|date|rl',
+                    'check_out|Check-out date|date|rl',
+                    'adults|Adults|number|rl',
+                    'children|Children|number|',
+                    'source|Source|select|l|direct=Direct,phone=Phone,walk_in=Walk-in,agent=Agent,online=Online,other=Other',
+                    'tentative|Tentative (a hold that is not confirmed yet)|checkbox|',
+                    'status|Status|select|lh|tentative=Tentative,confirmed=Confirmed,cancelled=Cancelled,no_show=No-show,checked_in=Checked in,checked_out=Checked out',
+                    'room|Room|lookup|lh|rooms',
+                    'arrived_at|Arrived at|datetime|h',
+                    'departed_at|Departed at|datetime|h',
+                    'total|Total price|money|lh',
+                    'commission|Agent commission|money|h',
+                    'cancel_reason|Cancellation reason|text|h',
+                    'cancel_fee|Cancellation fee|money|h',
+                    'cancelled_on|Cancelled on|date|h',
+                    'notes|Notes|textarea|',
+                ],
+            ],
+            'group_blocks' => [
+                'label' => 'Group Blocks', 'singular' => 'group block', 'screen' => 'mod_reservations', 'module' => 'reservations', 'feature' => 'group_blocks',
+                'title_field' => 'name', 'delete_approval' => false, 'offline' => false,
+                'needs_property' => true,
+                'check' => 'App\\Services\\ReservationService@checkBlock',
+                'used_by' => [['reservations', 'group_block', 'reservations']],
+                'rules' => ['end' => 'after_or_equal:start'],
+                'fields' => [
+                    'name|Group name|text|rl',
+                    'contact|Contact person|text|l',
+                    'phone|Phone|phone|',
+                    'email|E-mail|email|',
+                    'room_type|Room type|lookup|rl|room_types',
+                    'rooms|Rooms held per night|number|rl',
+                    'start|First night|date|rl',
+                    'end|Last night (included)|date|rl',
+                    'cutoff|Release date (rooms not picked up go back on sale after it)|date|l',
+                    'status|Status|select|rl|tentative=Tentative,definite=Definite,released=Released',
+                    'rate|Group rate per night (blank = normal rates)|money|',
+                    'notes|Notes|textarea|',
+                ],
+            ],
+            'waitlist' => [
+                'label' => 'Waitlist', 'singular' => 'waiting-list entry', 'screen' => 'mod_reservations', 'module' => 'reservations', 'feature' => 'waitlist',
+                'title_field' => 'guest_name', 'delete_approval' => false, 'offline' => false,
+                'needs_property' => true,
+                'rules' => ['check_out' => 'after:check_in'],
+                'links' => [['Match with free rooms', 'reservations.waitlist_match']],
+                'fields' => [
+                    'guest_name|Guest name|text|rl',
+                    'phone|Phone|phone|l',
+                    'email|E-mail|email|',
+                    'room_type|Room type wanted|lookup|rl|room_types',
+                    'check_in|Check-in date|date|rl',
+                    'check_out|Check-out date|date|rl',
+                    'adults|Adults|number|rl',
+                    'children|Children|number|',
+                    'status|Status|select|rl|waiting=Waiting,offered=Offered,converted=Booked,expired=Expired',
+                    'notes|Notes|textarea|',
+                ],
+            ],
+            'booking_engine' => [
+                'label' => 'Booking Engine Settings', 'singular' => 'setting', 'screen' => 'mod_reservations', 'module' => 'reservations', 'feature' => 'booking_engine_settings',
+                'title_field' => 'enabled', 'title_template' => 'Booking engine', 'delete_approval' => false, 'offline' => false,
+                'needs_property' => true, 'internal' => true,
+                'fields' => [
+                    'enabled|Accept online bookings|checkbox|',
+                    'window_days|How far ahead a guest may book (days)|number|',
+                    'min_nights|Fewest nights per online booking|number|',
+                    'max_nights|Most nights per online booking|number|',
+                    'default_plan|Rate plan offered online|lookup||rate_plans',
+                    'deposit_percent|Deposit asked for (%)|percent|',
+                    'hold_minutes|Hold an unpaid online booking for (minutes)|number|',
+                    'policy|Booking and cancellation policy shown to the guest|textarea|',
+                ],
+            ],
+            // ------------------------------------------------------------------ Guests & CRM (sub-phase 2.3)
+            'guests' => [
+                'label' => 'Guest Register', 'singular' => 'guest', 'screen' => 'mod_guests', 'module' => 'guests', 'feature' => 'guest_register',
+                'title_field' => 'full_name', 'delete_approval' => true, 'offline' => false,      // holds a sensitive field (ID number): never stored in the browser
+                'unique' => ['email'],
+                'prepare' => 'App\\Services\\GuestService@prepareGuest',
+                'show_extra' => 'guests._profile',
+                'used_by' => [['reservations', 'guest', 'reservations'], ['guest_preferences', 'guest', 'preferences'], ['consents', 'guest', 'consent records'], ['feedback', 'guest', 'feedback entries'], ['loyalty', 'guest', 'loyalty entries']],
+                'links' => [['Blacklist / VIP', 'guests.flags'], ['Loyalty balances', 'guests.loyalty']],
+                'fields' => [
+                    'full_name|Full name|text|rl',
+                    'phone|Phone|phone|l',
+                    'email|E-mail|email|l',
+                    'nationality|Nationality (2 letters)|country|l',
+                    'dob|Date of birth|date|',
+                    'gender|Gender|select||female=Female,male=Male,other=Other',
+                    'id_type|ID document|select||passport=Passport,national_id=National ID,driving_licence=Driving licence,other=Other',
+                    'id_number|ID / passport number|id_number|e',
+                    'address|Address|textarea|',
+                    'city|City|text|l',
+                    'company|Corporate account|lookup||corporate_accounts',
+                    'guest_status|Status|select|lh|normal=Normal,vip=VIP,blacklisted=Blacklisted',
+                    'flag_reason|Reason for the status|text|h',
+                    'flagged_on|Status set on|date|h',
+                    'notes|Notes|textarea|',
+                ],
+            ],
+            'corporate_accounts' => [
+                'label' => 'Corporate Accounts', 'singular' => 'corporate account', 'screen' => 'mod_guests', 'module' => 'guests', 'feature' => 'corporate_accounts',
+                'title_field' => 'name', 'delete_approval' => false, 'offline' => false,
+                'unique' => ['code'],
+                'used_by' => [['guests', 'company', 'guests'], ['reservations', 'corporate', 'reservations']],
+                'fields' => [
+                    'code|Code|text|rl',
+                    'name|Company name|text|rl',
+                    'contact|Contact person|text|l',
+                    'phone|Phone|phone|l',
+                    'email|E-mail|email|',
+                    'address|Address|textarea|',
+                    'tax_id|Tax or registration number|text|',
+                    'credit_limit|Credit limit|money|l',
+                    'payment_terms|Payment terms (days)|number|',
+                    'discount_percent|Agreed discount on room rates (%)|percent|l',
+                    'active|Active|checkbox|ld',
+                    'notes|Notes|textarea|',
+                ],
+            ],
+            'agents' => [
+                'label' => 'Agents', 'singular' => 'agent', 'screen' => 'mod_guests', 'module' => 'guests', 'feature' => 'agents',
+                'title_field' => 'name', 'delete_approval' => false, 'offline' => false,
+                'unique' => ['code'],
+                'used_by' => [['reservations', 'agent', 'reservations']],
+                'fields' => [
+                    'code|Code|text|rl',
+                    'name|Name|text|rl',
+                    'agent_type|Type|select|rl|travel_agent=Travel agent,tour_operator=Tour operator,online_agency=Online agency,corporate_booker=Corporate booker,other=Other',
+                    'contact|Contact person|text|l',
+                    'phone|Phone|phone|l',
+                    'email|E-mail|email|',
+                    'country|Country (2 letters)|country|',
+                    'commission_percent|Commission (%)|percent|l',
+                    'payment_terms|Payment terms (days)|number|',
+                    'active|Active|checkbox|ld',
+                    'notes|Notes|textarea|',
+                ],
+            ],
+            'guest_preferences' => [
+                'label' => 'Preferences', 'singular' => 'preference', 'screen' => 'mod_guests', 'module' => 'guests', 'feature' => 'preferences',
+                'title_field' => 'preference', 'title_template' => '{guest}: {preference}', 'delete_approval' => false, 'offline' => false,
+                'fields' => [
+                    'guest|Guest|lookup|rl|guests',
+                    'category|Kind|select|rl|room=Room,bed=Bed and bedding,pillow=Pillow,food=Food and drink,newspaper=Newspaper,transport=Transport,other=Other',
+                    'preference|Preference|text|rl',
+                    'notes|Notes|textarea|',
+                ],
+            ],
+            'consents' => [
+                'label' => 'Consents', 'singular' => 'consent record', 'screen' => 'mod_guests', 'module' => 'guests', 'feature' => 'consents',
+                'title_field' => 'consent_type', 'title_template' => '{guest}: {consent_type}', 'delete_approval' => false, 'offline' => false,
+                'fields' => [
+                    'guest|Guest|lookup|rl|guests',
+                    'consent_type|Consent for|select|rl|marketing_email=Marketing e-mail,marketing_sms=Marketing SMS,data_processing=Keeping my data,photo=Photos,third_party=Sharing with partners',
+                    'status|Decision|select|rl|given=Given,withdrawn=Withdrawn',
+                    'date|Date|date|rl',
+                    'method|How it was given|select|l|paper=Paper form,registration=Registration card,email=E-mail,verbal=Verbally,web=Website',
+                    'notes|Notes|textarea|',
+                ],
+            ],
+            'feedback' => [
+                'label' => 'Feedback & Reviews', 'singular' => 'review', 'screen' => 'mod_guests', 'module' => 'guests', 'feature' => 'feedback_reviews',
+                'title_field' => 'rating', 'title_template' => '{date}: {rating}/5', 'delete_approval' => false, 'offline' => false,
+                'needs_property' => true,
+                'rules' => ['rating' => 'between:1,5', 'cleanliness' => 'between:1,5', 'service' => 'between:1,5', 'location' => 'between:1,5', 'value' => 'between:1,5'],
+                'fields' => [
+                    'date|Date|date|rl',
+                    'guest|Guest (optional)|lookup|l|guests',
+                    'source|Where it came from|select|rl|in_person=In person,card=Comment card,email=E-mail,google=Google,tripadvisor=TripAdvisor,booking_site=Booking site,other=Other',
+                    'rating|Overall rating (1 to 5)|number|rl',
+                    'cleanliness|Cleanliness (1 to 5)|number|',
+                    'service|Service (1 to 5)|number|',
+                    'location|Location (1 to 5)|number|',
+                    'value|Value for money (1 to 5)|number|',
+                    'comments|What the guest said|textarea|',
+                    'status|Follow-up|select|rl|new=New,responded=Responded,resolved=Resolved',
+                    'response|Our reply or action|textarea|',
+                ],
+            ],
+            'folios' => [
+                'label' => 'Guest Folios', 'singular' => 'folio', 'screen' => 'mod_billing', 'module' => 'billing', 'feature' => 'guest_folios',
+                'title_field' => 'number', 'title_template' => '{number} - {guest_name}', 'delete_approval' => true, 'offline' => false,
+                'needs_property' => true,
+                'check' => 'App\\Services\\BillingService@blockForm',
+                'show_extra' => 'billing._folio',
+                'links' => [['Split windows', 'billing.windows']],
+                'fields' => [
+                    'number|Folio number|text|lh',
+                    'reservation|Reservation|lookup|lh|reservations',
+                    'guest_name|Guest|text|lh',
+                    'status|Status|select|lh|open=Open,closed=Closed',
+                    'closed_on|Closed on|date|h',
+                ],
+            ],
+            'folio_charges' => [
+                'label' => 'Folio Charges', 'singular' => 'charge', 'screen' => 'mod_billing', 'module' => 'billing', 'feature' => 'guest_folios',
+                'title_field' => 'description', 'delete_approval' => true, 'offline' => false,
+                'needs_property' => true, 'internal' => true,
+                'fields' => [
+                    'folio|Folio|lookup|lh|folios',
+                    'window|Window|select|lh|A=A,B=B,C=C,D=D',
+                    'date|Date|date|lh',
+                    'description|Description|text|lh',
+                    'category|Category|select|lh|room=Room,food=Food,minibar=Minibar,laundry=Laundry,phone=Phone,transport=Transport,tax=Tax,adjustment=Adjustment,other=Other',
+                    'amount|Amount|money|lh',
+                    'voided|Voided|checkbox|h',
+                    'void_reason|Void reason|text|h',
+                ],
+            ],
+            'payments' => [
+                'label' => 'Payments', 'singular' => 'payment', 'screen' => 'mod_billing', 'module' => 'billing', 'feature' => 'payments',
+                'title_field' => 'method', 'title_template' => '{kind} {amount} {method}', 'delete_approval' => true, 'offline' => false,
+                'needs_property' => true,
+                'check' => 'App\\Services\\BillingService@blockForm',
+                'fields' => [
+                    'folio|Folio|lookup|lh|folios',
+                    'window|Window|select|lh|A=A,B=B,C=C,D=D',
+                    'date|Date|date|lh',
+                    'kind|Type|select|lh|payment=Payment,refund=Refund',
+                    'method|Method|select|lh|cash=Cash,card=Card,bank=Bank transfer,cheque=Cheque,deposit=Deposit,other=Other',
+                    'amount|Amount|money|lh',
+                    'reference|Reference|text|lh',
+                ],
+            ],
+            'deposits' => [
+                'label' => 'Deposits', 'singular' => 'deposit', 'screen' => 'mod_billing', 'module' => 'billing', 'feature' => 'deposits',
+                'title_field' => 'amount', 'title_template' => '{reservation}: {amount}', 'delete_approval' => true, 'offline' => false,
+                'needs_property' => true,
+                'check' => 'App\\Services\\BillingService@checkDeposit', 'prepare' => 'App\\Services\\BillingService@prepareDeposit',
+                'show_extra' => 'billing._deposit',
+                'fields' => [
+                    'reservation|Reservation|lookup|rl|reservations',
+                    'amount|Amount|money|rl',
+                    'date|Date|date|rl',
+                    'method|Method|select|rl|cash=Cash,card=Card,bank=Bank transfer,cheque=Cheque,other=Other',
+                    'reference|Reference|text|l',
+                    'status|Status|select|lh|held=Held,applied=Applied to the folio,refunded=Refunded',
+                    'folio|Folio|lookup|h|folios',
+                    'applied_on|Applied on|date|h',
+                    'refunded_on|Refunded on|date|h',
+                    'notes|Notes|textarea|',
+                ],
+            ],
+            'invoices' => [
+                'label' => 'Invoices', 'singular' => 'invoice', 'screen' => 'mod_billing', 'module' => 'billing', 'feature' => 'invoices',
+                'title_field' => 'number', 'title_template' => '{number} - {guest_name}', 'delete_approval' => true, 'offline' => false,
+                'needs_property' => true,
+                'check' => 'App\\Services\\BillingService@blockForm',
+                'show_extra' => 'billing._invoice',
+                'fields' => [
+                    'number|Invoice number|text|lh',
+                    'folio|Folio|lookup|lh|folios',
+                    'window|Window|select|lh|A=A,B=B,C=C,D=D',
+                    'date|Date|date|lh',
+                    'guest_name|Billed to|text|lh',
+                    'reservation_number|Reservation|text|h',
+                    'total|Total|money|lh',
+                    'credited|Credited|money|h',
+                ],
+            ],
+            'credit_notes' => [
+                'label' => 'Credit Notes', 'singular' => 'credit note', 'screen' => 'mod_billing', 'module' => 'billing', 'feature' => 'credit_notes',
+                'title_field' => 'number', 'title_template' => '{number} - {invoice}', 'delete_approval' => true, 'offline' => false,
+                'needs_property' => true,
+                'check' => 'App\\Services\\BillingService@blockForm',
+                'fields' => [
+                    'number|Credit note number|text|lh',
+                    'invoice|Invoice|lookup|lh|invoices',
+                    'date|Date|date|lh',
+                    'amount|Amount|money|lh',
+                    'reason|Reason|text|lh',
+                ],
+            ],
+            'registration_cards' => [
+                'label' => 'Registration Cards', 'singular' => 'registration card', 'screen' => 'mod_front_desk', 'module' => 'front_desk', 'feature' => 'registration_cards',
+                'title_field' => 'guest_name', 'title_template' => '{guest_name} - {signed_on}', 'delete_approval' => false, 'offline' => false,
+                'needs_property' => true,
+                'fields' => [
+                    'reservation|Reservation|lookup|lh|reservations',
+                    'guest_name|Guest name|text|rl',
+                    'nationality|Nationality (2 letters)|country|rl',
+                    'id_type|ID type|select|l|passport=Passport,national_id=National ID,driving_licence=Driving licence,other=Other',
+                    'id_number|ID / passport number|id_number|e',
+                    'address|Home address|textarea|',
+                    'purpose|Purpose of visit|select||leisure=Leisure,business=Business,family=Family or friends,medical=Medical,other=Other',
+                    'companions|Accompanying guests (names)|textarea|',
+                    'vehicle|Vehicle plate|text|',
+                    'signed_name|Guest signature (typed name)|signature_name|rl',
+                    'signed_on|Signed on|date|rl',
+                ],
+            ],
+            'shift_handovers' => [
+                'label' => 'Shift Handover', 'singular' => 'handover', 'screen' => 'mod_front_desk', 'module' => 'front_desk', 'feature' => 'shift_handover',
+                'title_field' => 'date', 'title_template' => '{date} - {shift}', 'delete_approval' => false, 'offline' => false,
+                'needs_property' => true,
+                'prepare' => 'App\\Services\\FrontDeskService@prepareHandover',
+                'show_extra' => 'front_desk._handover',
+                'fields' => [
+                    'shift|Shift|select|rl|morning=Morning,evening=Evening,night=Night',
+                    'date|Date|date|rl',
+                    'handed_to|Handed over to (name)|text|l',
+                    'cash_in_drawer|Cash in drawer|money|',
+                    'pending_tasks|Pending tasks|textarea|',
+                    'notes|Notes|textarea|',
+                    'status|Status|select|lh|open=Open,acknowledged=Acknowledged',
+                    'acknowledged_by|Acknowledged by|text|h',
+                    'acknowledged_on|Acknowledged on|datetime|h',
+                ],
+            ],
+            'night_audits' => [
+                'label' => 'Night Audits', 'singular' => 'night audit', 'screen' => 'mod_front_desk', 'module' => 'front_desk', 'feature' => 'night_audit',
+                'title_field' => 'day', 'delete_approval' => false, 'offline' => false,
+                'needs_property' => true, 'internal' => true,
+                'fields' => [
+                    'day|Business day|date|rlh',
+                ],
+            ],
+            'loyalty' => [
+                'label' => 'Loyalty', 'singular' => 'loyalty entry', 'screen' => 'mod_guests', 'module' => 'guests', 'feature' => 'loyalty',
+                'title_field' => 'points', 'title_template' => '{guest}: {points}', 'delete_approval' => false, 'offline' => false,
+                'check' => 'App\\Services\\GuestService@checkLoyalty',
+                'links' => [['Balances and tiers', 'guests.loyalty']],
+                'fields' => [
+                    'guest|Guest|lookup|rl|guests',
+                    'date|Date|date|rl',
+                    'points|Points (minus = used)|number|rl',
+                    'reason|Reason|text|rl',
+                ],
+            ],
+        ];
+    }
+
+    /** Address of the list page of a register (the route name is built in a variable so the code check can follow it). */
+    public static function url(string $key): string
+    {
+        $name = 'reg.' . $key . '.index';
+        return route($name);
+    }
+
+    public static function has(string $key): bool
+    {
+        return isset(self::all()[$key]);
+    }
+
+    public static function get(string $key): array
+    {
+        $r = self::all()[$key] ?? null;
+        if ($r === null) {
+            throw new \InvalidArgumentException('Unknown register: ' . $key);
+        }
+        $r['key'] = $key;
+        $r['parsed'] = FormSpec::parse($r['fields']);
+        $r['has_sensitive'] = (bool) array_filter($r['parsed'], fn ($f) => $f['sensitive']);
+        if ($r['has_sensitive']) {
+            $r['offline'] = false;    // standing rule: sensitive values are never kept in the browser outbox
+        }
+        return $r;
+    }
+}
+ST_EOF, 'Registers: Guest Folios, Folio Charges, Payments, Deposits, Invoices, Credit Notes');
+
+    dah_put('app/Services/BillingService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Record;
+use App\Models\User;
+use App\Support\Money;
+use App\Support\TenantContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Rules of Billing and Folio. All money is whole minor units (cents).
+ *
+ *  - One FOLIO per reservation (made the first time it is opened or charged). Charges and payments sit in WINDOWS A to D
+ *    (A = the guest, B to D = for example the company or a sharing guest). A window's balance = charges - payments.
+ *  - The night audit posts the room charge of the closed night to the folio of every in-house guest (once per night).
+ *  - A folio can only be CLOSED after the guest has checked out and every window has a balance of zero. Closing writes one invoice
+ *    per window that has charges. A closed folio and an invoice are never changed: a mistake is corrected with a CREDIT NOTE.
+ *  - A guest cannot be checked out while a window of the folio is not settled (balance not zero).
+ *  - A DEPOSIT is money taken before or during the stay; applying it makes a payment (method "deposit") on window A.
+ *  - Refunds (payments with kind "refund") and credit notes are a manager's decision (permission "approve").
+ * Records of charges, payments, invoices and credit notes are written by the program only; the forms of those registers refuse input.
+ */
+class BillingService
+{
+    public const WINDOWS = ['A', 'B', 'C', 'D'];
+    public const METHODS = ['cash', 'card', 'bank', 'cheque', 'deposit', 'other'];
+    public const CATEGORIES = ['room', 'food', 'minibar', 'laundry', 'phone', 'transport', 'tax', 'adjustment', 'other'];
+
+    private function fail(string $message): never
+    {
+        throw new \InvalidArgumentException($message);
+    }
+
+    private function today(?User $by = null): string
+    {
+        return app(FrontDeskService::class)->today($by);
+    }
+
+    /** Writes one record straight into a register (the form rules do not apply to program-made records). */
+    private function make(string $register, string $propertyId, array $data, string $title): Record
+    {
+        $rec = new Record(['title' => mb_substr($title, 0, 190), 'data' => $data, 'search_text' => mb_strtolower(mb_substr($title, 0, 190))]);
+        $rec->register = $register;
+        $rec->property_id = $propertyId;
+        $rec->save();
+        app(AuditService::class)->log('record.created', $rec, ['register' => $register, 'fields' => array_keys($data)], app(TenantContext::class)->accountId(), $propertyId);
+        app(RecordService::class)->flushCache();
+        return $rec;
+    }
+
+    private function touch(Record $rec, array $changes, string $register, string $action): void
+    {
+        $rec->fill(['data' => array_merge((array) $rec->data, $changes)])->save();
+        app(AuditService::class)->log('record.updated', $rec, ['register' => $register, 'fields' => array_keys($changes), 'action' => $action], app(TenantContext::class)->accountId(), $rec->property_id);
+        app(RecordService::class)->flushCache();
+    }
+
+    private function number(string $register, string $prefix): string
+    {
+        $n = Record::withTrashed()->where('register', $register)->count() + 1;
+        do {
+            $number = $prefix . str_pad((string) $n, 6, '0', STR_PAD_LEFT);
+            $n++;
+        } while (Record::withTrashed()->where('register', $register)->where('data->number', $number)->exists());
+        return $number;
+    }
+
+    public function money(int $minor): string
+    {
+        return Money::format($minor, app(RecordService::class)->currency());
+    }
+
+    /** Hook of the registers that are written by the program only. */
+    public function blockForm(array $clean, ?Record $ignore): void
+    {
+        throw ValidationException::withMessages(['property' => 'These records are made by the program (from the folio page), not typed in here.']);
+    }
+
+    /* ------------------------------ folios ------------------------------ */
+
+    public function folioOf(Record $res): ?Record
+    {
+        return Record::query()->where('register', 'folios')->where('data->reservation', (string) $res->id)->first();
+    }
+
+    public function folioFor(Record $res): Record
+    {
+        $f = $this->folioOf($res);
+        if ($f) {
+            return $f;
+        }
+        $d = (array) $res->data;
+        $number = $this->number('folios', 'F');
+        return $this->make('folios', (string) $res->property_id, [
+            'number' => $number, 'reservation' => (string) $res->id, 'guest_name' => (string) ($d['guest_name'] ?? ''), 'status' => 'open',
+        ], $number . ' - ' . ($d['guest_name'] ?? ''));
+    }
+
+    /** @return array<int,Record> charges that count (not voided), oldest first */
+    public function charges(Record $folio): array
+    {
+        return Record::query()->where('register', 'folio_charges')->where('data->folio', (string) $folio->id)
+            ->orderBy('data->date')->orderBy('created_at')->get()->filter(fn ($c) => empty($c->data['voided']))->values()->all();
+    }
+
+    /** @return array<int,Record> all charges including voided ones */
+    public function allCharges(Record $folio): array
+    {
+        return Record::query()->where('register', 'folio_charges')->where('data->folio', (string) $folio->id)
+            ->orderBy('data->date')->orderBy('created_at')->get()->all();
+    }
+
+    public function payments(Record $folio): array
+    {
+        return Record::query()->where('register', 'payments')->where('data->folio', (string) $folio->id)
+            ->orderBy('data->date')->orderBy('created_at')->get()->all();
+    }
+
+    /** Signed amount of a payment record: a refund is minus. */
+    private function signed(Record $p): int
+    {
+        return (($p->data['kind'] ?? 'payment') === 'refund' ? -1 : 1) * (int) ($p->data['amount'] ?? 0);
+    }
+
+    /** @return array{charges:array,paid:array,balance:array,total:int,paid_total:int,due:int} per window A to D and in all */
+    public function totals(Record $folio): array
+    {
+        $c = $p = array_fill_keys(self::WINDOWS, 0);
+        foreach ($this->charges($folio) as $x) {
+            $c[$x->data['window'] ?? 'A'] += (int) $x->data['amount'];
+        }
+        foreach ($this->payments($folio) as $x) {
+            $p[$x->data['window'] ?? 'A'] += $this->signed($x);
+        }
+        $b = [];
+        foreach (self::WINDOWS as $w) {
+            $b[$w] = $c[$w] - $p[$w];
+        }
+        return ['charges' => $c, 'paid' => $p, 'balance' => $b, 'total' => array_sum($c), 'paid_total' => array_sum($p), 'due' => array_sum($b)];
+    }
+
+    /** Windows of the reservation's folio that are not settled: window => balance. Empty when there is no folio. */
+    public function unsettled(Record $res): array
+    {
+        $f = $this->folioOf($res);
+        return $f ? array_filter($this->totals($f)['balance'], fn ($v) => $v !== 0) : [];
+    }
+
+    private function mustBeOpen(Record $folio): void
+    {
+        if (($folio->data['status'] ?? 'open') !== 'open') {
+            $this->fail('This folio is closed: it cannot be changed. Use a credit note on the invoice to correct it.');
+        }
+    }
+
+    private function window(string $w): string
+    {
+        $w = strtoupper(trim($w));
+        if (!in_array($w, self::WINDOWS, true)) {
+            $this->fail('Choose window A, B, C or D.');
+        }
+        return $w;
+    }
+
+    private function dateOk(string $d): string
+    {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) || strtotime($d) === false) {
+            $this->fail('Write the date as year-month-day.');
+        }
+        return $d;
+    }
+
+    public function postCharge(Record $folio, string $window, string $description, string $category, int $amount, ?string $date, ?User $by = null, ?string $night = null): Record
+    {
+        $this->mustBeOpen($folio);
+        $window = $this->window($window);
+        $description = trim($description);
+        if ($description === '') {
+            $this->fail('Write what the charge is for.');
+        }
+        if (!in_array($category, self::CATEGORIES, true)) {
+            $this->fail('Choose a category.');
+        }
+        if ($amount === 0) {
+            $this->fail('The amount cannot be zero.');
+        }
+        if ($amount < 0 && $category !== 'adjustment') {
+            $this->fail('A minus amount is only allowed as an "adjustment" (a discount).');
+        }
+        $data = [
+            'folio' => (string) $folio->id, 'window' => $window, 'date' => $this->dateOk($date ?: $this->today($by)), 'description' => mb_substr($description, 0, 190),
+            'category' => $category, 'amount' => $amount, 'voided' => false,
+        ];
+        if ($night !== null) {
+            $data['night'] = $night;
+        }
+        return $this->make('folio_charges', (string) $folio->property_id, $data, $description);
+    }
+
+    public function pay(Record $folio, string $window, string $kind, string $method, int $amount, string $reference = '', ?string $date = null, ?User $by = null): Record
+    {
+        $this->mustBeOpen($folio);
+        $window = $this->window($window);
+        if (!in_array($kind, ['payment', 'refund'], true)) {
+            $this->fail('Choose payment or refund.');
+        }
+        if (!in_array($method, self::METHODS, true)) {
+            $this->fail('Choose how it was paid.');
+        }
+        if ($amount <= 0) {
+            $this->fail('The amount must be more than zero.');
+        }
+        if ($kind === 'refund') {
+            $paid = $this->totals($folio)['paid'][$window];
+            if ($amount > $paid) {
+                $this->fail('Only ' . $this->money(max(0, $paid)) . ' was paid in window ' . $window . ': you cannot refund more.');
+            }
+        }
+        return $this->make('payments', (string) $folio->property_id, [
+            'folio' => (string) $folio->id, 'window' => $window, 'date' => $this->dateOk($date ?: $this->today($by)), 'kind' => $kind,
+            'method' => $method, 'amount' => $amount, 'reference' => mb_substr(trim($reference), 0, 190),
+        ], ucfirst($kind) . ' ' . $this->money($amount) . ' ' . $method);
+    }
+
+    public function moveCharge(Record $folio, Record $charge, string $window): void
+    {
+        $this->mustBeOpen($folio);
+        $window = $this->window($window);
+        if ((string) ($charge->data['folio'] ?? '') !== (string) $folio->id || !empty($charge->data['voided'])) {
+            $this->fail('This charge is not on the folio.');
+        }
+        if (($charge->data['window'] ?? 'A') === $window) {
+            $this->fail('The charge is already in window ' . $window . '.');
+        }
+        $this->touch($charge, ['window' => $window], 'folio_charges', 'move_window');
+    }
+
+    public function voidCharge(Record $folio, Record $charge, string $reason): void
+    {
+        $this->mustBeOpen($folio);
+        $reason = trim($reason);
+        if ($reason === '') {
+            $this->fail('Write the reason for voiding the charge.');
+        }
+        if ((string) ($charge->data['folio'] ?? '') !== (string) $folio->id || !empty($charge->data['voided'])) {
+            $this->fail('This charge is not on the folio or is already voided.');
+        }
+        $this->touch($charge, ['voided' => true, 'void_reason' => mb_substr($reason, 0, 190)], 'folio_charges', 'void');
+    }
+
+    /** Room charge of one closed night for every in-house guest of the property (once per night). @return int charges posted */
+    public function postRoomCharges(string $propertyId, string $day, ?User $by = null): int
+    {
+        $posted = 0;
+        $res = app(ReservationService::class);
+        $rows = Record::query()->where('register', 'reservations')->where('property_id', $propertyId)->where('data->status', 'checked_in')
+            ->where('data->check_in', '<=', $day)->where('data->check_out', '>', $day)->get();
+        foreach ($rows as $r) {
+            $folio = $this->folioFor($r);
+            if (($folio->data['status'] ?? 'open') !== 'open') {
+                continue;
+            }
+            $exists = Record::query()->where('register', 'folio_charges')->where('data->folio', (string) $folio->id)->where('data->night', $day)->exists();
+            if ($exists) {
+                continue;
+            }
+            $d = (array) $r->data;
+            $q = $res->quote($d, $propertyId);
+            $amount = null;
+            foreach (($q['nights'] ?? []) as $n) {
+                if (($n['date'] ?? '') === $day) {
+                    $amount = (int) $n['amount'];
+                }
+            }
+            if ($amount === null) {
+                $nights = max(1, (int) ((strtotime((string) $d['check_out']) - strtotime((string) $d['check_in'])) / 86400));
+                $amount = intdiv(2 * (int) ($d['total'] ?? 0) + $nights, 2 * $nights);
+            }
+            if ($amount === 0) {
+                continue;
+            }
+            $this->postCharge($folio, 'A', 'Room ' . app(RecordService::class)->titleOf('rooms', $d['room'] ?? null) . ' - night of ' . $day, 'room', $amount, $day, $by, $day);
+            $posted++;
+        }
+        return $posted;
+    }
+
+    /* ------------------------------ closing and invoices ------------------------------ */
+
+    /** @return array<int,Record> the invoices written */
+    public function closeFolio(Record $folio, ?User $by = null): array
+    {
+        $this->mustBeOpen($folio);
+        $res = Record::query()->where('register', 'reservations')->find($folio->data['reservation'] ?? '');
+        if (!$res || ($res->data['status'] ?? '') !== 'checked_out') {
+            $this->fail('Check the guest out first: a folio is closed after the stay.');
+        }
+        $t = $this->totals($folio);
+        $open = array_filter($t['balance'], fn ($v) => $v !== 0);
+        if ($open) {
+            $this->fail('Window ' . implode(', ', array_keys($open)) . ' is not settled (' . implode(', ', array_map(fn ($w, $v) => $w . ': ' . $this->money($v), array_keys($open), $open)) . '). Take the payment or move the charges first.');
+        }
+        $today = $this->today($by);
+        return DB::transaction(function () use ($folio, $res, $t, $today) {
+            $out = [];
+            foreach (self::WINDOWS as $w) {
+                $lines = [];
+                foreach ($this->charges($folio) as $c) {
+                    if (($c->data['window'] ?? 'A') === $w) {
+                        $lines[] = ['date' => $c->data['date'], 'description' => $c->data['description'], 'category' => $c->data['category'], 'amount' => (int) $c->data['amount']];
+                    }
+                }
+                if (!$lines || $t['charges'][$w] === 0) {
+                    continue;
+                }
+                $number = $this->number('invoices', 'I');
+                $bill = ($w !== 'A' && !empty($res->data['corporate'])) ? app(RecordService::class)->titleOf('corporate_accounts', $res->data['corporate']) : (string) ($res->data['guest_name'] ?? '');
+                $out[] = $this->make('invoices', (string) $folio->property_id, [
+                    'number' => $number, 'folio' => (string) $folio->id, 'window' => $w, 'date' => $today, 'total' => $t['charges'][$w], 'credited' => 0,
+                    'guest_name' => $bill, 'reservation_number' => (string) ($res->data['number'] ?? ''), 'lines' => $lines,
+                ], $number . ' - ' . $bill);
+            }
+            $this->touch($folio, ['status' => 'closed', 'closed_on' => $today], 'folios', 'close');
+            return $out;
+        });
+    }
+
+    public function creditNote(Record $invoice, int $amount, string $reason, ?User $by = null): Record
+    {
+        $reason = trim($reason);
+        if ($reason === '') {
+            $this->fail('Write the reason for the credit note.');
+        }
+        if ($amount <= 0) {
+            $this->fail('The amount must be more than zero.');
+        }
+        $left = (int) $invoice->data['total'] - (int) ($invoice->data['credited'] ?? 0);
+        if ($amount > $left) {
+            $this->fail('At most ' . $this->money($left) . ' is left to credit on this invoice.');
+        }
+        return DB::transaction(function () use ($invoice, $amount, $reason, $by) {
+            $number = $this->number('credit_notes', 'C');
+            $note = $this->make('credit_notes', (string) $invoice->property_id, [
+                'number' => $number, 'invoice' => (string) $invoice->id, 'date' => $this->today($by), 'amount' => $amount, 'reason' => mb_substr($reason, 0, 190),
+            ], $number . ' - ' . ($invoice->data['number'] ?? ''));
+            $this->touch($invoice, ['credited' => (int) ($invoice->data['credited'] ?? 0) + $amount], 'invoices', 'credit');
+            return $note;
+        });
+    }
+
+    /* ------------------------------ deposits ------------------------------ */
+
+    public function checkDeposit(array $clean, ?Record $ignore): void
+    {
+        if ($ignore && ($ignore->data['status'] ?? 'held') !== 'held') {
+            throw ValidationException::withMessages(['amount' => 'This deposit is ' . ($ignore->data['status'] ?? '') . ': it cannot be changed.']);
+        }
+        if ($ignore === null || (string) ($clean['reservation'] ?? '') !== (string) ($ignore->data['reservation'] ?? '')) {
+            $r = Record::query()->where('register', 'reservations')->find($clean['reservation'] ?? '');
+            if (!$r || !in_array($r->data['status'] ?? '', ReservationService::HOLDING, true)) {
+                throw ValidationException::withMessages(['reservation' => 'A deposit needs a reservation that is tentative, confirmed or in-house.']);
+            }
+        }
+        if (Money::toMinor((string) ($clean['amount'] ?? '0'), app(RecordService::class)->currency()) <= 0) {
+            throw ValidationException::withMessages(['amount' => 'The amount must be more than zero.']);
+        }
+    }
+
+    public function prepareDeposit(array $data, ?Record $rec, User $by): array
+    {
+        if ($rec === null) {
+            $data['status'] = 'held';
+        }
+        return $data;
+    }
+
+    public function applyDeposit(Record $dep, ?User $by = null): Record
+    {
+        if (($dep->data['status'] ?? '') !== 'held') {
+            $this->fail('This deposit is ' . ($dep->data['status'] ?? '') . ': only a held deposit can be applied.');
+        }
+        $res = Record::query()->where('register', 'reservations')->find($dep->data['reservation'] ?? '');
+        if (!$res || !in_array($res->data['status'] ?? '', ['confirmed', 'checked_in'], true)) {
+            $this->fail('A deposit is applied while the reservation is confirmed or the guest is in-house.');
+        }
+        return DB::transaction(function () use ($dep, $res, $by) {
+            $folio = $this->folioFor($res);
+            $pay = $this->pay($folio, 'A', 'payment', 'deposit', (int) $dep->data['amount'], (string) ($dep->data['reference'] ?? ''), null, $by);
+            $this->touch($dep, ['status' => 'applied', 'folio' => (string) $folio->id, 'applied_on' => $this->today($by)], 'deposits', 'apply');
+            return $pay;
+        });
+    }
+
+    public function refundDeposit(Record $dep, ?User $by = null): void
+    {
+        if (($dep->data['status'] ?? '') !== 'held') {
+            $this->fail('This deposit is ' . ($dep->data['status'] ?? '') . ': only a held deposit can be refunded.');
+        }
+        $this->touch($dep, ['status' => 'refunded', 'refunded_on' => $this->today($by)], 'deposits', 'refund');
+    }
+
+    /* ------------------------------ statements ------------------------------ */
+
+    /** Folios of the reservations linked to a corporate account or an agent: rows and the total still to collect. */
+    public function statement(string $type, string $id): array
+    {
+        $field = $type === 'agent' ? 'agent' : 'corporate';
+        $rows = [];
+        $due = 0;
+        foreach (Record::query()->where('register', 'reservations')->where('data->' . $field, $id)->orderByDesc('data->check_in')->limit(300)->get() as $r) {
+            $f = $this->folioOf($r);
+            $t = $f ? $this->totals($f) : null;
+            $d = (array) $r->data;
+            $rows[] = [
+                'id' => (string) $r->id, 'number' => (string) ($d['number'] ?? ''), 'guest' => (string) ($d['guest_name'] ?? ''), 'in' => (string) ($d['check_in'] ?? ''),
+                'out' => (string) ($d['check_out'] ?? ''), 'status' => (string) ($d['status'] ?? ''), 'folio' => $f ? (string) $f->id : null,
+                'folio_status' => $f ? (string) ($f->data['status'] ?? '') : '-', 'charges' => $t['total'] ?? 0, 'paid' => $t['paid_total'] ?? 0, 'due' => $t['due'] ?? 0,
+                'commission' => $field === 'agent' ? (int) ($d['commission'] ?? 0) : 0,
+            ];
+            $due += $t['due'] ?? 0;
+        }
+        return ['rows' => $rows, 'due' => $due, 'commission' => array_sum(array_column($rows, 'commission'))];
+    }
+}
+ST_EOF, 'Service: folios, windows, charges, payments, deposits, invoices, credit notes, statements');
+
+    dah_put('app/Services/FrontDeskService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Record;
+use App\Models\User;
+use App\Support\Registers;
+use App\Support\TenantContext;
+use DateTimeImmutable;
+use DateTimeZone;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Rules of the Front Desk (arrivals, check-in, check-out, room move, walk-in, night audit, shift handover).
+ *
+ *  - "Today" is the business date in the time zone of the person (their own, else the property's, else the chain's, else UTC).
+ *  - Check-in: a CONFIRMED reservation, on or after its arrival date and before its departure date, into a room of the booked type that is
+ *    sellable (not out of order / out of service), clean or inspected (a dirty room only with a manager's approval) and not occupied.
+ *    A registration card (nationality, ID, signature) is written in the same step.
+ *  - Check-out: the reservation becomes "checked out", the room becomes DIRTY (housekeeping cleans it), and loyalty points are earned
+ *    (assumption, confirm please: 10 points per night stayed when the reservation has a guest profile). An early departure is allowed.
+ *  - Room move: only for a guest who is in-house; the new room must be free and clean; the old room becomes dirty; every move is kept in the
+ *    reservation's room history with its reason. The price is not changed by a move.
+ *  - Night audit: closes the business day one day at a time, in order and posts the room charge of the night to every in-house folio. It is blocked while a guest who should have left is still in-house,
+ *    and while arrivals of that day are unresolved (unless the person chooses to mark them as no-shows).
+ *  - Shift handover: written by one shift, acknowledged by a DIFFERENT person.
+ */
+class FrontDeskService
+{
+    public const POINTS_PER_NIGHT = 10;
+    public const UNSELLABLE = ['out_of_order', 'out_of_service'];
+
+    /** The business date (Y-m-d) in the time zone of the person. */
+    public function today(?User $user = null): string
+    {
+        return $this->now($user)->format('Y-m-d');
+    }
+
+    /** Now, as the text a date-time field keeps (Y-m-dTH:i). */
+    public function stamp(?User $user = null): string
+    {
+        return $this->now($user)->format('Y-m-d\TH:i');
+    }
+
+    private function now(?User $user = null): DateTimeImmutable
+    {
+        $user = $user ?? Auth::user();
+        try {
+            $tz = new DateTimeZone(app(FormatService::class)->zoneFor($user));
+        } catch (\Throwable $e) {
+            $tz = new DateTimeZone('UTC');
+        }
+        return new DateTimeImmutable('now', $tz);
+    }
+
+    private function res(): ReservationService
+    {
+        return app(ReservationService::class);
+    }
+
+    private function fail(string $field, string $message): never
+    {
+        throw ValidationException::withMessages([$field => $message]);
+    }
+
+    private function nightsBetween(string $in, string $out): int
+    {
+        $a = new DateTimeImmutable($in, new DateTimeZone('UTC'));
+        $b = new DateTimeImmutable($out, new DateTimeZone('UTC'));
+        return max(0, (int) $a->diff($b)->format('%r%a'));
+    }
+
+    /* ------------------------------ lists ------------------------------ */
+
+    private function row(Record $r): array
+    {
+        $d = (array) $r->data;
+        $records = app(RecordService::class);
+        return [
+            'id' => (string) $r->id, 'number' => (string) ($d['number'] ?? ''), 'guest' => (string) ($d['guest_name'] ?? ''),
+            'status' => (string) ($d['status'] ?? ''), 'in' => (string) ($d['check_in'] ?? ''), 'out' => (string) ($d['check_out'] ?? ''),
+            'type' => $records->titleOf('room_types', $d['room_type'] ?? null),
+            'room' => !empty($d['room']) ? $records->titleOf('rooms', $d['room']) : '',
+            'heads' => (int) ($d['adults'] ?? 0) + (int) ($d['children'] ?? 0), 'total' => (int) ($d['total'] ?? 0),
+            'phone' => (string) ($d['phone'] ?? ''), 'arrived' => (string) ($d['arrived_at'] ?? ''), 'departed' => (string) ($d['departed_at'] ?? ''),
+        ];
+    }
+
+    private function q()
+    {
+        return Record::query()->where('register', 'reservations');
+    }
+
+    /** Guests expected on $day (and, for today, the late ones whose arrival date has passed), plus the ones already in. */
+    public function arrivals(string $day, string $today): array
+    {
+        $rows = [];
+        $q = $this->q()->whereIn('data->status', ['tentative', 'confirmed']);
+        $day === $today ? $q->where('data->check_in', '<=', $day) : $q->where('data->check_in', $day);
+        foreach ($q->orderBy('data->check_in')->orderBy('title')->limit(500)->get() as $r) {
+            $row = $this->row($r);
+            $row['state'] = $row['in'] < $day ? 'late' : 'expected';
+            $rows[] = $row;
+        }
+        foreach ($this->q()->whereIn('data->status', ['checked_in', 'checked_out'])->where('data->check_in', $day)->orderBy('title')->limit(500)->get() as $r) {
+            $row = $this->row($r);
+            $row['state'] = 'arrived';
+            $rows[] = $row;
+        }
+        return $rows;
+    }
+
+    /** Guests due to leave on $day (and, for today, the ones who should have left already), plus the ones already gone. */
+    public function departures(string $day, string $today): array
+    {
+        $rows = [];
+        $q = $this->q()->where('data->status', 'checked_in');
+        $day === $today ? $q->where('data->check_out', '<=', $day) : $q->where('data->check_out', $day);
+        foreach ($q->orderBy('data->check_out')->orderBy('title')->limit(500)->get() as $r) {
+            $row = $this->row($r);
+            $row['state'] = $row['out'] < $day ? 'overdue' : 'due';
+            $rows[] = $row;
+        }
+        foreach ($this->q()->where('data->status', 'checked_out')->where('data->departed_at', 'like', $day . '%')->orderBy('title')->limit(500)->get() as $r) {
+            $row = $this->row($r);
+            $row['state'] = 'left';
+            $rows[] = $row;
+        }
+        return $rows;
+    }
+
+    public function inHouse(): array
+    {
+        $rows = [];
+        foreach ($this->q()->where('data->status', 'checked_in')->orderBy('title')->limit(500)->get() as $r) {
+            $rows[] = $this->row($r);
+        }
+        return $rows;
+    }
+
+    /** Search page of check-in / check-out / room move: reservations of one status whose number, guest or room matches the text. */
+    public function find(string $mode, string $text, string $today): array
+    {
+        $text = mb_strtolower(trim($text));
+        $q = $this->q();
+        if ($mode === 'check_in') {
+            $q->where('data->status', 'confirmed')->where('data->check_in', '<=', $today)->where('data->check_out', '>', $today);
+        } else {
+            $q->where('data->status', 'checked_in');
+        }
+        $rows = [];
+        foreach ($q->orderBy('data->check_in')->orderBy('title')->limit(500)->get() as $r) {
+            $row = $this->row($r);
+            if ($text !== '' && strpos(mb_strtolower($row['number'] . ' ' . $row['guest'] . ' ' . $row['room']), $text) === false) {
+                continue;
+            }
+            $rows[] = $row;
+        }
+        return $rows;
+    }
+
+    /* ------------------------------ rooms ------------------------------ */
+
+    /** The room of this property, or a ValidationException. */
+    private function roomOf(string $roomId, string $propertyId, string $field): Record
+    {
+        $room = Record::query()->where('register', 'rooms')->where('property_id', $propertyId)->find($roomId);
+        if (!$room) {
+            $this->fail($field, 'Choose a room of this property.');
+        }
+        return $room;
+    }
+
+    /** The in-house reservation that uses this room right now, other than $ignoreId. */
+    public function occupant(string $roomId, ?string $ignoreId = null): ?Record
+    {
+        $q = $this->q()->where('data->status', 'checked_in')->where('data->room', $roomId);
+        if ($ignoreId !== null) {
+            $q->where('id', '!=', $ignoreId);
+        }
+        return $q->first();
+    }
+
+    /** Rooms the guest could be given: room id => [number, status, occupied, type id, usable]. */
+    public function roomChoices(string $propertyId, ?string $typeId, ?string $ignoreId = null): array
+    {
+        $out = [];
+        $q = Record::query()->where('register', 'rooms')->where('property_id', $propertyId);
+        if ($typeId !== null) {
+            $q->where('data->room_type', $typeId);
+        }
+        $taken = [];
+        foreach ($this->q()->where('property_id', $propertyId)->where('data->status', 'checked_in')->get(['id', 'data']) as $r) {
+            if (!empty($r->data['room'])) {
+                $taken[(string) $r->data['room']] = (string) $r->id;
+            }
+        }
+        foreach ($q->orderBy('title')->limit(500)->get() as $room) {
+            $d = (array) $room->data;
+            $status = (string) ($d['status'] ?? 'clean');
+            $occ = isset($taken[(string) $room->id]) && (string) $taken[(string) $room->id] !== (string) $ignoreId;
+            $out[(string) $room->id] = [
+                'number' => (string) $room->title, 'status' => $status, 'occupied' => $occ, 'type' => (string) ($d['room_type'] ?? ''),
+                'usable' => !$occ && !in_array($status, self::UNSELLABLE, true),
+            ];
+        }
+        return $out;
+    }
+
+    /** The room must be usable now. A dirty room needs $override (a manager's approval). */
+    private function mustBeReady(Record $room, bool $override, string $field, ?string $ignoreResId = null): void
+    {
+        $status = (string) ($room->data['status'] ?? 'clean');
+        if (in_array($status, self::UNSELLABLE, true)) {
+            $this->fail($field, 'Room ' . $room->title . ' is ' . str_replace('_', ' ', $status) . ' and cannot be given to a guest.');
+        }
+        $by = $this->occupant((string) $room->id, $ignoreResId);
+        if ($by) {
+            $this->fail($field, 'Room ' . $room->title . ' is occupied by ' . ($by->data['guest_name'] ?? 'another guest') . ' (' . ($by->data['number'] ?? '') . ').');
+        }
+        if (!in_array($status, ['clean', 'inspected'], true) && !$override) {
+            $this->fail($field, 'Room ' . $room->title . ' is not clean yet (' . $status . '). Choose a clean room, or ask a manager to approve a dirty room.');
+        }
+    }
+
+    private function setRoomStatus(?string $roomId, string $status): void
+    {
+        if (!$roomId) {
+            return;
+        }
+        $room = Record::query()->where('register', 'rooms')->find($roomId);
+        if ($room && !in_array($room->data['status'] ?? '', self::UNSELLABLE, true)) {
+            $room->fill(['data' => array_merge((array) $room->data, ['status' => $status])])->save();
+            app(AuditService::class)->log('record.updated', $room, ['register' => 'rooms', 'fields' => ['status'], 'action' => 'front_desk'], app(TenantContext::class)->accountId(), $room->property_id);
+            app(RecordService::class)->flushCache();
+        }
+    }
+
+    /* ------------------------------ check-in ------------------------------ */
+
+    /** The stored ID number of the guest profile (kept encrypted), or ''. */
+    private function storedId(array $d): string
+    {
+        if (empty($d['guest'])) {
+            return '';
+        }
+        $g = Record::query()->where('register', 'guests')->find($d['guest']);
+        return $g ? (string) (app(RecordService::class)->decrypt($g)['id_number'] ?? '') : '';
+    }
+
+    /**
+     * Checks a guest in. $card = the registration card fields (guest_name, nationality, id_type, id_number, address, purpose, companions, vehicle, signed_name).
+     * @return Record the registration card
+     */
+    public function checkIn(Record $rec, string $roomId, array $card, User $by, bool $override = false): Record
+    {
+        $d = (array) $rec->data;
+        $status = (string) ($d['status'] ?? '');
+        if ($status === 'tentative') {
+            throw new \InvalidArgumentException('This reservation is still tentative: confirm it first.');
+        }
+        if ($status !== 'confirmed') {
+            throw new \InvalidArgumentException('This reservation is ' . str_replace('_', '-', $status) . ': it cannot be checked in.');
+        }
+        $today = $this->today($by);
+        if ($today < (string) $d['check_in']) {
+            throw new \InvalidArgumentException('The guest arrives on ' . $d['check_in'] . ': check-in opens on that day.');
+        }
+        if ($today >= (string) $d['check_out']) {
+            throw new \InvalidArgumentException('The planned departure (' . $d['check_out'] . ') has passed: change the dates of the reservation first.');
+        }
+        $room = $this->roomOf($roomId, (string) $rec->property_id, 'room');
+        if ((string) ($room->data['room_type'] ?? '') !== (string) ($d['room_type'] ?? '')) {
+            $this->fail('room', 'Room ' . $room->title . ' is not of the booked type.');
+        }
+        $this->mustBeReady($room, $override, 'room', (string) $rec->id);
+
+        $records = app(RecordService::class);
+        $reg = Registers::get('registration_cards');
+        $input = [
+            'guest_name' => trim((string) ($card['guest_name'] ?? '')) !== '' ? $card['guest_name'] : ($d['guest_name'] ?? ''),
+            'nationality' => strtoupper(trim((string) ($card['nationality'] ?? ''))),
+            'id_type' => $card['id_type'] ?? '', 'id_number' => trim((string) ($card['id_number'] ?? '')),
+            'address' => $card['address'] ?? '', 'purpose' => $card['purpose'] ?? '', 'companions' => $card['companions'] ?? '',
+            'vehicle' => $card['vehicle'] ?? '', 'signed_name' => $card['signed_name'] ?? '', 'signed_on' => $today,
+        ];
+        if ($input['id_number'] === '') {
+            $input['id_number'] = $this->storedId($d);
+        }
+        if ($input['id_number'] === '') {
+            $this->fail('id_number', 'Write the ID or passport number of the guest.');
+        }
+        if (trim((string) $input['signed_name']) === '') {
+            $this->fail('signed_name', 'The guest must sign the card: type the signature (name) of the guest.');
+        }
+        if ($input['nationality'] === '') {
+            $this->fail('nationality', 'Write the nationality of the guest (2 letters, for example PK).');
+        }
+        $input = array_filter($input, fn ($v) => $v !== null && $v !== '');
+        $clean = $records->validate($reg, $input, true);
+
+        return DB::transaction(function () use ($records, $reg, $clean, $rec, $d, $room, $by, $today) {
+            $card = $records->save($reg, null, $clean, $by);
+            $card->fill(['data' => array_merge((array) $card->data, ['reservation' => (string) $rec->id])])->save();
+            $history = (array) ($d['room_history'] ?? []);
+            $history[] = ['room' => (string) $room->title, 'from' => $today, 'reason' => 'Check-in'];
+            $this->res()->update($rec, [
+                'status' => 'checked_in', 'room' => (string) $room->id, 'arrived_at' => $this->stamp($by), 'room_history' => $history,
+            ], 'check_in');
+            return $card;
+        });
+    }
+
+    /* ------------------------------ check-out ------------------------------ */
+
+    /** @return array{points:int,early:bool,late:bool} */
+    public function checkOut(Record $rec, User $by): array
+    {
+        $d = (array) $rec->data;
+        if (($d['status'] ?? '') !== 'checked_in') {
+            throw new \InvalidArgumentException('This reservation is ' . str_replace('_', '-', (string) ($d['status'] ?? '?')) . ': only a guest who is in-house can be checked out.');
+        }
+        $open = app(BillingService::class)->unsettled($rec);
+        if ($open) {
+            $bill = app(BillingService::class);
+            throw new \InvalidArgumentException('The folio is not settled (' . implode(', ', array_map(fn ($w, $v) => 'window ' . $w . ': ' . $bill->money($v), array_keys($open), $open)) . '): take the payment before checking the guest out.');
+        }
+        $today = $this->today($by);
+        $early = $today < (string) $d['check_out'];
+        $late = $today > (string) $d['check_out'];
+        $nights = $early ? $this->nightsBetween((string) $d['check_in'], $today) : $this->nightsBetween((string) $d['check_in'], (string) $d['check_out']);
+        $nights = max(1, $nights);
+        DB::transaction(function () use ($rec, $d, $by) {
+            $this->res()->update($rec, ['status' => 'checked_out', 'departed_at' => $this->stamp($by)], 'check_out');
+            $this->setRoomStatus($d['room'] ?? null, 'dirty');
+        });
+
+        $points = 0;
+        if (!empty($d['guest']) && empty($d['points_earned'])) {
+            try {
+                $points = $nights * self::POINTS_PER_NIGHT;
+                $records = app(RecordService::class);
+                $reg = Registers::get('loyalty');
+                $records->save($reg, null, $records->validate($reg, [
+                    'guest' => (string) $d['guest'], 'date' => $today, 'points' => (string) $points, 'reason' => 'Stay ' . ($d['number'] ?? ''),
+                ], true), $by);
+                $this->res()->update($rec->refresh(), ['points_earned' => $points], 'loyalty');
+            } catch (\Throwable $e) {
+                $points = 0;     // a loyalty problem never blocks a check-out
+            }
+        }
+        return ['points' => $points, 'early' => $early, 'late' => $late];
+    }
+
+    /* ------------------------------ room move ------------------------------ */
+
+    public function moveRoom(Record $rec, string $roomId, string $reason, User $by, bool $override = false): void
+    {
+        $d = (array) $rec->data;
+        if (($d['status'] ?? '') !== 'checked_in') {
+            throw new \InvalidArgumentException('Only a guest who is in-house can be moved to another room.');
+        }
+        $reason = trim($reason);
+        if ($reason === '') {
+            $this->fail('reason', 'Write the reason for the move.');
+        }
+        if ($roomId === (string) ($d['room'] ?? '')) {
+            $this->fail('room', 'The guest is already in this room.');
+        }
+        $room = $this->roomOf($roomId, (string) $rec->property_id, 'room');
+        $this->mustBeReady($room, $override, 'room', (string) $rec->id);
+
+        $today = $this->today($by);
+        $newType = (string) ($room->data['room_type'] ?? '');
+        if ($newType !== (string) ($d['room_type'] ?? '') && $today < (string) $d['check_out']) {
+            $dates = InventoryService::dates($today, $this->nightsBetween($today, (string) $d['check_out']));
+            $avail = app(InventoryService::class)->forProperty((string) $rec->property_id)->availability($newType, $dates, (string) $rec->id);
+            $none = array_keys(array_filter($avail, fn ($a) => $a['available'] < 1));
+            if ($none) {
+                $this->fail('room', 'That room type is fully booked on ' . implode(', ', array_slice($none, 0, 3)) . ': later arrivals need it.');
+            }
+        }
+        $old = $d['room'] ?? null;
+        $history = (array) ($d['room_history'] ?? []);
+        $history[] = ['room' => (string) $room->title, 'from' => $today, 'reason' => mb_substr($reason, 0, 190)];
+        DB::transaction(function () use ($rec, $room, $newType, $history, $old) {
+            $this->res()->update($rec, ['room' => (string) $room->id, 'room_type' => $newType, 'room_history' => $history], 'room_move');
+            $this->setRoomStatus($old, 'dirty');
+        });
+    }
+
+    /* ------------------------------ walk-in ------------------------------ */
+
+    /**
+     * A guest without a booking: the reservation, the registration card and the check-in in one step.
+     * $in = guest_name, phone, email, room, check_out, adults, children, rate_plan, plus the registration card fields.
+     * @return array{0:Record,1:Record} reservation, card
+     */
+    public function walkIn(array $in, User $by, bool $override = false): array
+    {
+        $propertyId = $this->res()->propertyFor(null);
+        $room = $this->roomOf((string) ($in['room'] ?? ''), $propertyId, 'room');
+        $today = $this->today($by);
+        $guest = null;
+        if (trim((string) ($in['email'] ?? '')) !== '') {
+            $guest = Record::query()->where('register', 'guests')->where('data->email', trim((string) $in['email']))->first();
+        }
+        $records = app(RecordService::class);
+        $reg = Registers::get('reservations');
+        $input = array_filter([
+            'guest_name' => $in['guest_name'] ?? '', 'guest' => $guest ? (string) $guest->id : '', 'phone' => $in['phone'] ?? '', 'email' => $in['email'] ?? '',
+            'room_type' => (string) ($room->data['room_type'] ?? ''), 'rate_plan' => $in['rate_plan'] ?? '',
+            'check_in' => $today, 'check_out' => $in['check_out'] ?? '', 'adults' => $in['adults'] ?? '1', 'children' => $in['children'] ?? '0',
+            'source' => 'walk_in',
+        ], fn ($v) => $v !== null && $v !== '');
+        return DB::transaction(function () use ($records, $reg, $input, $room, $in, $by, $override) {
+            $res = $records->save($reg, null, $records->validate($reg, $input, true), $by);
+            $card = $this->checkIn($res->refresh(), (string) $room->id, $in, $by, $override);
+            return [$res->refresh(), $card];
+        });
+    }
+
+    /* ------------------------------ night audit ------------------------------ */
+
+    public function lastAudit(string $propertyId): ?string
+    {
+        $v = Record::query()->where('register', 'night_audits')->where('property_id', $propertyId)->max('data->day');
+        return $v ? (string) $v : null;
+    }
+
+    /** The day the next audit closes: the day after the last closed one, or today for the first audit. */
+    public function nextAuditDay(string $propertyId, string $today): string
+    {
+        $last = $this->lastAudit($propertyId);
+        return $last === null ? $today : (new DateTimeImmutable($last, new DateTimeZone('UTC')))->modify('+1 day')->format('Y-m-d');
+    }
+
+    /** What stands in the way of closing $day, and the numbers of the day. */
+    public function auditPreview(string $propertyId, string $day): array
+    {
+        $q = fn () => $this->q()->where('property_id', $propertyId);
+        $overdue = $q()->where('data->status', 'checked_in')->where('data->check_out', '<=', $day)->count();
+        $open = $q()->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_in', '<=', $day)->get(['id']);
+        $inHouse = $q()->where('data->status', 'checked_in')->get(['id', 'data']);
+        $sellable = Record::query()->where('register', 'rooms')->where('property_id', $propertyId)->whereNotIn('data->status', self::UNSELLABLE)->count();
+        $heads = 0;
+        $revenue = 0;
+        foreach ($inHouse as $r) {
+            $d = (array) $r->data;
+            $heads += (int) ($d['adults'] ?? 0) + (int) ($d['children'] ?? 0);
+            $n = max(1, $this->nightsBetween((string) $d['check_in'], (string) $d['check_out']));
+            $revenue += intdiv(2 * (int) ($d['total'] ?? 0) + $n, 2 * $n);       // total / nights, half up
+        }
+        $rooms = $inHouse->count();
+        return [
+            'overdue' => $overdue, 'unresolved' => $open->count(), 'in_house' => $rooms, 'heads' => $heads, 'sellable' => $sellable,
+            'occupancy_tenths' => $sellable > 0 ? (int) round($rooms * 1000 / $sellable) : 0, 'room_revenue' => $revenue,
+            'arrivals' => $q()->whereIn('data->status', ['checked_in', 'checked_out'])->where('data->arrived_at', 'like', $day . '%')->count(),
+            'departures' => $q()->where('data->status', 'checked_out')->where('data->departed_at', 'like', $day . '%')->count(),
+        ];
+    }
+
+    public function closeAudit(User $by, bool $markNoShows = false): Record
+    {
+        $propertyId = $this->res()->propertyFor(null);
+        $today = $this->today($by);
+        $day = $this->nextAuditDay($propertyId, $today);
+        if ($day > $today) {
+            throw new \InvalidArgumentException('The business day ' . $this->lastAudit($propertyId) . ' is already closed; the next one can be closed on ' . $day . '.');
+        }
+        $p = $this->auditPreview($propertyId, $day);
+        if ($p['overdue'] > 0) {
+            throw new \InvalidArgumentException($p['overdue'] . ' guest(s) who should have left by ' . $day . ' are still in-house: check them out, or move their departure date.');
+        }
+        if ($p['unresolved'] > 0 && !$markNoShows) {
+            throw new \InvalidArgumentException($p['unresolved'] . ' arrival(s) of ' . $day . ' or earlier were not checked in. Check them in, cancel them, or tick "mark the remaining arrivals as no-shows".');
+        }
+        return DB::transaction(function () use ($propertyId, $day, $by, $markNoShows) {
+            $noShows = 0;
+            if ($markNoShows) {
+                foreach ($this->q()->where('property_id', $propertyId)->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_in', '<=', $day)->get() as $r) {
+                    $this->res()->noShow($r, $day);
+                    $noShows++;
+                }
+            }
+            $charged = app(BillingService::class)->postRoomCharges($propertyId, $day, $by);
+            $p = $this->auditPreview($propertyId, $day);
+            $data = [
+                'day' => $day, 'arrivals' => $p['arrivals'], 'departures' => $p['departures'], 'in_house' => $p['in_house'], 'heads' => $p['heads'],
+                'no_shows' => $noShows, 'room_charges' => $charged, 'sellable' => $p['sellable'], 'occupancy_tenths' => $p['occupancy_tenths'], 'room_revenue' => $p['room_revenue'],
+                'closed_by' => (string) ($by->name ?? $by->user_code ?? ''), 'closed_at' => $this->stamp($by),
+            ];
+            $rec = new Record(['title' => $day, 'data' => $data, 'search_text' => $day]);
+            $rec->register = 'night_audits';
+            $rec->property_id = $propertyId;
+            $rec->save();
+            app(AuditService::class)->log('record.created', $rec, ['register' => 'night_audits', 'fields' => ['day']], app(TenantContext::class)->accountId(), $propertyId);
+            app(RecordService::class)->flushCache();
+            return $rec;
+        });
+    }
+
+    public function audits(int $limit = 14): array
+    {
+        $out = [];
+        foreach (Record::query()->where('register', 'night_audits')->orderByDesc('data->day')->limit($limit)->get() as $r) {
+            $out[] = (array) $r->data + ['id' => (string) $r->id];
+        }
+        return $out;
+    }
+
+    /* ------------------------------ shift handover ------------------------------ */
+
+    /** Save hook of the Shift Handover register: a new handover is "open". */
+    public function prepareHandover(array $data, ?Record $rec, User $by): array
+    {
+        if ($rec === null) {
+            $data['status'] = 'open';
+            $data['acknowledged_by'] = null;
+            $data['acknowledged_on'] = null;
+        }
+        return $data;
+    }
+
+    public function acknowledge(Record $rec, User $by): void
+    {
+        if (($rec->data['status'] ?? '') !== 'open') {
+            throw new \InvalidArgumentException('This handover is already acknowledged.');
+        }
+        if ((string) $rec->created_by === (string) $by->id) {
+            throw new \InvalidArgumentException('The person who wrote the handover cannot acknowledge it: the next shift must.');
+        }
+        $rec->fill(['data' => array_merge((array) $rec->data, [
+            'status' => 'acknowledged', 'acknowledged_by' => (string) ($by->name ?? $by->user_code ?? ''), 'acknowledged_on' => $this->stamp($by),
+        ])])->save();
+        app(AuditService::class)->log('record.updated', $rec, ['register' => 'shift_handovers', 'fields' => ['status'], 'action' => 'acknowledge'], app(TenantContext::class)->accountId(), $rec->property_id);
+        app(RecordService::class)->flushCache();
+    }
+}
+ST_EOF, 'Service: front desk (check-out waits for a settled folio; night audit posts room charges)');
+
+    dah_put('app/Http/Controllers/BillingController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Record;
+use App\Services\BillingService;
+use App\Services\FeatureService;
+use App\Services\PermissionService;
+use App\Services\RecordService;
+use App\Support\Money;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * The actions of Billing and Folio: open a folio, post a charge, take a payment or refund, move or void a charge, close the folio,
+ * apply or refund a deposit, write a credit note, the windows overview and the corporate / agent statements.
+ * Charges, payments, moves and closing need "edit" (the front desk agent has it); refunds and credit notes need "approve" (a manager).
+ */
+class BillingController extends Controller
+{
+    public function __construct(private BillingService $svc, private RecordService $records)
+    {
+    }
+
+    private function gate(string $feature, string $action): void
+    {
+        $user = Auth::user();
+        if (app(FeatureService::class)->denial($user, 'billing', 'billing.' . $feature) !== null) {
+            abort(403, 'This section is switched off in Settings, not in the plan, or not allowed for your role.');
+        }
+        if (!app(PermissionService::class)->can($user, 'mod_billing', $action)) {
+            abort(403, 'You do not have permission for this action.');
+        }
+    }
+
+    private function folio(string $id): Record
+    {
+        return Record::query()->where('register', 'folios')->findOrFail($id);
+    }
+
+    private function show(Record $folio)
+    {
+        return redirect()->route('records.show', ['register' => 'folios', 'id' => $folio->id]);
+    }
+
+    /** "12.50" to minor units, or null when it is not a valid amount. */
+    private function minor(string $text): ?int
+    {
+        if (!preg_match('/^-?\d{1,10}(\.\d{1,3})?$/', trim($text))) {
+            return null;
+        }
+        return Money::toMinor(trim($text), $this->records->currency());
+    }
+
+    public function open(string $id)
+    {
+        $this->gate('guest_folios', 'edit');
+        $res = Record::query()->where('register', 'reservations')->findOrFail($id);
+        return $this->show($this->svc->folioFor($res));
+    }
+
+    private function run(Record $folio, callable $fn, string $ok)
+    {
+        try {
+            $fn();
+        } catch (\InvalidArgumentException $e) {
+            return $this->show($folio)->with('warn', $e->getMessage());
+        }
+        return $this->show($folio)->with('ok', $ok);
+    }
+
+    public function charge(Request $r, string $id)
+    {
+        $this->gate('guest_folios', 'add');
+        $folio = $this->folio($id);
+        $in = $r->validate(['window' => 'required|in:A,B,C,D', 'description' => 'required|string|max:190', 'category' => 'required|string', 'amount' => 'required|string', 'date' => 'nullable|date_format:Y-m-d']);
+        $amount = $this->minor($in['amount']);
+        if ($amount === null) {
+            return $this->show($folio)->with('warn', 'Write the amount like 25.00.');
+        }
+        return $this->run($folio, fn () => $this->svc->postCharge($folio, $in['window'], $in['description'], $in['category'], $amount, $in['date'] ?? null, Auth::user()), 'The charge is posted.');
+    }
+
+    public function payment(Request $r, string $id)
+    {
+        $in = $r->validate(['window' => 'required|in:A,B,C,D', 'kind' => 'required|in:payment,refund', 'method' => 'required|string', 'amount' => 'required|string', 'reference' => 'nullable|string|max:190', 'date' => 'nullable|date_format:Y-m-d']);
+        $this->gate('payments', $in['kind'] === 'refund' ? 'approve' : 'add');
+        $folio = $this->folio($id);
+        $amount = $this->minor($in['amount']);
+        if ($amount === null) {
+            return $this->show($folio)->with('warn', 'Write the amount like 25.00.');
+        }
+        return $this->run($folio, fn () => $this->svc->pay($folio, $in['window'], $in['kind'], $in['method'], $amount, (string) ($in['reference'] ?? ''), $in['date'] ?? null, Auth::user()),
+            $in['kind'] === 'refund' ? 'The refund is recorded.' : 'The payment is recorded.');
+    }
+
+    public function move(Request $r, string $id, string $cid)
+    {
+        $this->gate('split_windows', 'edit');
+        $folio = $this->folio($id);
+        $in = $r->validate(['window' => 'required|in:A,B,C,D']);
+        $charge = Record::query()->where('register', 'folio_charges')->findOrFail($cid);
+        return $this->run($folio, fn () => $this->svc->moveCharge($folio, $charge, $in['window']), 'The charge is moved to window ' . $in['window'] . '.');
+    }
+
+    public function void(Request $r, string $id, string $cid)
+    {
+        $this->gate('guest_folios', 'edit');
+        $folio = $this->folio($id);
+        $in = $r->validate(['reason' => 'required|string|max:190']);
+        $charge = Record::query()->where('register', 'folio_charges')->findOrFail($cid);
+        return $this->run($folio, fn () => $this->svc->voidCharge($folio, $charge, $in['reason']), 'The charge is voided.');
+    }
+
+    public function close(string $id)
+    {
+        $this->gate('invoices', 'edit');
+        $folio = $this->folio($id);
+        try {
+            $inv = $this->svc->closeFolio($folio, Auth::user());
+        } catch (\InvalidArgumentException $e) {
+            return $this->show($folio)->with('warn', $e->getMessage());
+        }
+        return $this->show($folio->refresh())->with('ok', 'The folio is closed. Invoices written: ' . count($inv) . '.');
+    }
+
+    public function depositApply(string $id)
+    {
+        $this->gate('deposits', 'edit');
+        $dep = Record::query()->where('register', 'deposits')->findOrFail($id);
+        try {
+            $this->svc->applyDeposit($dep, Auth::user());
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->route('records.show', ['register' => 'deposits', 'id' => $dep->id])->with('warn', $e->getMessage());
+        }
+        return redirect()->route('records.show', ['register' => 'deposits', 'id' => $dep->id])->with('ok', 'The deposit is now a payment on the guest folio.');
+    }
+
+    public function depositRefund(string $id)
+    {
+        $this->gate('deposits', 'approve');
+        $dep = Record::query()->where('register', 'deposits')->findOrFail($id);
+        try {
+            $this->svc->refundDeposit($dep, Auth::user());
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->route('records.show', ['register' => 'deposits', 'id' => $dep->id])->with('warn', $e->getMessage());
+        }
+        return redirect()->route('records.show', ['register' => 'deposits', 'id' => $dep->id])->with('ok', 'The deposit is marked as refunded.');
+    }
+
+    public function creditNote(Request $r, string $id)
+    {
+        $this->gate('credit_notes', 'approve');
+        $inv = Record::query()->where('register', 'invoices')->findOrFail($id);
+        $in = $r->validate(['amount' => 'required|string', 'reason' => 'required|string|max:190']);
+        $amount = $this->minor($in['amount']);
+        $back = redirect()->route('records.show', ['register' => 'invoices', 'id' => $inv->id]);
+        if ($amount === null) {
+            return $back->with('warn', 'Write the amount like 25.00.');
+        }
+        try {
+            $this->svc->creditNote($inv, $amount, $in['reason'], Auth::user());
+        } catch (\InvalidArgumentException $e) {
+            return $back->with('warn', $e->getMessage());
+        }
+        return $back->with('ok', 'The credit note is written.');
+    }
+
+    public function windows()
+    {
+        $this->gate('split_windows', 'view');
+        $rows = [];
+        foreach (Record::query()->where('register', 'folios')->where('data->status', 'open')->orderBy('title')->limit(300)->get() as $f) {
+            $t = $this->svc->totals($f);
+            $rows[] = ['id' => (string) $f->id, 'title' => (string) $f->title, 'balance' => $t['balance'], 'due' => $t['due']];
+        }
+        return view('billing.windows', ['rows' => $rows, 'currency' => $this->records->currency()]);
+    }
+
+    public function statements(Request $r)
+    {
+        $this->gate('corporate_agent_statements', 'view');
+        $type = $r->query('type') === 'agent' ? 'agent' : 'corporate';
+        $account = (string) $r->query('account', '');
+        $data = $account !== '' ? $this->svc->statement($type, $account) : null;
+        return view('billing.statements', [
+            'type' => $type, 'account' => $account, 'data' => $data, 'currency' => $this->records->currency(),
+            'choices' => $this->records->choices($type === 'agent' ? 'agents' : 'corporate_accounts'),
+            'name' => $account !== '' ? $this->records->titleOf($type === 'agent' ? 'agents' : 'corporate_accounts', $account) : '',
+        ]);
+    }
+}
+ST_EOF, 'Controller: Billing and Folio actions and pages');
+
+    dah_put('app/Http/Controllers/RecordController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Record;
+use App\Services\ApprovalService;
+use App\Services\AuditService;
+use App\Services\DocumentService;
+use App\Services\FeatureService;
+use App\Services\PermissionService;
+use App\Services\RecordService;
+use App\Services\SensitiveLog;
+use App\Support\FormSpec;
+use App\Support\Registers;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * One controller for every register built on the form engine: list (search, sort, pages, select all), form, delete and restore,
+ * print, PDF, Excel / CSV, import. The register decides the fields; the permission screen of the register decides who may do what.
+ */
+class RecordController extends Controller
+{
+    private const EXPORT_LIMIT = 5000;
+
+    public function __construct(private RecordService $svc, private DocumentService $docs, private AuditService $audit)
+    {
+    }
+
+    /* ----------------------------- helpers ----------------------------- */
+
+    private function reg(string $key): array
+    {
+        if (!Registers::has($key) || !empty(Registers::all()[$key]['internal'])) {
+            abort(404);
+        }
+        $reg = Registers::get($key);
+        $user = Auth::user();
+        if (app(FeatureService::class)->denial($user, $reg['module'], $reg['module'] . '.' . $reg['feature']) !== null) {
+            abort(403, 'This section is switched off in Settings, not in the plan, or not allowed for your role.');
+        }
+        return $reg;
+    }
+
+    private function gate(array $reg, string $action): void
+    {
+        if (!app(PermissionService::class)->can(Auth::user(), $reg['screen'], $action)) {
+            abort(403, 'You do not have permission for this action.');
+        }
+    }
+
+    private function can(array $reg, string $action): bool
+    {
+        return app(PermissionService::class)->can(Auth::user(), $reg['screen'], $action);
+    }
+
+    private function filters(Request $r): array
+    {
+        return [
+            'q' => mb_substr((string) $r->query('q', ''), 0, 100),
+            'sort' => (string) $r->query('sort', 'title'),
+            'dir' => $r->query('dir') === 'desc' ? 'desc' : 'asc',
+            'trash' => $r->query('trash') ? 1 : 0,
+            'per' => in_array((int) $r->query('per', 25), [25, 50, 100], true) ? (int) $r->query('per', 25) : 25,
+        ];
+    }
+
+    private function listColumns(array $reg): array
+    {
+        return array_values(array_filter($reg['parsed'], fn ($f) => $f['list']));
+    }
+
+    /** The records a print or export covers: the ticked rows (ids=a,b,c) or everything the search shows. */
+    private function selection(array $reg, Request $r)
+    {
+        $q = $this->svc->query($reg, $this->filters($r));
+        $ids = array_filter(explode(',', (string) $r->query('ids', '')), fn ($x) => preg_match('/^[0-9a-fA-F\-]{36}$/', $x) === 1);
+        if ($ids) {
+            $q->whereIn('id', $ids);
+        }
+        return $q->limit(self::EXPORT_LIMIT)->get();
+    }
+
+    private function back(array $reg)
+    {
+        return redirect(Registers::url($reg['key']));
+    }
+
+    /* ----------------------------- list ----------------------------- */
+
+    public function index(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'view');
+        $f = $this->filters($request);
+        $page = $this->svc->query($reg, $f)->paginate($f['per'])->withQueryString();
+
+        $cols = $this->listColumns($reg);
+        $names = array_column($cols, 'name');
+        $log = [];
+        $rows = [];
+        foreach ($page as $rec) {
+            $rows[] = ['rec' => $rec, 'v' => $this->svc->present($reg, $rec, Auth::user(), 'view', $log, $names)];
+        }
+        SensitiveLog::flush($log);
+
+        return view('engine.index', [
+            'reg' => $reg, 'cols' => $cols, 'rows' => $rows, 'page' => $page, 'f' => $f,
+            'can' => [
+                'add' => $this->can($reg, 'add'), 'edit' => $this->can($reg, 'edit'), 'delete' => $this->can($reg, 'delete'),
+                'print' => $this->can($reg, 'print'), 'export' => $this->can($reg, 'export'), 'import' => $this->can($reg, 'import'),
+            ],
+            'needsApproval' => $reg['delete_approval'] && !app(PermissionService::class)->can(Auth::user(), 'approvals', 'approve'),
+        ]);
+    }
+
+    /* ----------------------------- form ----------------------------- */
+
+    public function create(string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'add');
+        // ?f[field]=value fills the new form (used by links such as "Make a reservation" on the waiting list)
+        $prefill = [];
+        foreach ((array) request()->query('f', []) as $n => $v) {
+            foreach ($reg['parsed'] as $f) {
+                if ($f['name'] === $n && !$f['sensitive'] && $f['type'] !== 'file' && empty($f['hidden']) && is_scalar($v)) {
+                    $prefill[$n] = mb_substr((string) $v, 0, 190);
+                }
+            }
+        }
+        return view('engine.form', ['reg' => $reg, 'rec' => null, 'values' => $prefill, 'currency' => $this->svc->currency(), 'canReveal' => RecordService::canReveal(Auth::user())]);
+    }
+
+    public function store(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'add');
+        $clean = $this->svc->validate($reg, $request->all(), true);
+        $rec = $this->svc->save($reg, null, $clean, Auth::user(), $request->allFiles());
+        return $this->back($reg)->with('ok', ucfirst($reg['singular']) . ' "' . $rec->title . '" was saved.');
+    }
+
+    public function show(string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'view');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        $log = [];
+        $values = $this->svc->present($reg, $rec, Auth::user(), 'view', $log);
+        SensitiveLog::flush($log);
+        return view('engine.show', ['reg' => $reg, 'rec' => $rec, 'values' => $values, 'can' => ['edit' => $this->can($reg, 'edit'), 'print' => $this->can($reg, 'print'), 'add' => $this->can($reg, 'add'), 'approve' => $this->can($reg, 'approve')]]);
+    }
+
+    public function edit(string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'edit');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        $log = [];
+        $values = $this->svc->formValues($reg, $rec, Auth::user(), $log);
+        SensitiveLog::flush($log);
+        $masked = [];
+        if (!RecordService::canReveal(Auth::user())) {
+            $dummy = [];
+            $shown = $this->svc->present($reg, $rec, Auth::user(), 'view', $dummy);
+            foreach ($reg['parsed'] as $f) {
+                if ($f['sensitive']) {
+                    $masked[$f['name']] = $shown[$f['name']] ?? '';
+                }
+            }
+        }
+        return view('engine.form', ['reg' => $reg, 'rec' => $rec, 'values' => $values, 'masked' => $masked, 'currency' => $this->svc->currency(), 'canReveal' => RecordService::canReveal(Auth::user())]);
+    }
+
+    public function update(Request $request, string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'edit');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        $clean = $this->svc->validate($reg, $request->all(), false, $rec);
+        $rec = $this->svc->save($reg, $rec, $clean, Auth::user(), $request->allFiles());
+        return $this->back($reg)->with('ok', ucfirst($reg['singular']) . ' "' . $rec->title . '" was updated.');
+    }
+
+    /* ----------------------------- delete / restore ----------------------------- */
+
+    /** Deletes the record, or sends a delete request when the register needs approval and the person cannot approve. Returns 'deleted' or 'requested'. */
+    private function removeOrRequest(array $reg, Record $rec): string
+    {
+        $needs = $reg['delete_approval'] && !app(PermissionService::class)->can(Auth::user(), 'approvals', 'approve');
+        if ($needs) {
+            app(ApprovalService::class)->request('record.delete', 'Delete ' . $reg['singular'] . ' "' . $rec->title . '"', $rec,
+                ['register' => $reg['key']], Auth::user(), $rec->property_id);
+            return 'requested';
+        }
+        $this->svc->delete($reg, $rec);
+        return 'deleted';
+    }
+
+    public function destroy(string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'delete');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        if (($block = $this->svc->deleteBlock($reg, $rec)) !== null) {
+            return $this->back($reg)->with('warn', $block);
+        }
+        $r = $this->removeOrRequest($reg, $rec);
+        return $this->back($reg)->with('ok', $r === 'deleted' ? 'Deleted. It can be restored from the trash view.' : 'A delete request was sent for approval. Nothing was deleted yet.');
+    }
+
+    public function bulkDelete(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'delete');
+        $q = Record::query()->where('register', $reg['key']);
+        if ($request->input('all_matching')) {
+            $q = $this->svc->query($reg, ['q' => (string) $request->input('q', ''), 'trash' => 0]);
+        } else {
+            $ids = array_filter((array) $request->input('ids', []), fn ($x) => preg_match('/^[0-9a-fA-F\-]{36}$/', (string) $x) === 1);
+            if (!$ids) {
+                return $this->back($reg)->with('warn', 'Tick at least one row first.');
+            }
+            $q->whereIn('id', $ids);
+        }
+        $deleted = 0;
+        $requested = 0;
+        $blocked = [];
+        foreach ($q->limit(self::EXPORT_LIMIT)->get() as $rec) {
+            if (($block = $this->svc->deleteBlock($reg, $rec)) !== null) {
+                $blocked[] = $block;
+                continue;
+            }
+            $this->removeOrRequest($reg, $rec) === 'deleted' ? $deleted++ : $requested++;
+        }
+        $msg = [];
+        if ($deleted) {
+            $msg[] = $deleted . ' deleted (they can be restored from the trash view)';
+        }
+        if ($requested) {
+            $msg[] = $requested . ' sent for approval';
+        }
+        if ($blocked) {
+            $msg[] = count($blocked) . ' kept because other records still use them (first: ' . $blocked[0] . ')';
+        }
+        return $this->back($reg)->with('ok', $msg ? implode(', ', $msg) . '.' : 'Nothing matched.');
+    }
+
+    public function restore(string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'delete');
+        $rec = Record::query()->onlyTrashed()->where('register', $reg['key'])->findOrFail($id);
+        $this->svc->restore($reg, $rec);
+        return redirect(Registers::url($reg['key']))->with('ok', 'Restored.');
+    }
+
+    /* ----------------------------- print, PDF, Excel / CSV ----------------------------- */
+
+    private function documentData(array $reg, Request $r, string $action, bool $allFields): array
+    {
+        $user = Auth::user();
+        $fields = array_values(array_filter($reg['parsed'], fn ($f) => $f['type'] !== 'file' && ($allFields || $f['list'])));
+        $names = array_column($fields, 'name');
+        $log = [];
+        $rows = [];
+        $records = $this->selection($reg, $r);
+        foreach ($records as $rec) {
+            $v = $this->svc->present($reg, $rec, $user, $action, $log, $names);
+            $rows[] = array_map(fn ($n) => $v[$n] ?? '', $names);
+        }
+        SensitiveLog::flush($log);
+        $this->audit->log('record.' . ($action === 'print' ? 'printed' : 'exported'), null,
+            ['register' => $reg['key'], 'rows' => count($rows)], app(TenantContext::class)->accountId(), app(TenantContext::class)->propertyId());
+        return [
+            'header' => $this->docs->header($user),
+            'title' => $reg['label'],
+            'columns' => array_column($fields, 'label'),
+            'rows' => $rows,
+            'filters' => (string) $r->query('q', ''),
+        ];
+    }
+
+    public function print(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'print');
+        $d = $this->documentData($reg, $request, 'print', false);
+        return view('engine.print', $d + ['autoprint' => true, 'pdf' => false, 'notice' => (string) $request->query('notice', '')]);
+    }
+
+    public function pdf(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'print');
+        if (!class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
+            // No PDF package here: the print page opens and the browser's "Save as PDF" does the same job.
+            return redirect()->route('records.print', ['register' => $reg['key'], 'q' => $request->query('q'), 'ids' => $request->query('ids'), 'notice' => 'The PDF package is not installed on this computer. Choose "Save as PDF" in the print window instead.']);
+        }
+        $d = $this->documentData($reg, $request, 'print', false);
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('engine.print', $d + ['autoprint' => false, 'pdf' => true, 'notice' => ''])->setPaper('a4', 'landscape');
+        return $pdf->download(str_replace('_', '-', $reg['key']) . '-' . gmdate('Ymd-His') . '.pdf');
+    }
+
+    /** A cell that starts with = + - or @ would be run as a formula by Excel: a leading apostrophe makes it plain text. */
+    public static function safeCell($v): string
+    {
+        $s = (string) $v;
+        return ($s !== '' && in_array($s[0], ['=', '+', '-', '@'], true) && !is_numeric($s)) ? "'" . $s : $s;
+    }
+
+    public function export(Request $request, string $register, string $format)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'export');
+        $d = $this->documentData($reg, $request, 'export', true);
+        $h = $d['header'];
+        $top = [[$h['name']], [$h['property'] . ($h['address'] !== '' ? ' - ' . $h['address'] : '')], [$reg['label'] . ' - issued ' . $h['issued']], []];
+        $name = str_replace('_', '-', $reg['key']) . '-' . gmdate('Ymd-His');
+
+        if ($format === 'xlsx' && class_exists(\PhpOffice\PhpSpreadsheet\Spreadsheet::class)) {
+            $book = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+            $sheet = $book->getActiveSheet();
+            $line = 1;
+            foreach (array_merge($top, [$d['columns']], $d['rows']) as $row) {
+                $col = 1;
+                foreach ($row as $cell) {
+                    $sheet->setCellValueExplicit([$col++, $line], self::safeCell($cell), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                }
+                $line++;
+            }
+            return response()->streamDownload(function () use ($book) {
+                (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save('php://output');
+            }, $name . '.xlsx');
+        }
+
+        return response()->streamDownload(function () use ($top, $d) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");                    // so Excel reads accents correctly
+            foreach (array_merge($top, [$d['columns']], $d['rows']) as $row) {
+                fputcsv($out, array_map([self::class, 'safeCell'], $row), ',', '"', '\\');
+            }
+            fclose($out);
+        }, $name . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /* ----------------------------- import ----------------------------- */
+
+    public function importForm(string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'import');
+        return view('engine.import', ['reg' => $reg, 'result' => null]);
+    }
+
+    public function importTemplate(string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'import');
+        $labels = FormSpec::labels($reg['parsed']);
+        return response()->streamDownload(function () use ($labels) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, $labels, ',', '"', '\\');
+            fclose($out);
+        }, str_replace('_', '-', $reg['key']) . '-import-template.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function importStore(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'import');
+        $request->validate(['file' => ['required', 'file', 'max:5120']]);
+        $file = $request->file('file');
+        $ext = strtolower($file->getClientOriginalExtension());
+        if (!in_array($ext, ['csv', 'txt', 'xlsx', 'xls'], true)) {
+            return back()->withErrors(['file' => 'Upload a CSV or Excel file.']);
+        }
+        try {
+            $rows = $this->svc->readUpload($file);
+            [$created, $errors] = $this->svc->import($reg, $rows, Auth::user());
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['file' => $e->getMessage()]);
+        }
+        return view('engine.import', ['reg' => $reg, 'result' => ['created' => $created, 'errors' => $errors, 'total' => count($rows)]]);
+    }
+
+    /* ----------------------------- files ----------------------------- */
+
+    public function file(string $register, string $id, string $field)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'view');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        $isFile = array_filter($reg['parsed'], fn ($f) => $f['name'] === $field && $f['type'] === 'file');
+        $info = $rec->data['_files'][$field] ?? null;
+        if (!$isFile || !$info || !Storage::exists($info['path'])) {
+            abort(404);
+        }
+        return Storage::download($info['path'], $info['name']);
+    }
+}
+ST_EOF, 'Controller: register pages (show page knows the add and approve permissions)');
+
+    dah_put('app/Http/Controllers/ModuleController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\HotelAccount;
+use App\Models\Property;
+use App\Models\Record;
+use App\Services\FeatureService;
+use App\Services\FormatService;
+use App\Support\Modules;
+use App\Support\T;
+use App\Support\TenantContext;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * The dashboard page of every Home tile and a page for every sub-feature. Access is checked by the dahiinn.module middleware.
+ * Until the real screens of a module arrive (the sub-phase is named on the page) its sub-features open an honest placeholder:
+ * nothing on these pages is invented data.
+ */
+class ModuleController extends Controller
+{
+    /** Where a sub-feature that is not built yet is planned, when that differs from its module. */
+    private const PHASE_OVERRIDE = [
+        'chain.regions_clusters' => '7.4',
+        'chain.transfers_stock_staff' => '3.2',
+        'chain.chain_dashboard' => '7.4',
+        'chain.property_comparison' => '7.4',
+    ];
+
+    public function show(string $module)
+    {
+        $meta = Modules::all()[$module];
+        if (isset($meta['direct'])) {
+            return redirect()->route($meta['direct']);
+        }
+
+        $user = Auth::user();
+        $ctx = app(TenantContext::class);
+        $state = app(FeatureService::class)->forContext()['modules'][$module] ?? null;
+        $keys = !empty($meta['admin']) ? Modules::featureKeys($module) : ($state['keys'] ?? []);
+        $labels = Modules::features($module);
+
+        $features = [];
+        foreach ($keys as $k) {
+            $slug = substr($k, strlen($module) + 1);
+            $features[] = [
+                'label' => $labels[$k],
+                'url' => isset(Modules::BUILT[$k]) ? route(Modules::BUILT[$k]) : route('module.feature', ['module' => $module, 'feature' => $slug]),
+                'built' => isset(Modules::BUILT[$k]),
+                'phase' => self::PHASE_OVERRIDE[$k] ?? $meta['phase'],
+            ];
+        }
+
+        // The only real numbers on a dashboard in 1.3 are the ones that already exist.
+        $facts = [];
+        if ($module === 'chain') {
+            $facts['Properties you can see'] = (string) Property::query()->count();
+        }
+        if ($module === 'rooms') {
+            $count = fn (string $reg) => Record::query()->where('register', $reg)->count();
+            $facts['Room types'] = (string) $count('room_types');
+            $facts['Rooms'] = (string) $count('rooms');
+            $facts['Rooms out of order or service'] = (string) Record::query()->where('register', 'rooms')->whereIn('data->status', ['out_of_order', 'out_of_service'])->count();
+            $facts['Rate plans'] = (string) $count('rate_plans');
+        }
+        if ($module === 'guests') {
+            $g = fn () => Record::query()->where('register', 'guests');
+            $facts['Guests'] = (string) $g()->count();
+            $facts['VIP guests'] = (string) $g()->where('data->guest_status', 'vip')->count();
+            $facts['Blacklisted guests'] = (string) $g()->where('data->guest_status', 'blacklisted')->count();
+            $facts['Corporate accounts'] = (string) Record::query()->where('register', 'corporate_accounts')->count();
+            $ratings = Record::query()->where('register', 'feedback')->get(['data'])->map(fn ($r) => (float) ($r->data['rating'] ?? 0))->filter(fn ($x) => $x > 0);
+            $facts['Average rating'] = $ratings->count() ? number_format($ratings->avg(), 1) . ' / 5 (' . $ratings->count() . ' reviews)' : '-';
+        }
+        if ($module === 'reservations') {
+            $res = fn () => Record::query()->where('register', 'reservations');
+            $today = now()->utc()->format('Y-m-d');
+            $facts['Active reservations'] = (string) $res()->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_out', '>', $today)->count();
+            $facts['Arriving today'] = (string) $res()->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_in', $today)->count();
+            $facts['Tentative bookings'] = (string) $res()->where('data->status', 'tentative')->count();
+            $facts['Waiting list'] = (string) Record::query()->where('register', 'waitlist')->where('data->status', 'waiting')->count();
+        }
+        if ($module === 'billing') {
+            $bill = app(\App\Services\BillingService::class);
+            $open = Record::query()->where('register', 'folios')->where('data->status', 'open')->limit(300)->get();
+            $facts['Open folios'] = (string) $open->count();
+            $facts['Owed on open folios'] = $bill->money((int) $open->sum(fn ($f) => $bill->totals($f)['due']));
+            $facts['Deposits held'] = (string) Record::query()->where('register', 'deposits')->where('data->status', 'held')->count();
+            $facts['Invoices'] = (string) Record::query()->where('register', 'invoices')->count();
+        }
+        if ($module === 'front_desk') {
+            $res = fn () => Record::query()->where('register', 'reservations');
+            $today = app(\App\Services\FrontDeskService::class)->today($user);
+            $facts['Arriving today'] = (string) $res()->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_in', '<=', $today)->count();
+            $facts['Leaving today'] = (string) $res()->where('data->status', 'checked_in')->where('data->check_out', '<=', $today)->count();
+            $facts['Guests in-house (rooms)'] = (string) $res()->where('data->status', 'checked_in')->count();
+            $facts['Last night audit'] = (string) (Record::query()->where('register', 'night_audits')->max('data->day') ?: '-');
+        }
+        if ($module === 'profile' && $ctx->accountId()) {
+            $a = HotelAccount::query()->with('plan')->find($ctx->accountId());
+            if ($a) {
+                $fmt = app(FormatService::class);
+                $facts['Hotel or chain'] = (string) $a->name;
+                $facts['Type'] = $a->account_type === 'chain' ? 'Chain / group' : 'Independent hotel';
+                $facts['Plan'] = $a->plan ? (string) $a->plan->name : '-';
+                $facts['Trial ends'] = $a->trial_ends_at ? $fmt->date($a->trial_ends_at, $user) : '-';
+                $facts['Web address'] = (string) ($a->slug ?? '-');
+            }
+        }
+
+        return view('modules.show', [
+            'module' => $module,
+            'title' => T::module($module),
+            'phase' => $meta['phase'],
+            'features' => $features,
+            'facts' => $facts,
+        ]);
+    }
+
+    public function feature(string $module, string $feature)
+    {
+        $fkey = $module . '.' . $feature;
+        if (isset(Modules::BUILT[$fkey])) {
+            return redirect()->route(Modules::BUILT[$fkey]);
+        }
+        $meta = Modules::all()[$module];
+
+        return view('modules.feature', [
+            'module' => $module,
+            'moduleTitle' => T::module($module),
+            'label' => Modules::features($module)[$fkey],
+            'phase' => self::PHASE_OVERRIDE[$fkey] ?? $meta['phase'],
+        ]);
+    }
+}
+ST_EOF, 'Controller: module dashboards (Billing facts)');
+
+    dah_ok('6 code files written.');
+}
+
+/* ===================== END OF PART 1 of 3 - continue with part 2 ===================== */

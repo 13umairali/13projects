@@ -1,0 +1,53 @@
+Dahiinn P1.S4 ID-0003 LOCKED R2 - manifest of generated files
+Version 1.4, written (UTC) 2026-11-02 04:17:32
+ID-0001  Dahiinn_P1_S4_001_LOCKED.php  -  the installer itself
+
+ID-0004  database/migrations/2026_11_12_100100_create_dahiinn_engine_tables.php  -  Migration: records, approvals, notifications, templates, sensitive-access log, sync receipts
+ID-0005  app/Support/FormSpec.php  -  Form engine: field specs, validation, money in minor units, masking, IBAN check
+ID-0006  app/Support/Registers.php  -  Registers built on the form engine (Address Book, Reminders)
+ID-0007  app/Models/Record.php  -  Model: Record (one row of any register)
+ID-0008  app/Models/ApprovalRequest.php  -  Model: ApprovalRequest
+ID-0009  app/Models/DocTemplate.php  -  Model: DocTemplate
+ID-0010  app/Models/DahiinnNotification.php  -  Model: DahiinnNotification
+ID-0011  app/Services/NotificationService.php  -  Service: notifications
+ID-0012  app/Services/SensitiveLog.php  -  Service: sensitive-access log writer
+ID-0013  app/Services/DocumentService.php  -  Service: document header and template merge
+ID-0014  app/Services/ApprovalService.php  -  Service: approval engine
+ID-0015  app/Services/RecordService.php  -  Service: register engine (query, save, encrypt, mask, import)
+ID-0016  app/Http/Controllers/RecordController.php  -  Controller: lists, forms, print, PDF, Excel/CSV, import for every register
+ID-0017  app/Http/Controllers/AuditLogController.php  -  Controller: Activity Log viewer
+ID-0018  app/Http/Controllers/ApprovalController.php  -  Controller: approvals inbox
+ID-0019  app/Http/Controllers/NotificationController.php  -  Controller: notifications
+ID-0020  app/Http/Controllers/TemplateController.php  -  Controller: document templates
+ID-0021  app/Http/Controllers/SensitiveLogController.php  -  Controller: sensitive-access log viewer
+ID-0022  app/Http/Controllers/SyncController.php  -  Controller: single sync endpoint
+ID-0023  app/Http/Controllers/ShellExtrasController.php  -  Controller: offline page, hotel details
+ID-0024  resources/views/engine/index.blade.php  -  Page: register list
+ID-0025  resources/views/engine/_field.blade.php  -  Partial: one form field
+ID-0026  resources/views/engine/form.blade.php  -  Page: register form
+ID-0027  resources/views/engine/show.blade.php  -  Page: one record
+ID-0028  resources/views/engine/import.blade.php  -  Page: import
+ID-0029  resources/views/engine/print.blade.php  -  Page: print / PDF layout with hotel header
+ID-0030  resources/views/activity/index.blade.php  -  Page: Activity Log
+ID-0031  resources/views/approvals/index.blade.php  -  Page: Approvals
+ID-0032  resources/views/notifications/index.blade.php  -  Page: Notifications
+ID-0033  resources/views/templates/index.blade.php  -  Page: templates list
+ID-0034  resources/views/templates/form.blade.php  -  Page: template form
+ID-0035  resources/views/templates/letter.blade.php  -  Page: letter preview and print
+ID-0036  resources/views/sensitive/index.blade.php  -  Page: Sensitive Access Log
+ID-0037  resources/views/profile/details.blade.php  -  Page: Hotel Details
+ID-0038  resources/views/offline.blade.php  -  Page: offline
+ID-0039  public/css/dahiinn-engine.css  -  Styles of the list toolkit, bell and sync badge
+ID-0040  public/js/dahiinn-engine.js  -  Script: select all, confirm, print/export of ticked rows
+ID-0041  public/js/dahiinn-offline.js  -  Script: outbox, sync, status badge, logout clean-up
+ID-0042  public/sw.js  -  Service worker (page frame only)
+ID-0043  public/manifest.webmanifest  -  Web app manifest
+ID-0044  public/icons/dahiinn.svg  -  App icon
+ID-0045  routes/web.php  -  Routes (1.4 adds notifications, sync, activity, approvals, templates, registers)
+ID-0046  app/Support/Modules.php  -  Catalogue (1.4: Hotel Profile and Activity features are real)
+ID-0047  app/Support/Screens.php  -  Permission screens (1.4: audit_log, sensitive_log, approvals, templates)
+ID-0048  app/Support/PermissionDefaults.php  -  Default permissions (1.4 additions)
+ID-0049  resources/views/layouts/app.blade.php  -  Layout (1.4: bell, sync badge, manifest, offline script)
+ID-0050  app/Console/Commands/DahiinnSelftest.php  -  Self-test (1.4 adds groups 20 and 21)
+
+47 generated files.

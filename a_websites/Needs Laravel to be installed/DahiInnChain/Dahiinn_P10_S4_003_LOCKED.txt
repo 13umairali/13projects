@@ -1,0 +1,18 @@
+Dahiinn P10.S4 ID-0003 LOCKED R2 - manifest of generated files
+Version 10.4, written (UTC) 2026-12-04 07:49:27
+ID-0001  Dahiinn_P10_S4_001_LOCKED.php  -  the installer itself
+
+ID-0004  database/migrations/2026_12_04_100300_create_agent_drafts_table.php  -  Table agent_drafts (drafts waiting for approval)
+ID-0005  database/migrations/2026_12_05_100400_create_agent_documents_table.php  -  Table agent_documents (documents the Assistant wrote)
+ID-0006  app/Services/AgentDraftService.php  -  Service: Assistant drafts (prepare, approve, reject; nothing saved before Approve)
+ID-0007  app/Services/AgentDocumentService.php  -  Service: Assistant documents (text only, nothing sent)
+ID-0008  app/Services/AgentService.php  -  Service: Dahiinn Assistant (chat + analysis + drafts + documents, limits, test mode, Claude API)
+ID-0009  app/Http/Controllers/AgentController.php  -  Controller: Dahiinn Assistant (chat, settings, drafts, documents)
+ID-0010  resources/views/agent/index.blade.php  -  Page: Dahiinn Assistant chat (figures, drafts to approve, documents)
+ID-0011  resources/views/agent/drafts.blade.php  -  Page: My drafts
+ID-0012  resources/views/agent/documents.blade.php  -  Page: My documents
+ID-0013  resources/views/agent/document.blade.php  -  Page: one document (edit, copy, print)
+ID-0014  resources/views/agent/print.blade.php  -  Page: a document as a letter sheet (only the letter prints)
+ID-0015  app/Console/Commands/DahiinnSelftest.php  -  Self-test (10.4 adds group 98)
+
+12 generated files.

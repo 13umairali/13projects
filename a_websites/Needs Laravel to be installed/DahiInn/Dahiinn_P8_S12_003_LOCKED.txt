@@ -1,0 +1,14 @@
+Dahiinn P8.S12 ID-0003 LOCKED R1 - manifest of generated files
+Version 8.12, written (UTC) 2026-11-18 06:51:53
+ID-0001  Dahiinn_P8_S12_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Http/Controllers/GuideController.php  -  Operating guide page, guide download, demo people and staff lists
+ID-0005  public/sw.js  -  Service worker: new cache version so the phone gets the new files
+ID-0006  resources/views/public/_guide_body.blade.php  -  The operating guide text
+ID-0007  resources/views/public/guide.blade.php  -  Operating guide page
+ID-0008  resources/views/public/guide_file.blade.php  -  Operating guide as a downloadable file
+ID-0009  resources/views/layouts/app.blade.php  -  Page layout: Guide link
+ID-0010  routes/web.php  -  Routes: guide, guide download, demo lists
+ID-0011  app/Console/Commands/DahiinnSelftest.php  -  Self-test (8.12 adds group 90)
+
+8 generated files.

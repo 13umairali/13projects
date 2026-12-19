@@ -1,0 +1,43 @@
+Dahiinn P2.S1 ID-0002 LOCKED R2 - Guide to sub-phase 2.1 (Rooms and rates)
+
+WHAT YOU GET (Home > Rooms & Rates)
+1. Room Types: code, name, bed type, standard occupancy, maximum adults and children, size, view, base rate per night,
+   extra adult and child charge per night, amenities, active.
+2. Rooms: number, room type, floor, status (clean, dirty, inspected, out of order, out of service), smoking, connecting room.
+3. Rate Plans: code, name, meal plan, adjustment against the base rate in percent, refundable, free-cancellation days, minimum nights.
+4. Seasons: name, dates, adjustment in percent, priority.
+5. Rates: a price for one room type (and optionally one plan) between two dates, with an optional weekend price.
+6. Packages: priced per night, per stay or per person per night, valid between two dates, for one room type or all.
+7. Inventory Calendar: free rooms by room type and day (7, 14, 30 or 60 days), with the rate of each day; close (stop sell),
+   open, or limit sales for a range of dates (at most 120 days at a time).
+8. Price check (button on Rates and on the calendar): prices a stay night by night and shows how every rate was found.
+All lists have the 1.4 toolkit: search, sort, select all, delete (to the trash), print, PDF, Excel, CSV, import.
+
+HOW A NIGHT IS PRICED (first match wins)
+1. A Rates row for the room type that covers the night. A row for the chosen plan beats a row for every plan; among equals the row
+   that starts later wins. Friday and Saturday nights use the weekend price when the row has one.
+   A row for every plan is then moved by the plan's percentage; a row made for the chosen plan is used as it is.
+2. Otherwise the room type base rate, moved by the season that covers the night (highest priority, then latest start),
+   then by the percentage of the plan.
+Extra people: each adult above the standard occupancy pays the extra-adult charge and each child the child charge, per night.
+Money is kept in whole minor units (cents). Percentages are calculated exactly and rounded half up.
+
+ASSUMPTIONS I MADE (please confirm or tell me to change)
+- Weekend nights are Friday and Saturday.
+- The master text for 2.1 was not available, so the seven sub-features are the tiles of the Rooms & Rates catalogue.
+- Rooms, Rates and the calendar belong to ONE property. When a chain owner sees "all properties" the person must pick one property in
+  the top bar first. Room types, rate plans, seasons and packages are shared by the whole hotel or chain.
+- A room that is out of order or out of service is not counted as sellable.
+- Nothing is booked yet, so "free rooms" equals "rooms still open for sale". Reservations (2.2) will subtract booked rooms.
+- Taxes and service charges are not part of a price check; they arrive with billing.
+- A room type, rate plan, or other record that other records still use cannot be deleted; the message says what uses it.
+- A stay can have at most 365 nights.
+
+WHO CAN DO WHAT (defaults, changeable on Roles & Permissions)
+- Chain owner and property general manager: full access. Front office manager and revenue manager roles keep the access they had.
+- Front desk agent: no access to Rooms & Rates yet (reservations in 2.2 will use the rates through the system, not these screens).
+
+NOT IN THIS SUB-PHASE
+- Reservations and booked-room counts (2.2), room status board and housekeeping (3.1), channel push of rates and availability (7.1),
+  yield rules and restrictions (7.3), taxes (4.1).
+- Offline use of these registers.

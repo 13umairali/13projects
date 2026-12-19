@@ -1,0 +1,2922 @@
+<?php
+/**
+ * Dahiinn P1.S4 ID-0001 LOCKED R2
+ *
+ * DAHIINN - Hotel Management SaaS
+ * Installer for Phase 1, Sub-phase 1.4 (Engines: form engine, list toolkit with search / print / PDF / Excel / CSV / import /
+ * select all / delete, audit log viewer, approvals, notifications, document templates, sensitive-access log, offline shell
+ * and sync framework). An UPGRADE of sub-phase 1.3.
+ * Locked file name : Dahiinn_P1_S4_001_LOCKED.php   (assembled from 3 numbered parts)
+ * Revision         : R2
+ *
+ * Run it from the Laragon Terminal, inside C:\Laragon\www\DahiInn :
+ *     php Dahiinn_P1_S4_001_LOCKED.php
+ *
+ * PART MAP (the three parts are joined in order into ONE php file):
+ *   part 1 : header, options, helpers, version markers, file writer (with automatic backup), --check,
+ *            then the engine code: migration, form engine, models, services, controllers
+ *   part 2 : the pages (Blade views) and the browser files (styles, scripts, service worker, manifest)
+ *   part 3 : the changed files of 1.3 (routes, catalogue, screens, permissions, layout, self-test), main program flow, final report
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    echo "Please run this file from a terminal:  php Dahiinn_P1_S4_001_LOCKED.php\n";
+    exit(1);
+}
+
+date_default_timezone_set('UTC');
+
+const DS = DIRECTORY_SEPARATOR;
+const DAH_PRODUCT = 'Dahiinn';
+const DAH_PHASE = 1;
+const DAH_SUB = 4;
+const DAH_VERSION = '1.4';
+const DAH_REVISION = 'R2';
+const DAH_INSTALLER_FILE = 'Dahiinn_P1_S4_001_LOCKED.php';
+const DAH_TAG = 'Dahiinn P1.S4';
+const DAH_MANIFEST_FILE = 'Dahiinn_P1_S4_003_LOCKED.txt';
+
+/* Shared state: options, counter for locked file IDs, list of generated files (for the manifest). */
+$GLOBALS['DAH'] = [
+    'opt' => [],
+    'counter' => 3,      // ID-0001 is this installer, ID-0003 the manifest; generated files start at ID-0004
+    'manifest' => [],
+    'backup' => [],      // files of an earlier sub-phase that were replaced (copied first)
+    'backup_dir' => null,
+];
+
+/* ------------------------------------------------------------------ */
+/* Small output helpers                                                */
+/* ------------------------------------------------------------------ */
+
+function dah_say(string $m = ''): void
+{
+    echo $m . PHP_EOL;
+}
+
+function dah_ok(string $m): void
+{
+    dah_say('  [ OK ] ' . $m);
+}
+
+function dah_warn(string $m): void
+{
+    dah_say('  [WARN] ' . $m);
+}
+
+function dah_info(string $m): void
+{
+    dah_say('         ' . $m);
+}
+
+function dah_head(string $m): void
+{
+    dah_say();
+    dah_say('== ' . $m . ' ==');
+}
+
+function dah_fail(string $m, int $code = 1): never
+{
+    dah_say('  [FAIL] ' . $m);
+    dah_say();
+    dah_say('Nothing was damaged. Fix the point above, then run the same command again');
+    dah_say('(this installer is safe to re-run). If you are stuck, paste this screen to me.');
+    exit($code);
+}
+
+function dah_is_windows(): bool
+{
+    return DIRECTORY_SEPARATOR === '\\';
+}
+
+function dah_opt(string $key)
+{
+    return $GLOBALS['DAH']['opt'][$key] ?? null;
+}
+
+function dah_dir(): string
+{
+    return (string) $GLOBALS['DAH']['opt']['dir'];
+}
+
+function dah_q(string $s): string
+{
+    return '"' . str_replace('"', '\\"', $s) . '"';
+}
+
+function dah_rel(string $base, string $path): string
+{
+    $base = rtrim($base, '\\/') . DS;
+    return (strpos($path, $base) === 0) ? substr($path, strlen($base)) : $path;
+}
+
+
+function dah_usage(): void
+{
+    dah_say('Dahiinn installer - Phase ' . DAH_PHASE . ', Sub-phase ' . DAH_SUB . ' (version ' . DAH_VERSION . ', ' . DAH_REVISION . ')');
+    dah_say();
+    dah_say('Usage:  php ' . DAH_INSTALLER_FILE . ' [options]');
+    dah_say('This installer UPGRADES a project that already runs sub-phase 1.3.');
+    dah_say();
+    dah_say('  --dir=PATH            project folder (default C:\\Laragon\\www\\DahiInn)');
+    dah_say('  --db-name=NAME        database name (default: read from the project .env, else Dahiinn_v1)');
+    dah_say('  --db-host=HOST        MySQL host (default: from .env, else 127.0.0.1)');
+    dah_say('  --db-port=PORT        MySQL port (default: from .env, else 3306)');
+    dah_say('  --db-user=USER        MySQL user (default: from .env, else root)');
+    dah_say('  --db-pass=PASSWORD    MySQL password (default: from .env, else empty)');
+    dah_say('  --random-passwords    random passwords for demo accounts that are created now');
+    dah_say('  --no-demo             do not create missing demo data');
+    dah_say('  --files-only          write the application files only (no database, no migrations)');
+    dah_say('  --check               do not install: run php -l on every generated PHP file, list route names,');
+    dah_say('                        view references and duplicate paths');
+    dah_say('  --help                show this text');
+}
+
+/* Reads KEY=VALUE pairs from the project .env (only what the installer needs). */
+function dah_read_env(string $dir): array
+{
+    $file = $dir . DS . '.env';
+    $out = [];
+    if (!is_file($file)) {
+        return $out;
+    }
+    foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) {
+            continue;
+        }
+        [$k, $v] = explode('=', $line, 2);
+        $v = trim($v);
+        if (strlen($v) >= 2 && ($v[0] === '"' || $v[0] === "'") && substr($v, -1) === $v[0]) {
+            $v = substr($v, 1, -1);
+        }
+        $out[trim($k)] = $v;
+    }
+    return $out;
+}
+
+function dah_parse_args(array $argv): array
+{
+    $defaultDir = dah_is_windows() ? 'C:\\Laragon\\www\\DahiInn' : (getcwd() . DS . 'DahiInn');
+    $o = [
+        'dir' => $defaultDir,
+        'db-name' => '',
+        'db-host' => '',
+        'db-port' => '',
+        'db-user' => '',
+        'db-pass' => null,
+        'random-passwords' => false,
+        'no-demo' => false,
+        'files-only' => false,
+        'check' => false,
+        'help' => false,
+    ];
+
+    $count = count($argv);
+    for ($i = 1; $i < $count; $i++) {
+        $a = (string) $argv[$i];
+        if (strpos($a, '--') !== 0) {
+            dah_fail('Unknown argument "' . $a . '". Options start with two dashes. Run with --help to see them.');
+        }
+        $a = substr($a, 2);
+        $v = null;
+        if (strpos($a, '=') !== false) {
+            [$k, $v] = explode('=', $a, 2);
+        } else {
+            $k = $a;
+        }
+        if (!array_key_exists($k, $o)) {
+            dah_fail('Unknown option --' . $k . '. Run with --help to see the list.');
+        }
+        if (is_bool($o[$k])) {
+            $o[$k] = true;
+        } else {
+            if ($v === null) {
+                $i++;
+                $v = isset($argv[$i]) ? (string) $argv[$i] : '';
+            }
+            $o[$k] = $v;
+        }
+    }
+
+    $dir = (string) $o['dir'];
+    if (dah_is_windows()) {
+        $dir = str_replace('/', '\\', $dir);
+    }
+    $o['dir'] = rtrim($dir, '\\/');
+    if ($o['dir'] === '') {
+        dah_fail('The project folder (--dir) must not be empty.');
+    }
+
+    // Database settings: what you typed wins, then the project .env, then the Laragon defaults.
+    $env = dah_read_env($o['dir']);
+    $o['db-name'] = $o['db-name'] !== '' ? $o['db-name'] : ($env['DB_DATABASE'] ?? 'Dahiinn_v1');
+    $o['db-host'] = $o['db-host'] !== '' ? $o['db-host'] : ($env['DB_HOST'] ?? '127.0.0.1');
+    $o['db-port'] = $o['db-port'] !== '' ? $o['db-port'] : ($env['DB_PORT'] ?? '3306');
+    $o['db-user'] = $o['db-user'] !== '' ? $o['db-user'] : ($env['DB_USERNAME'] ?? 'root');
+    $o['db-pass'] = $o['db-pass'] !== null ? $o['db-pass'] : ($env['DB_PASSWORD'] ?? '');
+    return $o;
+}
+
+/* Stops unless this folder is a Dahiinn project at version 1.3 or newer. */
+function dah_require_project(string $dir): void
+{
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_fail('There is no Laravel project in ' . $dir . '. This installer upgrades sub-phase 1.3: run Dahiinn_P1_S3_001_LOCKED.php first.');
+    }
+    $m = dah_marker_read($dir);
+    $v = $m['version'] ?? null;
+    if ($v === null) {
+        dah_fail('The project in ' . $dir . ' has no Dahiinn version marker (storage/app/Dahiinn_version.json). Run Dahiinn_P1_S1_001_LOCKED.php first.');
+    }
+    if (version_compare((string) $v, '1.3', '<')) {
+        dah_fail('The project is at version ' . $v . '. This installer needs sub-phase 1.3 (run Dahiinn_P1_S3_001_LOCKED.php first).');
+    }
+    dah_ok('Project found: Dahiinn version ' . $v . ' in ' . $dir);
+}
+
+/* Stops the run if the project already holds a NEWER sub-phase than this installer. */
+function dah_guard_version(string $dir, ?PDO $pdo): void
+{
+    $fileV = dah_marker_read($dir)['version'] ?? null;
+    $dbV = $pdo ? dah_db_marker_read($pdo) : null;
+
+    foreach (['storage/app/Dahiinn_version.json' => $fileV, 'database table dahiinn_meta' => $dbV] as $where => $v) {
+        if ($v !== null && version_compare((string) $v, DAH_VERSION, '>')) {
+            dah_fail('This project is already at Dahiinn version ' . $v . ' (recorded in ' . $where . '). '
+                . 'This installer is version ' . DAH_VERSION . ' and must not run over a newer one. '
+                . 'Use the installer of the newest sub-phase you have.');
+        }
+    }
+    if ($fileV !== null && version_compare((string) $fileV, DAH_VERSION, '=')) {
+        dah_ok('The project is already at version ' . DAH_VERSION . '; the files are refreshed (nothing is lost).');
+    } else {
+        dah_ok('Upgrading from version ' . ($fileV ?? $dbV ?? 'unknown') . ' to ' . DAH_VERSION . '.');
+    }
+}
+
+/* Copies a file that is about to be replaced into storage/app/Dahiinn_backup_<date>/ (once per run and file). */
+function dah_backup(string $path, string $rel): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+    if ($GLOBALS['DAH']['backup_dir'] === null) {
+        $GLOBALS['DAH']['backup_dir'] = dah_dir() . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_backup_P1_S4_' . gmdate('Ymd_His');
+    }
+    $to = $GLOBALS['DAH']['backup_dir'] . DS . str_replace('/', DS, $rel);
+    if (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0777, true) && !is_dir(dirname($to))) {
+        dah_fail('Could not create the backup folder ' . dirname($to));
+    }
+    if (!@copy($path, $to)) {
+        dah_fail('Could not back up ' . $rel . '. Nothing was changed.');
+    }
+    $GLOBALS['DAH']['backup'][] = $rel;
+}
+
+/* ------------------------------------------------------------------ */
+/* Writing application files (with locked IDs, backup and manifest)     */
+/* ------------------------------------------------------------------ */
+
+/* Writes one application file. Adds the locked ID header comment and records the file for the manifest. */
+function dah_put(string $rel, string $content, string $purpose = ''): string
+{
+    $id = sprintf('ID-%04d', ++$GLOBALS['DAH']['counter']);
+    $tag = DAH_TAG . ' ' . $id . ' LOCKED ' . DAH_REVISION;
+    $name = basename($rel);
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+
+    if (substr($name, -10) === '.blade.php') {
+        $content = '{{-- ' . $tag . ' --}}' . "\n" . $content;
+    } elseif ($ext === 'php') {
+        if (strpos($content, '<?php') === 0) {
+            $nl = strpos($content, "\n");
+            $content = ($nl === false)
+                ? $content . "\n// " . $tag . "\n"
+                : substr($content, 0, $nl + 1) . '// ' . $tag . "\n" . substr($content, $nl + 1);
+        }
+    } elseif ($ext === 'css' || $ext === 'js') {
+        $content = '/* ' . $tag . ' */' . "\n" . $content;
+    }
+
+    if ($content === '' || substr($content, -1) !== "\n") {
+        $content .= "\n";
+    }
+
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    $folder = dirname($path);
+    if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
+        dah_fail('Could not create folder ' . $folder);
+    }
+    if (is_file($path)) {
+        $old = (string) file_get_contents($path);
+        // Same text apart from the locked ID line: nothing to back up.
+        $strip = fn (string $t) => preg_replace('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED R\d+/', '', $t);
+        if ($strip($old) !== $strip($content)) {
+            dah_backup($path, $rel);
+        }
+    }
+    if (file_put_contents($path, $content) === false) {
+        dah_fail('Could not write ' . $path);
+    }
+
+    $GLOBALS['DAH']['manifest'][] = ['id' => $id, 'path' => $rel, 'purpose' => $purpose];
+    return $id;
+}
+
+/* ------------------------------------------------------------------ */
+/* Running other programs and PC checks                                 */
+/* ------------------------------------------------------------------ */
+
+function dah_exec(string $cmd, ?string $cwd = null): int
+{
+    $p = @proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return 127;
+    }
+    return proc_close($p);
+}
+
+function dah_capture(string $cmd, ?string $cwd = null): array
+{
+    $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return [127, 'could not start: ' . $cmd];
+    }
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $code = proc_close($p);
+    return [$code, trim((string) $out)];
+}
+
+function dah_required_extensions(): array
+{
+    return [
+        'mbstring', 'openssl', 'pdo_mysql', 'fileinfo', 'curl', 'zip', 'gd', 'intl', 'bcmath',
+        'xmlreader', 'xmlwriter', 'simplexml', 'zlib', 'iconv',
+        'ctype', 'tokenizer', 'json', 'dom', 'libxml',
+    ];
+}
+
+function dah_check_environment(): void
+{
+    dah_head('Checking your PC');
+
+    if (!function_exists('proc_open')) {
+        dah_fail('The PHP function proc_open is disabled in php.ini (disable_functions). The installer needs it to run Composer.');
+    }
+
+    if (version_compare(PHP_VERSION, '8.2.0', '<')) {
+        dah_fail('PHP ' . PHP_VERSION . ' is too old. Dahiinn needs PHP 8.2 or newer. In Laragon: right-click the Laragon window > PHP > choose a newer version, then open a NEW Laragon Terminal.');
+    }
+    dah_ok('PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')');
+
+    $missing = [];
+    foreach (dah_required_extensions() as $ext) {
+        if (!extension_loaded($ext)) {
+            $missing[] = $ext;
+        }
+    }
+    if ($missing) {
+        dah_say('  [FAIL] These PHP extensions are not enabled: ' . implode(', ', $missing));
+        dah_say();
+        dah_say('  How to enable them in Laragon (no file editing needed):');
+        dah_say('    1. Right-click the Laragon window (or click the menu button).');
+        dah_say('    2. Choose  PHP  >  Extensions.');
+        dah_say('    3. Click each missing name above so that it gets a tick.');
+        dah_say('    4. Laragon restarts its services by itself. Close this terminal,');
+        dah_say('       open a NEW Laragon Terminal, go to the folder again and re-run the installer.');
+        $ini = php_ini_loaded_file();
+        if ($ini) {
+            dah_say('  (Your active php.ini is: ' . $ini . ')');
+        }
+        exit(1);
+    }
+    dah_ok('All ' . count(dah_required_extensions()) . ' required PHP extensions are enabled.');
+
+    putenv('COMPOSER_MEMORY_LIMIT=-1');
+    putenv('COMPOSER_NO_INTERACTION=1');
+    putenv('COMPOSER_ALLOW_SUPERUSER=1');
+}
+
+function dah_db_connect(array $o, ?string $db = null): PDO
+{
+    $dsn = 'mysql:host=' . $o['db-host'] . ';port=' . $o['db-port'] . ($db !== null ? ';dbname=' . $db : '') . ';charset=utf8mb4';
+    return new PDO($dsn, (string) $o['db-user'], (string) $o['db-pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Version markers (file + database)                                    */
+/* ------------------------------------------------------------------ */
+
+function dah_marker_path(string $dir): string
+{
+    return $dir . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_version.json';
+}
+
+function dah_marker_read(string $dir): ?array
+{
+    $p = dah_marker_path($dir);
+    if (!is_file($p)) {
+        return null;
+    }
+    $j = json_decode((string) file_get_contents($p), true);
+    return is_array($j) ? $j : null;
+}
+
+function dah_marker_write(string $dir): void
+{
+    $p = dah_marker_path($dir);
+    if (!is_dir(dirname($p))) {
+        @mkdir(dirname($p), 0777, true);
+    }
+    $old = dah_marker_read($dir);
+    $data = [
+        'product' => DAH_PRODUCT,
+        'version' => DAH_VERSION,
+        'phase' => DAH_PHASE,
+        'subphase' => DAH_SUB,
+        'revision' => DAH_REVISION,
+        'installer' => DAH_INSTALLER_FILE,
+        'first_installed_utc' => $old['first_installed_utc'] ?? gmdate('c'),
+        'installed_at_utc' => gmdate('c'),
+    ];
+    file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+}
+
+function dah_db_marker_table(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS dahiinn_meta ('
+        . 'meta_key VARCHAR(100) NOT NULL PRIMARY KEY, '
+        . 'meta_value TEXT NULL, '
+        . 'updated_at DATETIME NULL'
+        . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function dah_db_marker_read(PDO $pdo): ?string
+{
+    try {
+        $st = $pdo->prepare('SELECT meta_value FROM dahiinn_meta WHERE meta_key = ?');
+        $st->execute(['version']);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string) $v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+function dah_db_marker_write(PDO $pdo): void
+{
+    dah_db_marker_table($pdo);
+    $st = $pdo->prepare(
+        'INSERT INTO dahiinn_meta (meta_key, meta_value, updated_at) VALUES (?, ?, UTC_TIMESTAMP()) '
+        . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = UTC_TIMESTAMP()'
+    );
+    $st->execute(['version', DAH_VERSION]);
+}
+
+/* ------------------------------------------------------------------ */
+/* --check : php -l on every generated PHP file, routes, views          */
+/* ------------------------------------------------------------------ */
+
+function dah_collect_generated(string $dir): array
+{
+    $found = [];
+    foreach (['app', 'routes', 'database', 'resources', 'config', 'bootstrap', 'public'] as $top) {
+        $base = $dir . DS . $top;
+        if (!is_dir($base)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            if (!in_array(strtolower($f->getExtension()), ['php', 'js', 'css'], true)) {
+                continue;
+            }
+            $fh = @fopen($f->getPathname(), 'rb');
+            if (!$fh) {
+                continue;
+            }
+            $head = (string) fread($fh, 400);
+            fclose($fh);
+            if (preg_match('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED/', $head) === 1) {
+                $found[] = $f->getPathname();
+            }
+        }
+    }
+    sort($found);
+    return $found;
+}
+
+function dah_run_check(string $dir): int
+{
+    dah_head('Check: PHP syntax, route names, view references, duplicate paths');
+
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_warn('No Laravel project found in ' . $dir . ' yet. Run the installer once (without --check) first.');
+        return 1;
+    }
+
+    $errors = 0;
+    $files = dah_collect_generated($dir);
+    dah_say('  Generated files found: ' . count($files));
+
+    $php = dah_q(PHP_BINARY);
+    $linted = 0;
+    $routeRefs = [];
+    $viewRefs = [];
+    $bladePairs = ['if' => 'endif', 'foreach' => 'endforeach', 'forelse' => 'endforelse', 'isset' => 'endisset'];
+
+    foreach ($files as $f) {
+        $rel = dah_rel($dir, $f);
+        $isBlade = substr($f, -10) === '.blade.php';
+        $isPhp = substr($f, -4) === '.php';
+        $src = (string) file_get_contents($f);
+
+        if ($isPhp && !$isBlade) {
+            [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+            $linted++;
+            if ($c !== 0) {
+                $errors++;
+                dah_say('  [FAIL] syntax: ' . $rel);
+                dah_say('         ' . str_replace("\n", "\n         ", $out));
+            }
+        }
+
+        if ($isBlade) {
+            foreach ($bladePairs as $open => $close) {
+                $o = preg_match_all('/@' . $open . '\s*\(/', $src);
+                $cl = preg_match_all('/@' . $close . '\b/', $src);
+                if ($o !== $cl) {
+                    $errors++;
+                    dah_say('  [FAIL] blade: ' . $rel . ' has ' . $o . ' @' . $open . ' but ' . $cl . ' @' . $close);
+                }
+            }
+        }
+
+        if ($isPhp) {
+            if (preg_match_all('/\broute\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $routeRefs[$n] = $routeRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/\bview\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/@(?:extends|include|includeIf)\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+        }
+    }
+    dah_ok('php -l run on ' . $linted . ' generated PHP files.');
+
+    /* Views referenced must exist */
+    $missingViews = 0;
+    foreach ($viewRefs as $name => $where) {
+        $file = $dir . DS . 'resources' . DS . 'views' . DS . str_replace('.', DS, $name) . '.blade.php';
+        if (!is_file($file)) {
+            $missingViews++;
+            $errors++;
+            dah_say('  [FAIL] view "' . $name . '" (used in ' . $where . ') does not exist.');
+        }
+    }
+    dah_ok(count($viewRefs) . ' view references checked, ' . $missingViews . ' missing.');
+
+    /* Routes */
+    [$c, $out] = dah_capture($php . ' artisan route:list --json', $dir);
+    $rows = null;
+    if ($c === 0) {
+        $start = strpos($out, '[');
+        $rows = json_decode($start === false ? $out : substr($out, $start), true);
+    }
+    if (!is_array($rows)) {
+        $errors++;
+        dah_say('  [FAIL] php artisan route:list did not work. Output:');
+        dah_say('         ' . str_replace("\n", "\n         ", substr($out, 0, 1500)));
+    } else {
+        $names = [];
+        $seen = [];
+        $dups = 0;
+        foreach ($rows as $r) {
+            if (!empty($r['name'])) {
+                $names[(string) $r['name']] = true;
+            }
+            foreach (explode('|', (string) ($r['method'] ?? '')) as $method) {
+                if ($method === 'HEAD' || $method === '') {
+                    continue;
+                }
+                $key = $method . ' /' . ltrim((string) ($r['uri'] ?? ''), '/');
+                if (isset($seen[$key])) {
+                    $dups++;
+                    $errors++;
+                    dah_say('  [FAIL] duplicate path: ' . $key);
+                }
+                $seen[$key] = true;
+            }
+        }
+        ksort($names);
+        dah_ok(count($rows) . ' routes registered, ' . count($names) . ' named, ' . $dups . ' duplicate paths.');
+        dah_say('  Route names:');
+        foreach (array_keys($names) as $n) {
+            dah_say('    ' . $n);
+        }
+        $missingRoutes = 0;
+        foreach ($routeRefs as $n => $where) {
+            if (!isset($names[$n])) {
+                $missingRoutes++;
+                $errors++;
+                dah_say('  [FAIL] route name "' . $n . '" (used in ' . $where . ') is not defined.');
+            }
+        }
+        dah_ok(count($routeRefs) . ' route-name references checked, ' . $missingRoutes . ' undefined.');
+    }
+
+    dah_say();
+    if ($errors === 0) {
+        dah_say('  CHECK RESULT: PASS (no problems found)');
+        return 0;
+    }
+    dah_say('  CHECK RESULT: FAIL (' . $errors . ' problem(s) above). Paste this screen to me.');
+    return 1;
+}
+
+
+/* ====================================================================== */
+
+/* ====================================================================== */
+/* PART 1 of 3 - (Dahiinn P1.S4) engines                                    */
+/* ====================================================================== */
+
+function dah_files_engine(): void
+{
+    dah_put('database/migrations/2026_11_12_100100_create_dahiinn_engine_tables.php', <<<'ST_EOF'
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Sub-phase 1.4: the tables of the engines (records, approvals, notifications, templates, sensitive-access log, sync receipts).
+ * Every block checks first, so running the migration twice is safe.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (!Schema::hasTable('records')) {
+            Schema::create('records', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id')->index();
+                $t->uuid('property_id')->nullable()->index();
+                $t->string('register', 40);                       // which register (address_book, reminders, ...)
+                $t->string('title', 190)->nullable();             // the main name shown in lists
+                $t->json('data')->nullable();                     // plain fields (money inside as integer minor units)
+                $t->longText('secure')->nullable();               // sensitive fields, encrypted as one block
+                $t->text('search_text')->nullable();              // lower-case plain text used by the search box (never sensitive values)
+                $this->audit($t);
+                $t->index(['hotel_account_id', 'register']);
+            });
+        }
+
+        if (!Schema::hasTable('approval_requests')) {
+            Schema::create('approval_requests', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id')->index();
+                $t->uuid('property_id')->nullable()->index();
+                $t->string('kind', 60);                           // e.g. record.delete
+                $t->string('title', 190);
+                $t->string('subject_type', 60)->nullable();
+                $t->string('subject_id', 40)->nullable();
+                $t->json('payload')->nullable();
+                $t->string('status', 20)->default('pending');     // pending | approved | rejected
+                $t->uuid('requested_by')->nullable()->index();
+                $t->uuid('decided_by')->nullable();
+                $t->timestamp('decided_at')->nullable();
+                $t->string('decision_note', 250)->nullable();
+                $this->audit($t);
+                $t->index(['hotel_account_id', 'status']);
+            });
+        }
+
+        if (!Schema::hasTable('dahiinn_notifications')) {
+            Schema::create('dahiinn_notifications', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id')->nullable()->index();
+                $t->uuid('user_id')->index();
+                $t->string('title', 190);
+                $t->string('body', 500)->nullable();
+                $t->string('url', 250)->nullable();
+                $t->string('level', 12)->default('info');         // info | warn | action
+                $t->timestamp('read_at')->nullable();
+                $t->timestamp('created_at')->useCurrent();
+                $t->index(['user_id', 'read_at']);
+            });
+        }
+
+        if (!Schema::hasTable('doc_templates')) {
+            Schema::create('doc_templates', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id')->index();
+                $t->string('tkey', 60);                           // e.g. welcome_letter
+                $t->string('name', 120);
+                $t->string('subject', 190)->nullable();
+                $t->text('body');
+                $this->audit($t);
+                $t->unique(['hotel_account_id', 'tkey']);
+            });
+        }
+
+        if (!Schema::hasTable('sensitive_access_logs')) {
+            Schema::create('sensitive_access_logs', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id')->nullable()->index();
+                $t->uuid('property_id')->nullable();
+                $t->uuid('user_id')->nullable()->index();
+                $t->string('register', 40);
+                $t->string('record_id', 40)->nullable();
+                $t->string('field', 60);
+                $t->string('action', 20);                         // view | reveal | export | print
+                $t->string('ip_address', 45)->nullable();
+                $t->timestamp('created_at')->useCurrent();        // append-only
+            });
+        }
+
+        if (!Schema::hasTable('sync_receipts')) {
+            Schema::create('sync_receipts', function (Blueprint $t) {
+                $t->char('id', 36)->primary();                    // the id the device gave the operation: a repeat is answered, not repeated
+                $t->uuid('hotel_account_id')->nullable()->index();
+                $t->uuid('user_id')->nullable();
+                $t->string('op', 40);
+                $t->string('status', 12);
+                $t->string('message', 250)->nullable();
+                $t->timestamp('created_at')->useCurrent();
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        foreach (['sync_receipts', 'sensitive_access_logs', 'doc_templates', 'dahiinn_notifications', 'approval_requests', 'records'] as $table) {
+            Schema::dropIfExists($table);
+        }
+    }
+
+    private function audit(Blueprint $t): void
+    {
+        $t->uuid('created_by')->nullable();
+        $t->uuid('updated_by')->nullable();
+        $t->timestamps();
+        $t->softDeletes();
+    }
+};
+ST_EOF, 'Migration: records, approvals, notifications, templates, sensitive-access log, sync receipts');
+
+    dah_put('app/Support/FormSpec.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+use DateTimeZone;
+use Illuminate\Validation\Rule;
+
+/**
+ * The form engine. A form is a list of one-line field specs:
+ *
+ *      name | Label | type | flags | options
+ *
+ *  type   : text textarea number money percent date time datetime select phone email checkbox country currency
+ *           language timezone location id_number iban file signature_name
+ *  flags  : r = required, l = shown as a column in the list, e = sensitive (encrypted, masked in lists)
+ *  options: for "select", the choices separated by commas (value=Label or just value)
+ *
+ * One spec gives the form, the validation, the list columns, the print and export columns and the import template.
+ */
+class FormSpec
+{
+    public const TYPES = ['text', 'textarea', 'number', 'money', 'percent', 'date', 'time', 'datetime', 'select', 'phone', 'email',
+        'checkbox', 'country', 'currency', 'language', 'timezone', 'location', 'id_number', 'iban', 'file', 'signature_name'];
+
+    /** @return array<int,array{name:string,label:string,type:string,required:bool,list:bool,sensitive:bool,options:array<string,string>}> */
+    public static function parse(array $lines): array
+    {
+        $fields = [];
+        foreach ($lines as $line) {
+            $p = array_map('trim', explode('|', (string) $line));
+            if (count($p) < 3 || $p[0] === '') {
+                throw new \InvalidArgumentException('Bad field spec: ' . $line);
+            }
+            $type = $p[2];
+            if (!in_array($type, self::TYPES, true)) {
+                throw new \InvalidArgumentException('Unknown field type "' . $type . '" in: ' . $line);
+            }
+            $flags = $p[3] ?? '';
+            $opts = [];
+            if ($type === 'select') {
+                foreach (explode(',', (string) ($p[4] ?? '')) as $o) {
+                    $o = trim($o);
+                    if ($o === '') {
+                        continue;
+                    }
+                    [$v, $l] = array_pad(explode('=', $o, 2), 2, null);
+                    $opts[trim($v)] = trim($l ?? $v);
+                }
+            }
+            $fields[] = [
+                'name' => $p[0],
+                'label' => $p[1] !== '' ? $p[1] : ucfirst(str_replace('_', ' ', $p[0])),
+                'type' => $type,
+                'required' => str_contains($flags, 'r'),
+                'list' => str_contains($flags, 'l'),
+                'sensitive' => str_contains($flags, 'e'),
+                'options' => $opts,
+            ];
+        }
+        return $fields;
+    }
+
+    /** Laravel validation rules, one entry per field name. */
+    public static function rules(array $fields): array
+    {
+        $rules = [];
+        foreach ($fields as $f) {
+            $r = [$f['required'] && $f['type'] !== 'checkbox' ? 'required' : 'nullable'];
+            switch ($f['type']) {
+                case 'text': case 'location': case 'signature_name':
+                    $r[] = 'string'; $r[] = 'max:190'; break;
+                case 'textarea':
+                    $r[] = 'string'; $r[] = 'max:5000'; break;
+                case 'number':
+                    $r[] = 'numeric'; break;
+                case 'money':
+                    $r[] = 'regex:/^-?\d{1,13}(\.\d{1,3})?$/'; break;
+                case 'percent':
+                    $r[] = 'numeric'; $r[] = 'between:0,100'; break;
+                case 'date':
+                    $r[] = 'date_format:Y-m-d'; break;
+                case 'time':
+                    $r[] = 'date_format:H:i'; break;
+                case 'datetime':
+                    $r[] = 'date_format:Y-m-d\TH:i'; break;
+                case 'select':
+                    $r[] = Rule::in(array_keys($f['options'])); break;
+                case 'phone':
+                    $r[] = 'regex:/^[0-9+()\-\s]{5,25}$/'; break;
+                case 'email':
+                    $r[] = 'email'; $r[] = 'max:190'; break;
+                case 'checkbox':
+                    $r[] = 'boolean'; break;
+                case 'country':
+                    $r[] = 'regex:/^[A-Z]{2}$/'; break;
+                case 'currency':
+                    $r[] = 'regex:/^[A-Z]{3}$/'; break;
+                case 'language':
+                    $r[] = 'regex:/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/'; break;
+                case 'timezone':
+                    $r[] = Rule::in(DateTimeZone::listIdentifiers()); break;
+                case 'id_number':
+                    $r[] = 'regex:/^[A-Za-z0-9\-\/ ]{3,40}$/'; break;
+                case 'iban':
+                    $r[] = function ($attr, $value, $fail) {
+                        if (!self::ibanValid((string) $value)) {
+                            $fail('This is not a valid IBAN.');
+                        }
+                    };
+                    break;
+                case 'file':
+                    $r[] = 'file'; $r[] = 'max:5120'; break;   // 5 MB
+            }
+            $rules[$f['name']] = $r;
+        }
+        return $rules;
+    }
+
+    /** IBAN check: country letters, length 15 to 34 and the mod-97 test. Spaces are ignored. */
+    public static function ibanValid(string $iban): bool
+    {
+        $s = strtoupper(preg_replace('/\s+/', '', $iban));
+        if (preg_match('/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/', $s) !== 1) {
+            return false;
+        }
+        $moved = substr($s, 4) . substr($s, 0, 4);
+        $num = '';
+        foreach (str_split($moved) as $ch) {
+            $num .= ctype_alpha($ch) ? (string) (ord($ch) - 55) : $ch;
+        }
+        $rem = 0;
+        foreach (str_split($num, 7) as $chunk) {
+            $rem = (int) (($rem . $chunk) % 97);
+        }
+        return $rem === 1;
+    }
+
+    /**
+     * Turns validated input into stored values: money into integer minor units, checkboxes into true/false.
+     * Returns [plain values, sensitive values]. A field that is absent from $input is left out (so an update can keep it).
+     */
+    public static function clean(array $fields, array $input, string $currency): array
+    {
+        $plain = [];
+        $secure = [];
+        foreach ($fields as $f) {
+            $n = $f['name'];
+            if ($f['type'] === 'file') {
+                continue;                                   // files are handled by the controller
+            }
+            if ($f['type'] === 'checkbox') {
+                $v = !empty($input[$n]) && $input[$n] !== '0' && $input[$n] !== 'false';
+            } elseif (!array_key_exists($n, $input) || $input[$n] === null || trim((string) $input[$n]) === '') {
+                continue;
+            } else {
+                $v = trim((string) $input[$n]);
+                if ($f['type'] === 'money') {
+                    $v = Money::toMinor($v, $currency);
+                } elseif ($f['type'] === 'number' || $f['type'] === 'percent') {
+                    $v = $v + 0;
+                } elseif ($f['type'] === 'iban') {
+                    $v = strtoupper(preg_replace('/\s+/', '', $v));
+                }
+            }
+            if ($f['sensitive']) {
+                $secure[$n] = $v;
+            } else {
+                $plain[$n] = $v;
+            }
+        }
+        return [$plain, $secure];
+    }
+
+    /** What a stored value looks like on a page, in a list, in print and in exports. */
+    public static function display(array $f, $value, string $currency): string
+    {
+        if ($value === null || $value === '') {
+            return $f['type'] === 'checkbox' ? 'No' : '';
+        }
+        return match ($f['type']) {
+            'checkbox' => $value ? 'Yes' : 'No',
+            'money' => Money::fromMinor((int) $value, $currency, true) . ' ' . $currency,
+            'percent' => rtrim(rtrim((string) $value, '0'), '.') . ' %',
+            'select' => $f['options'][(string) $value] ?? (string) $value,
+            'datetime' => str_replace('T', ' ', (string) $value),
+            default => (string) $value,
+        };
+    }
+
+    /** "1234567890" becomes "******7890": the last four characters stay, the rest is hidden. */
+    public static function mask(string $v): string
+    {
+        $v = trim($v);
+        $n = mb_strlen($v);
+        if ($n <= 4) {
+            return str_repeat('*', max($n, 4));
+        }
+        return str_repeat('*', $n - 4) . mb_substr($v, -4);
+    }
+
+    /** Header row of the import template and of exports: the labels. */
+    public static function labels(array $fields): array
+    {
+        return array_map(fn ($f) => $f['label'], array_values(array_filter($fields, fn ($f) => $f['type'] !== 'file')));
+    }
+}
+ST_EOF, 'Form engine: field specs, validation, money in minor units, masking, IBAN check');
+
+    dah_put('app/Support/Registers.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * The registers built on the form engine. A register is a list of records with one form, one list, print, PDF, Excel / CSV,
+ * import, select all and delete. Later sub-phases add their own registers (guests, suppliers, items ...) with just a spec here.
+ *
+ *  screen          : permission screen that guards it (view, add, edit, delete, print, export, import)
+ *  module/feature  : where it sits on Home
+ *  delete_approval : a person who may delete but may not approve only SENDS a delete request to an approver
+ *  offline         : the form may be queued on the device while offline (never for registers with sensitive fields)
+ */
+class Registers
+{
+    public static function all(): array
+    {
+        return [
+            'address_book' => [
+                'label' => 'Address Book',
+                'singular' => 'contact',
+                'screen' => 'mod_profile',
+                'module' => 'profile',
+                'feature' => 'address_book',
+                'title_field' => 'full_name',
+                'delete_approval' => true,
+                'offline' => false,   // holds a sensitive field (ID number): never stored in the browser
+                'fields' => [
+                    'full_name|Full name|text|rl',
+                    'company|Company|text|l',
+                    'phone|Phone|phone|l',
+                    'email|E-mail|email|l',
+                    'country|Country (2 letters)|country|l',
+                    'id_number|ID / passport number|id_number|e',
+                    'credit_limit|Credit limit|money|',
+                    'vip|VIP|checkbox|l',
+                    'notes|Notes|textarea|',
+                ],
+            ],
+            'reminders' => [
+                'label' => 'Reminders',
+                'singular' => 'reminder',
+                'screen' => 'mod_profile',
+                'module' => 'profile',
+                'feature' => 'reminders',
+                'title_field' => 'what',
+                'delete_approval' => false,
+                'offline' => true,
+                'fields' => [
+                    'what|What|text|rl',
+                    'due|Due date|date|rl',
+                    'priority|Priority|select|l|low=Low,normal=Normal,high=High',
+                    'done|Done|checkbox|l',
+                    'note|Note|textarea|',
+                ],
+            ],
+        ];
+    }
+
+    /** Address of the list page of a register (the route name is built in a variable so the code check can follow it). */
+    public static function url(string $key): string
+    {
+        $name = 'reg.' . $key . '.index';
+        return route($name);
+    }
+
+    public static function has(string $key): bool
+    {
+        return isset(self::all()[$key]);
+    }
+
+    public static function get(string $key): array
+    {
+        $r = self::all()[$key] ?? null;
+        if ($r === null) {
+            throw new \InvalidArgumentException('Unknown register: ' . $key);
+        }
+        $r['key'] = $key;
+        $r['parsed'] = FormSpec::parse($r['fields']);
+        $r['has_sensitive'] = (bool) array_filter($r['parsed'], fn ($f) => $f['sensitive']);
+        if ($r['has_sensitive']) {
+            $r['offline'] = false;    // standing rule: sensitive values are never kept in the browser outbox
+        }
+        return $r;
+    }
+}
+ST_EOF, 'Registers built on the form engine (Address Book, Reminders)');
+
+    dah_put('app/Models/Record.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToProperty;
+use App\Models\Concerns\BelongsToTenant;
+
+/** One row of any register. Plain fields in "data", sensitive fields encrypted in "secure". */
+class Record extends DahiinnModel
+{
+    use BelongsToTenant, BelongsToProperty;
+
+    protected $table = 'records';
+
+    protected function casts(): array
+    {
+        return ['data' => 'array'];
+    }
+}
+ST_EOF, 'Model: Record (one row of any register)');
+
+    dah_put('app/Models/ApprovalRequest.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToProperty;
+use App\Models\Concerns\BelongsToTenant;
+
+class ApprovalRequest extends DahiinnModel
+{
+    use BelongsToTenant, BelongsToProperty;
+
+    protected $table = 'approval_requests';
+
+    protected function casts(): array
+    {
+        return ['payload' => 'array', 'decided_at' => 'datetime'];
+    }
+}
+ST_EOF, 'Model: ApprovalRequest');
+
+    dah_put('app/Models/DocTemplate.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToTenant;
+
+class DocTemplate extends DahiinnModel
+{
+    use BelongsToTenant;
+
+    protected $table = 'doc_templates';
+}
+ST_EOF, 'Model: DocTemplate');
+
+    dah_put('app/Models/DahiinnNotification.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+/** A message for one person. Always read with an explicit user_id filter (see NotificationService). */
+class DahiinnNotification extends Model
+{
+    use HasUuids;
+
+    protected $table = 'dahiinn_notifications';
+    public $timestamps = false;
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return ['read_at' => 'datetime'];
+    }
+}
+ST_EOF, 'Model: DahiinnNotification');
+
+    dah_put('app/Services/NotificationService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\DahiinnNotification;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Notifications: short messages for one person, shown under the bell in the top bar.
+ * Every read and write names the person (user_id) explicitly, so nobody can ever see another person's messages.
+ */
+class NotificationService
+{
+    /** Sends one message to each person in the list. Returns how many were written. */
+    public function send(array $userIds, string $title, ?string $body = null, ?string $url = null, string $level = 'info', ?string $accountId = null): int
+    {
+        $n = 0;
+        foreach (array_values(array_unique(array_filter($userIds))) as $uid) {
+            DahiinnNotification::query()->create([
+                'hotel_account_id' => $accountId,
+                'user_id' => (string) $uid,
+                'title' => mb_substr($title, 0, 190),
+                'body' => $body !== null ? mb_substr($body, 0, 500) : null,
+                'url' => $url,
+                'level' => in_array($level, ['info', 'warn', 'action'], true) ? $level : 'info',
+                'created_at' => now()->utc()->format('Y-m-d H:i:s'),
+            ]);
+            $n++;
+        }
+        return $n;
+    }
+
+    /** People of a hotel account who may decide approvals (permission: approvals.approve). */
+    public function approvers(string $accountId, ?string $exceptUserId = null): array
+    {
+        $perm = app(PermissionService::class);
+        $out = [];
+        foreach (User::query()->where('hotel_account_id', $accountId)->where('status', 'active')->where('rank', '>=', 50)->get() as $u) {
+            if ($exceptUserId !== null && (string) $u->id === $exceptUserId) {
+                continue;
+            }
+            if ($perm->can($u, 'approvals', 'approve')) {
+                $out[] = (string) $u->id;
+            }
+        }
+        return $out;
+    }
+
+    /** Unread count for the bell. Never throws: the top bar must open even before the tables exist. */
+    public function unread(?User $user): int
+    {
+        if (!$user) {
+            return 0;
+        }
+        try {
+            return (int) DahiinnNotification::query()->where('user_id', (string) $user->id)->whereNull('read_at')->count();
+        } catch (\Throwable $e) {
+            return 0;
+        }
+    }
+
+    public function listFor(User $user, int $perPage = 30)
+    {
+        return DahiinnNotification::query()->where('user_id', (string) $user->id)->orderByDesc('created_at')->orderByDesc('id')->paginate($perPage);
+    }
+
+    public function markRead(User $user, string $id): void
+    {
+        DahiinnNotification::query()->where('user_id', (string) $user->id)->where('id', $id)->whereNull('read_at')
+            ->update(['read_at' => now()->utc()->format('Y-m-d H:i:s')]);
+    }
+
+    public function markAllRead(User $user): int
+    {
+        return DahiinnNotification::query()->where('user_id', (string) $user->id)->whereNull('read_at')
+            ->update(['read_at' => now()->utc()->format('Y-m-d H:i:s')]);
+    }
+}
+ST_EOF, 'Service: notifications');
+
+    dah_put('app/Services/SensitiveLog.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use App\Support\TenantContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Sensitive-access log: one row for every time a sensitive value is shown, printed or exported.
+ * Append-only (this class only inserts). The values themselves are never written here, only which field was opened.
+ */
+class SensitiveLog
+{
+    /** Rows are built by rows() and written together by flush(), so a list of 100 contacts is one insert, not a hundred. */
+    public static function rows(?User $user, string $register, ?string $recordId, array $fields, string $action, ?string $propertyId = null): array
+    {
+        $ctx = app(TenantContext::class);
+        $now = now()->utc()->format('Y-m-d H:i:s');
+        $out = [];
+        foreach ($fields as $f) {
+            $out[] = [
+                'id' => (string) Str::uuid7(),
+                'hotel_account_id' => $ctx->accountId(),
+                'property_id' => $propertyId,
+                'user_id' => $user ? (string) $user->id : null,
+                'register' => $register,
+                'record_id' => $recordId,
+                'field' => (string) $f,
+                'action' => $action,
+                'ip_address' => request()?->ip(),
+                'created_at' => $now,
+            ];
+        }
+        return $out;
+    }
+
+    public static function flush(array $rows): void
+    {
+        foreach (array_chunk($rows, 200) as $chunk) {
+            DB::table('sensitive_access_logs')->insert($chunk);
+        }
+    }
+
+    public static function record(?User $user, string $register, ?string $recordId, array $fields, string $action, ?string $propertyId = null): void
+    {
+        self::flush(self::rows($user, $register, $recordId, $fields, $action, $propertyId));
+    }
+}
+ST_EOF, 'Service: sensitive-access log writer');
+
+    dah_put('app/Services/DocumentService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\DocTemplate;
+use App\Models\HotelAccount;
+use App\Models\Property;
+use App\Models\User;
+use App\Support\TenantContext;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Documents: the header every printed page, PDF and export carries (standing rule: hotel or chain name, logo or monogram,
+ * property address, date issued with time zone) and the letter templates with merge fields.
+ */
+class DocumentService
+{
+    /** Merge fields a template may use, written {{ field }}. */
+    public const FIELDS = [
+        'guest_name' => 'Name of the guest or contact',
+        'hotel_name' => 'Hotel or chain name',
+        'property_name' => 'Property name',
+        'property_address' => 'Property address',
+        'date' => 'Date of issue',
+        'check_in' => 'Check-in date',
+        'check_out' => 'Check-out date',
+        'room' => 'Room',
+        'amount' => 'Amount',
+        'user_name' => 'Name of the person who prints it',
+    ];
+
+    public const DEFAULTS = [
+        'welcome_letter' => ['Welcome letter', 'Welcome to {{ hotel_name }}',
+            "Dear {{ guest_name }},\n\nWelcome to {{ property_name }}. We are delighted to host you from {{ check_in }} to {{ check_out }}.\nIf there is anything we can do to make your stay better, please tell any member of our team.\n\nWarm regards,\n{{ user_name }}\n{{ property_name }}, {{ property_address }}"],
+        'reservation_confirmation' => ['Reservation confirmation', 'Your reservation at {{ hotel_name }}',
+            "Dear {{ guest_name }},\n\nThis confirms your reservation at {{ property_name }}.\nArrival: {{ check_in }}\nDeparture: {{ check_out }}\nRoom: {{ room }}\n\nWe look forward to welcoming you.\n\n{{ user_name }}\n{{ property_name }}"],
+        'payment_reminder' => ['Payment reminder', 'Payment reminder from {{ hotel_name }}',
+            "Dear {{ guest_name }},\n\nOur records show an open amount of {{ amount }}. Please arrange payment at your earliest convenience.\nIf you have already paid, please ignore this message.\n\nKind regards,\n{{ user_name }}\n{{ property_name }}"],
+        'thank_you_note' => ['Thank-you note', 'Thank you for staying with us',
+            "Dear {{ guest_name }},\n\nThank you for choosing {{ property_name }}. We hope to see you again soon.\n\n{{ user_name }}\n{{ hotel_name }}"],
+    ];
+
+    /** @return array{name:string,monogram:string,logo:?string,property:string,address:string,issued:string} */
+    public function header(?User $user): array
+    {
+        $ctx = app(TenantContext::class);
+        $name = 'Dahiinn';
+        $property = null;
+        if ($ctx->accountId() !== null) {
+            $acc = HotelAccount::query()->find($ctx->accountId());
+            $name = $acc ? (string) $acc->name : $name;
+            $property = $ctx->propertyId() !== null ? Property::query()->find($ctx->propertyId()) : null;
+            if (!$property && $user && $user->home_property_id) {
+                $property = Property::query()->find($user->home_property_id);
+            }
+            if (!$property) {
+                $property = Property::query()->orderBy('name')->first();
+            }
+        } elseif ($user && $user->scope === 'platform') {
+            $name = 'Dahiinn Platform';
+        }
+
+        $mono = $property && !empty($property->monogram) ? (string) $property->monogram : self::initials($name);
+        return [
+            'name' => $name,
+            'monogram' => $mono,
+            'logo' => $property && !empty($property->logo_path) ? (string) $property->logo_path : null,
+            'property' => $property ? (string) $property->name : '',
+            'address' => $property ? $property->fullAddress() : '',
+            'issued' => app(FormatService::class)->dateTime(now()->utc(), $user, true),
+        ];
+    }
+
+    public static function initials(string $name): string
+    {
+        $out = '';
+        foreach (preg_split('/\s+/', trim($name)) ?: [] as $w) {
+            if ($w !== '' && mb_strlen($out) < 3 && preg_match('/\p{L}/u', $w) === 1) {
+                $out .= mb_strtoupper(mb_substr($w, 0, 1));
+            }
+        }
+        return $out !== '' ? $out : 'D';
+    }
+
+    /**
+     * Fills {{ field }} marks. The values are used as plain text; the page escapes them when it prints them,
+     * so a guest called "<script>" can never inject anything. A mark with no value becomes an empty text.
+     */
+    public static function merge(string $text, array $data): string
+    {
+        return (string) preg_replace_callback('/\{\{\s*([a-z_]+)\s*\}\}/', function ($m) use ($data) {
+            return (string) ($data[$m[1]] ?? '');
+        }, $text);
+    }
+
+    /** Values for a preview or a print: the header facts plus whatever the caller knows about the guest. */
+    public function data(?User $user, array $extra = []): array
+    {
+        $h = $this->header($user);
+        return array_merge([
+            'guest_name' => '',
+            'hotel_name' => $h['name'],
+            'property_name' => $h['property'],
+            'property_address' => $h['address'],
+            'date' => $h['issued'],
+            'check_in' => '', 'check_out' => '', 'room' => '', 'amount' => '',
+            'user_name' => $user ? (string) $user->name : '',
+        ], $extra);
+    }
+
+    /** Inserts the standard templates the hotel does not have yet. Returns how many were added. */
+    public function ensureDefaults(): int
+    {
+        $n = 0;
+        $have = DocTemplate::query()->withTrashed()->pluck('tkey')->all();
+        foreach (self::DEFAULTS as $key => [$name, $subject, $body]) {
+            if (!in_array($key, $have, true)) {
+                DocTemplate::query()->create(['tkey' => $key, 'name' => $name, 'subject' => $subject, 'body' => $body]);
+                $n++;
+            }
+        }
+        return $n;
+    }
+}
+ST_EOF, 'Service: document header and template merge');
+
+    dah_put('app/Services/ApprovalService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\ApprovalRequest;
+use App\Models\Record;
+use App\Models\User;
+use App\Support\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The approval engine. A person who may ask but may not decide SENDS a request; an approver decides it.
+ * Rules: nobody decides his own request; a request is decided once; the decision, the person and the note go to the audit log;
+ * the requester gets a notification. Approving runs the action (today: record.delete); rejecting changes nothing.
+ */
+class ApprovalService
+{
+    public function __construct(private AuditService $audit, private NotificationService $notes)
+    {
+    }
+
+    public function request(string $kind, string $title, ?Model $subject, array $payload, User $by, ?string $propertyId = null): ApprovalRequest
+    {
+        $ctx = app(TenantContext::class);
+        return DB::transaction(function () use ($kind, $title, $subject, $payload, $by, $propertyId, $ctx) {
+            $req = ApprovalRequest::query()->create([
+                'kind' => $kind,
+                'title' => mb_substr($title, 0, 190),
+                'subject_type' => $subject ? $subject->getTable() : null,
+                'subject_id' => $subject ? (string) $subject->getKey() : null,
+                'payload' => $payload,
+                'status' => 'pending',
+                'requested_by' => (string) $by->id,
+                'property_id' => $propertyId,
+            ]);
+            $this->audit->log('approval.requested', $req, ['kind' => $kind, 'title' => $title], $ctx->accountId(), $propertyId);
+            if ($ctx->accountId() !== null) {
+                $this->notes->send($this->notes->approvers($ctx->accountId(), (string) $by->id), 'Approval needed: ' . $title,
+                    $by->name . ' is waiting for a decision.', route('approvals.index'), 'action', $ctx->accountId());
+            }
+            return $req;
+        });
+    }
+
+    public function decide(ApprovalRequest $req, User $by, bool $approve, ?string $note = null): ApprovalRequest
+    {
+        if ($req->status !== 'pending') {
+            throw new \LogicException('This request was already decided.');
+        }
+        if ((string) $req->requested_by === (string) $by->id) {
+            throw new AuthorizationException('You cannot decide your own request.');
+        }
+        $ctx = app(TenantContext::class);
+
+        return DB::transaction(function () use ($req, $by, $approve, $note, $ctx) {
+            if ($approve) {
+                $this->execute($req, $by);
+            }
+            $req->status = $approve ? 'approved' : 'rejected';
+            $req->decided_by = (string) $by->id;
+            $req->decided_at = now()->utc();
+            $req->decision_note = $note !== null ? mb_substr($note, 0, 250) : null;
+            $req->save();
+
+            $this->audit->log('approval.' . $req->status, $req, ['kind' => $req->kind, 'title' => $req->title, 'note' => $req->decision_note], $ctx->accountId(), $req->property_id);
+            if ($req->requested_by) {
+                $this->notes->send([(string) $req->requested_by], 'Your request was ' . $req->status . ': ' . $req->title,
+                    $req->decision_note, route('approvals.index'), $approve ? 'info' : 'warn', $ctx->accountId());
+            }
+            return $req;
+        });
+    }
+
+    /** What an approved request does. */
+    private function execute(ApprovalRequest $req, User $by): void
+    {
+        if ($req->kind === 'record.delete' && $req->subject_id) {
+            $rec = Record::query()->find($req->subject_id);
+            if ($rec) {
+                $rec->delete();
+                $this->audit->log('record.deleted', $rec, ['register' => $rec->register, 'via' => 'approval ' . $req->id], $rec->hotel_account_id, $rec->property_id);
+            }
+        }
+    }
+}
+ST_EOF, 'Service: approval engine');
+
+    dah_put('app/Services/RecordService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Record;
+use App\Models\User;
+use App\Support\FormSpec;
+use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Everything a register does, in one place, so the pages and the offline sync use the same code:
+ * list query, save (with encryption of sensitive fields), display with masking, delete, restore, import.
+ */
+class RecordService
+{
+    public const MAX_IMPORT_ROWS = 2000;
+    /** People ranked at least this high see sensitive values in clear (everybody else sees ******1234). Every view is logged. */
+    public const REVEAL_MIN_RANK = 50;
+
+    public function __construct(private AuditService $audit)
+    {
+    }
+
+    public static function canReveal(?User $u): bool
+    {
+        return $u !== null && (int) $u->rank >= self::REVEAL_MIN_RANK;
+    }
+
+    /** Currency for money fields: the selected property, else the first property the person can see, else USD. */
+    public function currency(): string
+    {
+        $ctx = app(TenantContext::class);
+        try {
+            $q = DB::table('properties')->whereNull('deleted_at');
+            if ($ctx->propertyId() !== null) {
+                $q->where('id', $ctx->propertyId());
+            } elseif ($ctx->accountId() !== null) {
+                $q->where('hotel_account_id', $ctx->accountId())->orderBy('name');
+            } else {
+                return 'USD';
+            }
+            $c = $q->value('currency_code');
+            return $c ? strtoupper((string) $c) : 'USD';
+        } catch (\Throwable $e) {
+            return 'USD';
+        }
+    }
+
+    /** Search, sort and trash filter. $f = ['q' => , 'sort' => , 'dir' => , 'trash' => ]. */
+    public function query(array $reg, array $f): Builder
+    {
+        $q = Record::query()->where('register', $reg['key']);
+        if (!empty($f['trash'])) {
+            $q->onlyTrashed();
+        }
+        $text = mb_strtolower(trim((string) ($f['q'] ?? '')));
+        if ($text !== '') {
+            foreach (preg_split('/\s+/', $text) as $w) {
+                $like = '%' . addcslashes($w, '%_\\') . '%';
+                $q->where(function (Builder $s) use ($like) {
+                    $s->where('search_text', 'like', $like)->orWhere('title', 'like', $like);
+                });
+            }
+        }
+        $dir = (($f['dir'] ?? 'asc') === 'desc') ? 'desc' : 'asc';
+        $sort = (string) ($f['sort'] ?? 'title');
+        $allowed = array_column(array_filter($reg['parsed'], fn ($x) => !$x['sensitive'] && !in_array($x['type'], ['file', 'textarea'], true)), 'name');
+        if (in_array($sort, $allowed, true)) {
+            $q->orderBy('data->' . $sort, $dir);
+        } elseif (in_array($sort, ['created_at', 'updated_at'], true)) {
+            $q->orderBy($sort, $dir);
+        } else {
+            $q->orderBy('title', $dir);
+        }
+        return $q->orderBy('id');
+    }
+
+    /** Laravel rules for a register's form. */
+    public function rules(array $reg): array
+    {
+        return FormSpec::rules($reg['parsed']);
+    }
+
+    /** Validates raw input (a form or an offline operation) and returns the clean input. Throws ValidationException. */
+    public function validate(array $reg, array $input, bool $isNew): array
+    {
+        $rules = $this->rules($reg);
+        if (!$isNew) {
+            // On update a sensitive field may be left blank: the stored value stays.
+            foreach ($reg['parsed'] as $f) {
+                if ($f['sensitive']) {
+                    $rules[$f['name']][0] = 'nullable';
+                }
+            }
+        }
+        return Validator::make($input, $rules)->validate();
+    }
+
+    /**
+     * Saves one record. $input is already validated. $files = [field => UploadedFile].
+     * Plain fields are replaced by the submitted form; a blank sensitive field keeps its stored value.
+     */
+    public function save(array $reg, ?Record $rec, array $input, User $by, array $files = []): Record
+    {
+        $ctx = app(TenantContext::class);
+        $currency = $this->currency();
+        [$plain, $secure] = FormSpec::clean($reg['parsed'], $input, $currency);
+
+        $isNew = $rec === null;
+        $oldPlain = $isNew ? [] : (array) ($rec->data ?? []);
+        $oldSecure = $isNew ? [] : $this->decrypt($rec);
+
+        $data = $oldPlain;
+        foreach ($reg['parsed'] as $f) {
+            if (!$f['sensitive'] && $f['type'] !== 'file') {
+                unset($data[$f['name']]);
+            }
+        }
+        $data = array_merge($data, $plain);
+        $mergedSecure = array_merge($oldSecure, $secure);
+
+        foreach ($reg['parsed'] as $f) {
+            if ($f['type'] === 'file' && isset($files[$f['name']]) && $files[$f['name']] instanceof UploadedFile) {
+                $file = $files[$f['name']];
+                $path = $file->store('records/' . ($ctx->accountId() ?? 'platform'));
+                $data['_files'][$f['name']] = ['name' => mb_substr($file->getClientOriginalName(), 0, 120), 'path' => $path];
+            }
+        }
+
+        $title = FormSpec::display(['type' => 'text'], $data[$reg['title_field']] ?? ($mergedSecure[$reg['title_field']] ?? ''), $currency);
+
+        $words = [];
+        foreach ($reg['parsed'] as $f) {
+            if (!$f['sensitive'] && $f['type'] !== 'file' && isset($data[$f['name']]) && $data[$f['name']] !== '' && $data[$f['name']] !== false) {
+                $words[] = FormSpec::display($f, $data[$f['name']], $currency);
+            }
+        }
+        $searchText = mb_strtolower(mb_substr(implode(' ', $words), 0, 4000));
+
+        $changed = [];
+        foreach ($reg['parsed'] as $f) {
+            $n = $f['name'];
+            if ($f['type'] === 'file') {
+                if (isset($files[$n])) {
+                    $changed[] = $n;
+                }
+                continue;
+            }
+            $a = $f['sensitive'] ? ($oldSecure[$n] ?? null) : ($oldPlain[$n] ?? null);
+            $b = $f['sensitive'] ? ($mergedSecure[$n] ?? null) : ($data[$n] ?? null);
+            if ($a !== $b) {
+                $changed[] = $n;
+            }
+        }
+
+        return DB::transaction(function () use ($isNew, $rec, $reg, $data, $mergedSecure, $title, $searchText, $changed, $by, $ctx) {
+            $attrs = [
+                'title' => mb_substr($title, 0, 190),
+                'data' => $data,
+                'secure' => $mergedSecure ? Crypt::encryptString(json_encode($mergedSecure, JSON_UNESCAPED_UNICODE)) : null,
+                'search_text' => $searchText,
+            ];
+            if ($isNew) {
+                $rec = new Record($attrs);
+                $rec->register = $reg['key'];
+                $rec->save();
+            } else {
+                $rec->fill($attrs)->save();
+            }
+            // The log names the fields that changed, never their values.
+            $this->audit->log($isNew ? 'record.created' : 'record.updated', $rec,
+                ['register' => $reg['key'], 'fields' => $isNew ? array_keys($data + $mergedSecure) : $changed], $ctx->accountId(), $rec->property_id);
+            return $rec;
+        });
+    }
+
+    public function decrypt(?Record $rec): array
+    {
+        if (!$rec || empty($rec->secure)) {
+            return [];
+        }
+        try {
+            return (array) json_decode(Crypt::decryptString((string) $rec->secure), true);
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    /**
+     * What a record looks like to this person: field name => shown text. Sensitive fields are masked unless the person is allowed
+     * to see them in clear; every clear value goes into $logRows (written by the caller with SensitiveLog::flush).
+     * $only limits the fields (the list shows only the list columns).
+     */
+    public function present(array $reg, Record $rec, User $user, string $action, array &$logRows, ?array $only = null, ?bool $reveal = null): array
+    {
+        $currency = $this->currency();
+        $data = (array) ($rec->data ?? []);
+        $secure = $reg['has_sensitive'] ? $this->decrypt($rec) : [];
+        $reveal = $reveal ?? self::canReveal($user);
+        $out = [];
+        $shown = [];
+        foreach ($reg['parsed'] as $f) {
+            if ($only !== null && !in_array($f['name'], $only, true)) {
+                continue;
+            }
+            $n = $f['name'];
+            if ($f['type'] === 'file') {
+                $out[$n] = $data['_files'][$n]['name'] ?? '';
+                continue;
+            }
+            if ($f['sensitive']) {
+                $v = $secure[$n] ?? null;
+                if ($v === null || $v === '') {
+                    $out[$n] = '';
+                } elseif ($reveal) {
+                    $out[$n] = FormSpec::display($f, $v, $currency);
+                    $shown[] = $n;
+                } else {
+                    $out[$n] = FormSpec::mask((string) $v);
+                }
+                continue;
+            }
+            $out[$n] = FormSpec::display($f, $data[$n] ?? null, $currency);
+        }
+        if ($shown) {
+            array_push($logRows, ...SensitiveLog::rows($user, $reg['key'], (string) $rec->id, $shown, $action, $rec->property_id));
+        }
+        return $out;
+    }
+
+    /** Raw values for the edit form (money back in major units). Sensitive values only for people who may reveal them. */
+    public function formValues(array $reg, Record $rec, User $user, array &$logRows): array
+    {
+        $currency = $this->currency();
+        $data = (array) ($rec->data ?? []);
+        $secure = $reg['has_sensitive'] ? $this->decrypt($rec) : [];
+        $reveal = self::canReveal($user);
+        $out = [];
+        $shown = [];
+        foreach ($reg['parsed'] as $f) {
+            $n = $f['name'];
+            if ($f['type'] === 'file') {
+                continue;
+            }
+            $v = $f['sensitive'] ? ($reveal ? ($secure[$n] ?? null) : null) : ($data[$n] ?? null);
+            if ($f['sensitive'] && $reveal && $v !== null && $v !== '') {
+                $shown[] = $n;
+            }
+            if ($v !== null && $f['type'] === 'money') {
+                $v = \App\Support\Money::fromMinor((int) $v, $currency);
+            }
+            $out[$n] = $v;
+        }
+        if ($shown) {
+            array_push($logRows, ...SensitiveLog::rows($user, $reg['key'], (string) $rec->id, $shown, 'reveal', $rec->property_id));
+        }
+        return $out;
+    }
+
+    public function delete(array $reg, Record $rec): void
+    {
+        $ctx = app(TenantContext::class);
+        $rec->delete();
+        $this->audit->log('record.deleted', $rec, ['register' => $reg['key']], $ctx->accountId(), $rec->property_id);
+    }
+
+    public function restore(array $reg, Record $rec): void
+    {
+        $ctx = app(TenantContext::class);
+        $rec->restore();
+        $this->audit->log('record.restored', $rec, ['register' => $reg['key']], $ctx->accountId(), $rec->property_id);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Import                                                              */
+    /* ------------------------------------------------------------------ */
+
+    /** Reads an uploaded CSV (or Excel, when the Excel package is installed) into a list of rows, each a header => value map. */
+    public function readUpload(UploadedFile $file): array
+    {
+        $ext = strtolower($file->getClientOriginalExtension());
+        $grid = [];
+        if (in_array($ext, ['xlsx', 'xls'], true)) {
+            if (!class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) {
+                throw new \RuntimeException('Excel files need the Excel package, which is not installed here. Save the sheet as CSV and upload that.');
+            }
+            $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->getRealPath())->getActiveSheet();
+            $grid = $sheet->toArray(null, true, false, false);
+        } else {
+            $grid = self::parseCsv((string) file_get_contents($file->getRealPath()));
+        }
+        return self::gridToRows($grid);
+    }
+
+    /** CSV text to rows. Handles a BOM, comma or semicolon, quoted values. */
+    public static function parseCsv(string $text): array
+    {
+        $text = preg_replace('/^\xEF\xBB\xBF/', '', $text);
+        $first = strtok($text, "\n") ?: '';
+        $delim = substr_count($first, ';') > substr_count($first, ',') ? ';' : ',';
+        $fh = fopen('php://temp', 'r+');
+        fwrite($fh, $text);
+        rewind($fh);
+        $grid = [];
+        while (($row = fgetcsv($fh, 0, $delim, '"', '\\')) !== false) {
+            if ($row === [null] || $row === []) {
+                continue;
+            }
+            $grid[] = $row;
+        }
+        fclose($fh);
+        return $grid;
+    }
+
+    /** First row = headings. Empty rows are dropped. */
+    public static function gridToRows(array $grid): array
+    {
+        if (!$grid) {
+            return [];
+        }
+        $head = array_map(fn ($h) => trim((string) $h), array_shift($grid));
+        $rows = [];
+        foreach ($grid as $r) {
+            if (!array_filter($r, fn ($c) => trim((string) $c) !== '')) {
+                continue;
+            }
+            $row = [];
+            foreach ($head as $i => $h) {
+                if ($h !== '') {
+                    $row[$h] = trim((string) ($r[$i] ?? ''));
+                }
+            }
+            $rows[] = $row;
+        }
+        return $rows;
+    }
+
+    /**
+     * Imports rows. A row is accepted only when it passes the same validation as the form. Valid rows are saved,
+     * invalid rows are listed with the row number and the reason. Returns [created, errors[]].
+     */
+    public function import(array $reg, array $rows, User $by): array
+    {
+        if (count($rows) > self::MAX_IMPORT_ROWS) {
+            throw new \RuntimeException('The file has ' . count($rows) . ' rows. The limit is ' . self::MAX_IMPORT_ROWS . ' rows per file: split the file.');
+        }
+        $byLabel = [];
+        foreach ($reg['parsed'] as $f) {
+            if ($f['type'] === 'file') {
+                continue;
+            }
+            $byLabel[mb_strtolower($f['label'])] = $f['name'];
+            $byLabel[mb_strtolower($f['name'])] = $f['name'];
+        }
+
+        $created = 0;
+        $errors = [];
+        foreach ($rows as $i => $row) {
+            $line = $i + 2;                              // line 1 holds the headings
+            $input = [];
+            foreach ($row as $h => $v) {
+                $n = $byLabel[mb_strtolower((string) $h)] ?? null;
+                if ($n !== null) {
+                    $input[$n] = $v;
+                }
+            }
+            foreach ($reg['parsed'] as $f) {
+                if ($f['type'] === 'checkbox' && isset($input[$f['name']])) {
+                    $input[$f['name']] = in_array(mb_strtolower((string) $input[$f['name']]), ['1', 'yes', 'y', 'true', 'x', 'ja', 'si'], true) ? '1' : '0';
+                }
+                if ($f['type'] === 'country' && isset($input[$f['name']])) {
+                    $input[$f['name']] = strtoupper((string) $input[$f['name']]);
+                }
+                if ($f['type'] === 'currency' && isset($input[$f['name']])) {
+                    $input[$f['name']] = strtoupper((string) $input[$f['name']]);
+                }
+            }
+            try {
+                $clean = $this->validate($reg, $input, true);
+                $this->save($reg, null, $clean, $by);
+                $created++;
+            } catch (ValidationException $e) {
+                $errors[] = ['line' => $line, 'message' => implode(' ', array_map(fn ($m) => implode(' ', $m), $e->errors()))];
+            } catch (\Throwable $e) {
+                $errors[] = ['line' => $line, 'message' => 'Could not be saved: ' . $e->getMessage()];
+            }
+        }
+        $ctx = app(TenantContext::class);
+        $this->audit->log('record.imported', null, ['register' => $reg['key'], 'created' => $created, 'rejected' => count($errors)], $ctx->accountId(), $ctx->propertyId());
+        return [$created, $errors];
+    }
+}
+ST_EOF, 'Service: register engine (query, save, encrypt, mask, import)');
+
+    dah_put('app/Http/Controllers/RecordController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Record;
+use App\Services\ApprovalService;
+use App\Services\AuditService;
+use App\Services\DocumentService;
+use App\Services\FeatureService;
+use App\Services\PermissionService;
+use App\Services\RecordService;
+use App\Services\SensitiveLog;
+use App\Support\FormSpec;
+use App\Support\Registers;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * One controller for every register built on the form engine: list (search, sort, pages, select all), form, delete and restore,
+ * print, PDF, Excel / CSV, import. The register decides the fields; the permission screen of the register decides who may do what.
+ */
+class RecordController extends Controller
+{
+    private const EXPORT_LIMIT = 5000;
+
+    public function __construct(private RecordService $svc, private DocumentService $docs, private AuditService $audit)
+    {
+    }
+
+    /* ----------------------------- helpers ----------------------------- */
+
+    private function reg(string $key): array
+    {
+        if (!Registers::has($key)) {
+            abort(404);
+        }
+        $reg = Registers::get($key);
+        $user = Auth::user();
+        if (app(FeatureService::class)->denial($user, $reg['module'], $reg['module'] . '.' . $reg['feature']) !== null) {
+            abort(403, 'This section is switched off in Settings, not in the plan, or not allowed for your role.');
+        }
+        return $reg;
+    }
+
+    private function gate(array $reg, string $action): void
+    {
+        if (!app(PermissionService::class)->can(Auth::user(), $reg['screen'], $action)) {
+            abort(403, 'You do not have permission for this action.');
+        }
+    }
+
+    private function can(array $reg, string $action): bool
+    {
+        return app(PermissionService::class)->can(Auth::user(), $reg['screen'], $action);
+    }
+
+    private function filters(Request $r): array
+    {
+        return [
+            'q' => mb_substr((string) $r->query('q', ''), 0, 100),
+            'sort' => (string) $r->query('sort', 'title'),
+            'dir' => $r->query('dir') === 'desc' ? 'desc' : 'asc',
+            'trash' => $r->query('trash') ? 1 : 0,
+            'per' => in_array((int) $r->query('per', 25), [25, 50, 100], true) ? (int) $r->query('per', 25) : 25,
+        ];
+    }
+
+    private function listColumns(array $reg): array
+    {
+        return array_values(array_filter($reg['parsed'], fn ($f) => $f['list']));
+    }
+
+    /** The records a print or export covers: the ticked rows (ids=a,b,c) or everything the search shows. */
+    private function selection(array $reg, Request $r)
+    {
+        $q = $this->svc->query($reg, $this->filters($r));
+        $ids = array_filter(explode(',', (string) $r->query('ids', '')), fn ($x) => preg_match('/^[0-9a-fA-F\-]{36}$/', $x) === 1);
+        if ($ids) {
+            $q->whereIn('id', $ids);
+        }
+        return $q->limit(self::EXPORT_LIMIT)->get();
+    }
+
+    private function back(array $reg)
+    {
+        return redirect(Registers::url($reg['key']));
+    }
+
+    /* ----------------------------- list ----------------------------- */
+
+    public function index(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'view');
+        $f = $this->filters($request);
+        $page = $this->svc->query($reg, $f)->paginate($f['per'])->withQueryString();
+
+        $cols = $this->listColumns($reg);
+        $names = array_column($cols, 'name');
+        $log = [];
+        $rows = [];
+        foreach ($page as $rec) {
+            $rows[] = ['rec' => $rec, 'v' => $this->svc->present($reg, $rec, Auth::user(), 'view', $log, $names)];
+        }
+        SensitiveLog::flush($log);
+
+        return view('engine.index', [
+            'reg' => $reg, 'cols' => $cols, 'rows' => $rows, 'page' => $page, 'f' => $f,
+            'can' => [
+                'add' => $this->can($reg, 'add'), 'edit' => $this->can($reg, 'edit'), 'delete' => $this->can($reg, 'delete'),
+                'print' => $this->can($reg, 'print'), 'export' => $this->can($reg, 'export'), 'import' => $this->can($reg, 'import'),
+            ],
+            'needsApproval' => $reg['delete_approval'] && !app(PermissionService::class)->can(Auth::user(), 'approvals', 'approve'),
+        ]);
+    }
+
+    /* ----------------------------- form ----------------------------- */
+
+    public function create(string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'add');
+        return view('engine.form', ['reg' => $reg, 'rec' => null, 'values' => [], 'currency' => $this->svc->currency(), 'canReveal' => RecordService::canReveal(Auth::user())]);
+    }
+
+    public function store(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'add');
+        $clean = $this->svc->validate($reg, $request->all(), true);
+        $rec = $this->svc->save($reg, null, $clean, Auth::user(), $request->allFiles());
+        return $this->back($reg)->with('ok', ucfirst($reg['singular']) . ' "' . $rec->title . '" was saved.');
+    }
+
+    public function show(string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'view');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        $log = [];
+        $values = $this->svc->present($reg, $rec, Auth::user(), 'view', $log);
+        SensitiveLog::flush($log);
+        return view('engine.show', ['reg' => $reg, 'rec' => $rec, 'values' => $values, 'can' => ['edit' => $this->can($reg, 'edit'), 'print' => $this->can($reg, 'print')]]);
+    }
+
+    public function edit(string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'edit');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        $log = [];
+        $values = $this->svc->formValues($reg, $rec, Auth::user(), $log);
+        SensitiveLog::flush($log);
+        $masked = [];
+        if (!RecordService::canReveal(Auth::user())) {
+            $dummy = [];
+            $shown = $this->svc->present($reg, $rec, Auth::user(), 'view', $dummy);
+            foreach ($reg['parsed'] as $f) {
+                if ($f['sensitive']) {
+                    $masked[$f['name']] = $shown[$f['name']] ?? '';
+                }
+            }
+        }
+        return view('engine.form', ['reg' => $reg, 'rec' => $rec, 'values' => $values, 'masked' => $masked, 'currency' => $this->svc->currency(), 'canReveal' => RecordService::canReveal(Auth::user())]);
+    }
+
+    public function update(Request $request, string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'edit');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        $clean = $this->svc->validate($reg, $request->all(), false);
+        $rec = $this->svc->save($reg, $rec, $clean, Auth::user(), $request->allFiles());
+        return $this->back($reg)->with('ok', ucfirst($reg['singular']) . ' "' . $rec->title . '" was updated.');
+    }
+
+    /* ----------------------------- delete / restore ----------------------------- */
+
+    /** Deletes the record, or sends a delete request when the register needs approval and the person cannot approve. Returns 'deleted' or 'requested'. */
+    private function removeOrRequest(array $reg, Record $rec): string
+    {
+        $needs = $reg['delete_approval'] && !app(PermissionService::class)->can(Auth::user(), 'approvals', 'approve');
+        if ($needs) {
+            app(ApprovalService::class)->request('record.delete', 'Delete ' . $reg['singular'] . ' "' . $rec->title . '"', $rec,
+                ['register' => $reg['key']], Auth::user(), $rec->property_id);
+            return 'requested';
+        }
+        $this->svc->delete($reg, $rec);
+        return 'deleted';
+    }
+
+    public function destroy(string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'delete');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        $r = $this->removeOrRequest($reg, $rec);
+        return $this->back($reg)->with('ok', $r === 'deleted' ? 'Deleted. It can be restored from the trash view.' : 'A delete request was sent for approval. Nothing was deleted yet.');
+    }
+
+    public function bulkDelete(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'delete');
+        $q = Record::query()->where('register', $reg['key']);
+        if ($request->input('all_matching')) {
+            $q = $this->svc->query($reg, ['q' => (string) $request->input('q', ''), 'trash' => 0]);
+        } else {
+            $ids = array_filter((array) $request->input('ids', []), fn ($x) => preg_match('/^[0-9a-fA-F\-]{36}$/', (string) $x) === 1);
+            if (!$ids) {
+                return $this->back($reg)->with('warn', 'Tick at least one row first.');
+            }
+            $q->whereIn('id', $ids);
+        }
+        $deleted = 0;
+        $requested = 0;
+        foreach ($q->limit(self::EXPORT_LIMIT)->get() as $rec) {
+            $this->removeOrRequest($reg, $rec) === 'deleted' ? $deleted++ : $requested++;
+        }
+        $msg = [];
+        if ($deleted) {
+            $msg[] = $deleted . ' deleted (they can be restored from the trash view)';
+        }
+        if ($requested) {
+            $msg[] = $requested . ' sent for approval';
+        }
+        return $this->back($reg)->with('ok', $msg ? implode(', ', $msg) . '.' : 'Nothing matched.');
+    }
+
+    public function restore(string $register, string $id)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'delete');
+        $rec = Record::query()->onlyTrashed()->where('register', $reg['key'])->findOrFail($id);
+        $this->svc->restore($reg, $rec);
+        return redirect(Registers::url($reg['key']))->with('ok', 'Restored.');
+    }
+
+    /* ----------------------------- print, PDF, Excel / CSV ----------------------------- */
+
+    private function documentData(array $reg, Request $r, string $action, bool $allFields): array
+    {
+        $user = Auth::user();
+        $fields = array_values(array_filter($reg['parsed'], fn ($f) => $f['type'] !== 'file' && ($allFields || $f['list'])));
+        $names = array_column($fields, 'name');
+        $log = [];
+        $rows = [];
+        $records = $this->selection($reg, $r);
+        foreach ($records as $rec) {
+            $v = $this->svc->present($reg, $rec, $user, $action, $log, $names);
+            $rows[] = array_map(fn ($n) => $v[$n] ?? '', $names);
+        }
+        SensitiveLog::flush($log);
+        $this->audit->log('record.' . ($action === 'print' ? 'printed' : 'exported'), null,
+            ['register' => $reg['key'], 'rows' => count($rows)], app(TenantContext::class)->accountId(), app(TenantContext::class)->propertyId());
+        return [
+            'header' => $this->docs->header($user),
+            'title' => $reg['label'],
+            'columns' => array_column($fields, 'label'),
+            'rows' => $rows,
+            'filters' => (string) $r->query('q', ''),
+        ];
+    }
+
+    public function print(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'print');
+        $d = $this->documentData($reg, $request, 'print', false);
+        return view('engine.print', $d + ['autoprint' => true, 'pdf' => false, 'notice' => (string) $request->query('notice', '')]);
+    }
+
+    public function pdf(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'print');
+        if (!class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
+            // No PDF package here: the print page opens and the browser's "Save as PDF" does the same job.
+            return redirect()->route('records.print', ['register' => $reg['key'], 'q' => $request->query('q'), 'ids' => $request->query('ids'), 'notice' => 'The PDF package is not installed on this computer. Choose "Save as PDF" in the print window instead.']);
+        }
+        $d = $this->documentData($reg, $request, 'print', false);
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('engine.print', $d + ['autoprint' => false, 'pdf' => true, 'notice' => ''])->setPaper('a4', 'landscape');
+        return $pdf->download(str_replace('_', '-', $reg['key']) . '-' . gmdate('Ymd-His') . '.pdf');
+    }
+
+    /** A cell that starts with = + - or @ would be run as a formula by Excel: a leading apostrophe makes it plain text. */
+    public static function safeCell($v): string
+    {
+        $s = (string) $v;
+        return ($s !== '' && in_array($s[0], ['=', '+', '-', '@'], true) && !is_numeric($s)) ? "'" . $s : $s;
+    }
+
+    public function export(Request $request, string $register, string $format)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'export');
+        $d = $this->documentData($reg, $request, 'export', true);
+        $h = $d['header'];
+        $top = [[$h['name']], [$h['property'] . ($h['address'] !== '' ? ' - ' . $h['address'] : '')], [$reg['label'] . ' - issued ' . $h['issued']], []];
+        $name = str_replace('_', '-', $reg['key']) . '-' . gmdate('Ymd-His');
+
+        if ($format === 'xlsx' && class_exists(\PhpOffice\PhpSpreadsheet\Spreadsheet::class)) {
+            $book = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+            $sheet = $book->getActiveSheet();
+            $line = 1;
+            foreach (array_merge($top, [$d['columns']], $d['rows']) as $row) {
+                $col = 1;
+                foreach ($row as $cell) {
+                    $sheet->setCellValueExplicit([$col++, $line], self::safeCell($cell), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                }
+                $line++;
+            }
+            return response()->streamDownload(function () use ($book) {
+                (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save('php://output');
+            }, $name . '.xlsx');
+        }
+
+        return response()->streamDownload(function () use ($top, $d) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");                    // so Excel reads accents correctly
+            foreach (array_merge($top, [$d['columns']], $d['rows']) as $row) {
+                fputcsv($out, array_map([self::class, 'safeCell'], $row), ',', '"', '\\');
+            }
+            fclose($out);
+        }, $name . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /* ----------------------------- import ----------------------------- */
+
+    public function importForm(string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'import');
+        return view('engine.import', ['reg' => $reg, 'result' => null]);
+    }
+
+    public function importTemplate(string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'import');
+        $labels = FormSpec::labels($reg['parsed']);
+        return response()->streamDownload(function () use ($labels) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, $labels, ',', '"', '\\');
+            fclose($out);
+        }, str_replace('_', '-', $reg['key']) . '-import-template.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function importStore(Request $request, string $register)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'import');
+        $request->validate(['file' => ['required', 'file', 'max:5120']]);
+        $file = $request->file('file');
+        $ext = strtolower($file->getClientOriginalExtension());
+        if (!in_array($ext, ['csv', 'txt', 'xlsx', 'xls'], true)) {
+            return back()->withErrors(['file' => 'Upload a CSV or Excel file.']);
+        }
+        try {
+            $rows = $this->svc->readUpload($file);
+            [$created, $errors] = $this->svc->import($reg, $rows, Auth::user());
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['file' => $e->getMessage()]);
+        }
+        return view('engine.import', ['reg' => $reg, 'result' => ['created' => $created, 'errors' => $errors, 'total' => count($rows)]]);
+    }
+
+    /* ----------------------------- files ----------------------------- */
+
+    public function file(string $register, string $id, string $field)
+    {
+        $reg = $this->reg($register);
+        $this->gate($reg, 'view');
+        $rec = Record::query()->where('register', $reg['key'])->findOrFail($id);
+        $isFile = array_filter($reg['parsed'], fn ($f) => $f['name'] === $field && $f['type'] === 'file');
+        $info = $rec->data['_files'][$field] ?? null;
+        if (!$isFile || !$info || !Storage::exists($info['path'])) {
+            abort(404);
+        }
+        return Storage::download($info['path'], $info['name']);
+    }
+}
+ST_EOF, 'Controller: lists, forms, print, PDF, Excel/CSV, import for every register');
+
+    dah_put('app/Http/Controllers/AuditLogController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\AuditService;
+use App\Services\DocumentService;
+use App\Services\FormatService;
+use App\Services\PermissionService;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Activity Log: who did what and when, for the hotel or chain the person is working in. Read only.
+ * The log itself is one tamper-evident chain across all hotels; each person sees only the rows of his own hotel account
+ * and property reach. "Verify" re-computes the whole chain and says whether it is intact (it shows no rows of other hotels).
+ */
+class AuditLogController extends Controller
+{
+    private function filters(Request $r): array
+    {
+        return [
+            'q' => mb_substr((string) $r->query('q', ''), 0, 80),
+            'user' => mb_substr((string) $r->query('user', ''), 0, 80),
+            'from' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $r->query('from', '')) === 1 ? (string) $r->query('from') : '',
+            'to' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $r->query('to', '')) === 1 ? (string) $r->query('to') : '',
+        ];
+    }
+
+    private function query(array $f)
+    {
+        $ctx = app(TenantContext::class);
+        if ($ctx->accountId() === null) {
+            abort(403, 'Open a hotel first: the activity log belongs to one hotel or chain.');
+        }
+        $ids = $ctx->scopedPropertyIds();
+        $q = DB::table('audit_logs as a')->leftJoin('users as u', 'u.id', '=', 'a.user_id')
+            ->where('a.hotel_account_id', $ctx->accountId())
+            ->where(function ($w) use ($ids) {
+                $w->whereNull('a.property_id');
+                if ($ids) {
+                    $w->orWhereIn('a.property_id', $ids);
+                }
+            })
+            ->select('a.id', 'a.created_at', 'a.action', 'a.subject_type', 'a.subject_id', 'a.details', 'a.ip_address', 'u.name as user_name', 'u.user_code');
+
+        if ($f['q'] !== '') {
+            $like = '%' . addcslashes($f['q'], '%_\\') . '%';
+            $q->where(fn ($w) => $w->where('a.action', 'like', $like)->orWhere('a.subject_type', 'like', $like)->orWhere('a.subject_id', 'like', $like));
+        }
+        if ($f['user'] !== '') {
+            $like = '%' . addcslashes($f['user'], '%_\\') . '%';
+            $q->where(fn ($w) => $w->where('u.name', 'like', $like)->orWhere('u.user_code', 'like', $like));
+        }
+        if ($f['from'] !== '') {
+            $q->where('a.created_at', '>=', $f['from'] . ' 00:00:00');
+        }
+        if ($f['to'] !== '') {
+            $q->where('a.created_at', '<=', $f['to'] . ' 23:59:59');
+        }
+        return $q->orderByDesc('a.id');
+    }
+
+    private function line($r, FormatService $fmt): array
+    {
+        $d = (string) $r->details;
+        return [
+            $fmt->dateTime($r->created_at, Auth::user()),
+            trim(($r->user_name ?? '-') . ($r->user_code ? ' (' . $r->user_code . ')' : '')),
+            $r->action,
+            trim(($r->subject_type ?? '') . ' ' . ($r->subject_id ?? '')),
+            mb_substr($d === 'null' ? '' : $d, 0, 300),
+        ];
+    }
+
+    public function index(Request $request, FormatService $fmt)
+    {
+        $f = $this->filters($request);
+        $rows = $this->query($f)->paginate(30)->withQueryString();
+        $perm = app(PermissionService::class);
+        return view('activity.index', [
+            'rows' => $rows, 'f' => $f, 'fmt' => $fmt,
+            'can' => [
+                'print' => $perm->can(Auth::user(), 'audit_log', 'print'),
+                'export' => $perm->can(Auth::user(), 'audit_log', 'export'),
+                'verify' => $perm->can(Auth::user(), 'audit_log', 'approve'),
+            ],
+        ]);
+    }
+
+    public function print(Request $request, FormatService $fmt, DocumentService $docs)
+    {
+        $rows = $this->query($this->filters($request))->limit(2000)->get();
+        return view('engine.print', [
+            'header' => $docs->header(Auth::user()), 'title' => 'Activity Log',
+            'columns' => ['Time', 'Person', 'Action', 'Subject', 'Details'],
+            'rows' => $rows->map(fn ($r) => $this->line($r, $fmt))->all(),
+            'filters' => '', 'autoprint' => true, 'pdf' => false, 'notice' => '',
+        ]);
+    }
+
+    public function export(Request $request, FormatService $fmt, DocumentService $docs)
+    {
+        $rows = $this->query($this->filters($request))->limit(5000)->get();
+        $h = $docs->header(Auth::user());
+        return response()->streamDownload(function () use ($rows, $fmt, $h) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, [$h['name']], ',', '"', '\\');
+            fputcsv($out, [$h['property'] . ($h['address'] !== '' ? ' - ' . $h['address'] : '')], ',', '"', '\\');
+            fputcsv($out, ['Activity Log - issued ' . $h['issued']], ',', '"', '\\');
+            fputcsv($out, [], ',', '"', '\\');
+            fputcsv($out, ['Time', 'Person', 'Action', 'Subject', 'Details'], ',', '"', '\\');
+            foreach ($rows as $r) {
+                fputcsv($out, array_map([RecordController::class, 'safeCell'], $this->line($r, $fmt)), ',', '"', '\\');
+            }
+            fclose($out);
+        }, 'activity-log-' . gmdate('Ymd-His') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function verify(AuditService $audit)
+    {
+        [$ok, $n, $badId] = $audit->verifyChain();
+        $audit->log($ok ? 'audit.verified' : 'audit.verify_failed', null, ['rows' => $n], app(TenantContext::class)->accountId(), app(TenantContext::class)->propertyId());
+        if ($ok) {
+            return back()->with('ok', 'The activity log is intact: ' . $n . ' entries were checked and none was changed.');
+        }
+        return back()->with('warn', 'The activity log chain is BROKEN at entry ' . $badId . ' (after checking ' . $n . '). Contact the platform owner.');
+    }
+}
+ST_EOF, 'Controller: Activity Log viewer');
+
+    dah_put('app/Http/Controllers/ApprovalController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ApprovalRequest;
+use App\Services\ApprovalService;
+use App\Services\FormatService;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+/** Approvals inbox: requests waiting for a decision, my own requests, and decided ones. */
+class ApprovalController extends Controller
+{
+    public function index(Request $request, FormatService $fmt)
+    {
+        $tab = in_array($request->query('tab'), ['pending', 'mine', 'decided'], true) ? $request->query('tab') : 'pending';
+        $me = (string) Auth::id();
+        $q = ApprovalRequest::query()->orderByDesc('created_at');
+        if ($tab === 'pending') {
+            $q->where('status', 'pending');
+        } elseif ($tab === 'mine') {
+            $q->where('requested_by', $me);
+        } else {
+            $q->where('status', '!=', 'pending');
+        }
+        $rows = $q->paginate(25)->withQueryString();
+        $names = DB::table('users')->whereIn('id', $rows->getCollection()->pluck('requested_by')->merge($rows->getCollection()->pluck('decided_by'))->filter()->unique()->all())->pluck('name', 'id');
+        $counts = [
+            'pending' => ApprovalRequest::query()->where('status', 'pending')->count(),
+        ];
+        return view('approvals.index', [
+            'rows' => $rows, 'tab' => $tab, 'names' => $names, 'me' => $me, 'fmt' => $fmt, 'counts' => $counts,
+            'canDecide' => app(\App\Services\PermissionService::class)->can(Auth::user(), 'approvals', 'approve'),
+        ]);
+    }
+
+    public function decide(Request $request, ApprovalService $svc, string $id)
+    {
+        $data = $request->validate(['decision' => ['required', 'in:approve,reject'], 'note' => ['nullable', 'string', 'max:250']]);
+        $req = ApprovalRequest::query()->findOrFail($id);
+        try {
+            $svc->decide($req, Auth::user(), $data['decision'] === 'approve', $data['note'] ?? null);
+        } catch (AuthorizationException | \LogicException $e) {
+            return back()->with('warn', $e->getMessage());
+        }
+        return back()->with('ok', 'Request ' . ($data['decision'] === 'approve' ? 'approved' : 'rejected') . '.');
+    }
+}
+ST_EOF, 'Controller: approvals inbox');
+
+    dah_put('app/Http/Controllers/NotificationController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\DahiinnNotification;
+use App\Services\FormatService;
+use App\Services\NotificationService;
+use Illuminate\Support\Facades\Auth;
+
+/** The bell: everybody who is signed in sees his own notifications and nobody else's. */
+class NotificationController extends Controller
+{
+    public function index(NotificationService $svc, FormatService $fmt)
+    {
+        return view('notifications.index', ['rows' => $svc->listFor(Auth::user()), 'fmt' => $fmt]);
+    }
+
+    /** Opens the message's page and marks it read. Only addresses inside this site are followed. */
+    public function read(NotificationService $svc, string $id)
+    {
+        $n = DahiinnNotification::query()->where('user_id', (string) Auth::id())->where('id', $id)->firstOrFail();
+        $svc->markRead(Auth::user(), $id);
+        if ($n->url && str_starts_with((string) $n->url, url('/'))) {
+            return redirect($n->url);
+        }
+        return redirect()->route('notifications.index');
+    }
+
+    public function readAll(NotificationService $svc)
+    {
+        $svc->markAllRead(Auth::user());
+        return redirect()->route('notifications.index')->with('ok', 'All messages are marked as read.');
+    }
+
+    public function count(NotificationService $svc)
+    {
+        return response()->json(['unread' => $svc->unread(Auth::user())]);
+    }
+}
+ST_EOF, 'Controller: notifications');
+
+    dah_put('app/Http/Controllers/TemplateController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\DocTemplate;
+use App\Services\AuditService;
+use App\Services\DocumentService;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** Document templates: letters with merge fields such as {{ guest_name }}. Edited per hotel; printed with the standard header. */
+class TemplateController extends Controller
+{
+    public function __construct(private DocumentService $docs, private AuditService $audit)
+    {
+    }
+
+    private function rules(?string $id): array
+    {
+        return [
+            'tkey' => ['required', 'regex:/^[a-z0-9_]{2,60}$/'],
+            'name' => ['required', 'string', 'max:120'],
+            'subject' => ['nullable', 'string', 'max:190'],
+            'body' => ['required', 'string', 'max:10000'],
+        ];
+    }
+
+    public function index()
+    {
+        if (DocTemplate::query()->count() === 0) {
+            $this->docs->ensureDefaults();
+        }
+        return view('templates.index', ['rows' => DocTemplate::query()->orderBy('name')->get(), 'fields' => DocumentService::FIELDS]);
+    }
+
+    public function create()
+    {
+        return view('templates.form', ['tpl' => null, 'fields' => DocumentService::FIELDS]);
+    }
+
+    private function unique(string $key, ?string $exceptId): bool
+    {
+        $q = DocTemplate::query()->withTrashed()->where('tkey', $key);
+        if ($exceptId !== null) {
+            $q->where('id', '!=', $exceptId);
+        }
+        return !$q->exists();
+    }
+
+    public function store(Request $request)
+    {
+        $d = $request->validate($this->rules(null));
+        if (!$this->unique($d['tkey'], null)) {
+            return back()->withInput()->withErrors(['tkey' => 'A template with this key already exists.']);
+        }
+        $t = DocTemplate::query()->create($d);
+        $this->audit->log('template.created', $t, ['tkey' => $t->tkey], app(TenantContext::class)->accountId());
+        return redirect()->route('templates.index')->with('ok', 'Template saved.');
+    }
+
+    public function edit(string $id)
+    {
+        return view('templates.form', ['tpl' => DocTemplate::query()->findOrFail($id), 'fields' => DocumentService::FIELDS]);
+    }
+
+    public function update(Request $request, string $id)
+    {
+        $t = DocTemplate::query()->findOrFail($id);
+        $d = $request->validate($this->rules($id));
+        if (!$this->unique($d['tkey'], $id)) {
+            return back()->withInput()->withErrors(['tkey' => 'A template with this key already exists.']);
+        }
+        $t->fill($d)->save();
+        $this->audit->log('template.updated', $t, ['tkey' => $t->tkey], app(TenantContext::class)->accountId());
+        return redirect()->route('templates.index')->with('ok', 'Template saved.');
+    }
+
+    public function destroy(string $id)
+    {
+        $t = DocTemplate::query()->findOrFail($id);
+        $t->delete();
+        $this->audit->log('template.deleted', $t, ['tkey' => $t->tkey], app(TenantContext::class)->accountId());
+        return redirect()->route('templates.index')->with('ok', 'Template deleted.');
+    }
+
+    /** The letter with sample values and the standard header: print it from the page. */
+    public function preview(string $id)
+    {
+        $t = DocTemplate::query()->findOrFail($id);
+        $data = $this->docs->data(Auth::user(), [
+            'guest_name' => 'Sample Guest', 'check_in' => gmdate('Y-m-d'), 'check_out' => gmdate('Y-m-d', time() + 3 * 86400), 'room' => '101', 'amount' => '100.00',
+        ]);
+        return view('templates.letter', [
+            'header' => $this->docs->header(Auth::user()),
+            'subject' => DocumentService::merge((string) $t->subject, $data),
+            'body' => DocumentService::merge((string) $t->body, $data),
+            'tpl' => $t,
+        ]);
+    }
+}
+ST_EOF, 'Controller: document templates');
+
+    dah_put('app/Http/Controllers/SensitiveLogController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\DocumentService;
+use App\Services\FormatService;
+use App\Services\PermissionService;
+use App\Support\Registers;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+/** Sensitive-access log: who looked at, printed or exported which sensitive field, and when. Values are never stored here. */
+class SensitiveLogController extends Controller
+{
+    private function filters(Request $r): array
+    {
+        return [
+            'register' => Registers::has((string) $r->query('register', '')) ? (string) $r->query('register') : '',
+            'user' => mb_substr((string) $r->query('user', ''), 0, 80),
+            'action' => in_array($r->query('action'), ['view', 'reveal', 'print', 'export'], true) ? (string) $r->query('action') : '',
+            'from' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $r->query('from', '')) === 1 ? (string) $r->query('from') : '',
+            'to' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $r->query('to', '')) === 1 ? (string) $r->query('to') : '',
+        ];
+    }
+
+    private function query(array $f)
+    {
+        $ctx = app(TenantContext::class);
+        if ($ctx->accountId() === null) {
+            abort(403, 'Open a hotel first: this log belongs to one hotel or chain.');
+        }
+        $ids = $ctx->scopedPropertyIds();
+        $q = DB::table('sensitive_access_logs as s')->leftJoin('users as u', 'u.id', '=', 's.user_id')
+            ->where('s.hotel_account_id', $ctx->accountId())
+            ->where(function ($w) use ($ids) {
+                $w->whereNull('s.property_id');
+                if ($ids) {
+                    $w->orWhereIn('s.property_id', $ids);
+                }
+            })
+            ->select('s.created_at', 's.register', 's.record_id', 's.field', 's.action', 's.ip_address', 'u.name as user_name', 'u.user_code');
+        if ($f['register'] !== '') {
+            $q->where('s.register', $f['register']);
+        }
+        if ($f['action'] !== '') {
+            $q->where('s.action', $f['action']);
+        }
+        if ($f['user'] !== '') {
+            $like = '%' . addcslashes($f['user'], '%_\\') . '%';
+            $q->where(fn ($w) => $w->where('u.name', 'like', $like)->orWhere('u.user_code', 'like', $like));
+        }
+        if ($f['from'] !== '') {
+            $q->where('s.created_at', '>=', $f['from'] . ' 00:00:00');
+        }
+        if ($f['to'] !== '') {
+            $q->where('s.created_at', '<=', $f['to'] . ' 23:59:59');
+        }
+        return $q->orderByDesc('s.created_at')->orderByDesc('s.id');
+    }
+
+    public function index(Request $request, FormatService $fmt)
+    {
+        $f = $this->filters($request);
+        return view('sensitive.index', [
+            'rows' => $this->query($f)->paginate(30)->withQueryString(), 'f' => $f, 'fmt' => $fmt,
+            'registers' => array_map(fn ($r) => $r['label'], Registers::all()),
+            'canExport' => app(PermissionService::class)->can(Auth::user(), 'sensitive_log', 'export'),
+        ]);
+    }
+
+    public function export(Request $request, FormatService $fmt, DocumentService $docs)
+    {
+        $rows = $this->query($this->filters($request))->limit(5000)->get();
+        $h = $docs->header(Auth::user());
+        return response()->streamDownload(function () use ($rows, $fmt, $h) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, [$h['name']], ',', '"', '\\');
+            fputcsv($out, [$h['property'] . ($h['address'] !== '' ? ' - ' . $h['address'] : '')], ',', '"', '\\');
+            fputcsv($out, ['Sensitive-access log - issued ' . $h['issued']], ',', '"', '\\');
+            fputcsv($out, [], ',', '"', '\\');
+            fputcsv($out, ['Time', 'Person', 'Register', 'Record', 'Field', 'Action', 'IP address'], ',', '"', '\\');
+            foreach ($rows as $r) {
+                fputcsv($out, array_map([RecordController::class, 'safeCell'], [$fmt->dateTime($r->created_at, Auth::user()), trim(($r->user_name ?? '-') . ' ' . ($r->user_code ? '(' . $r->user_code . ')' : '')), $r->register, $r->record_id, $r->field, $r->action, $r->ip_address]), ',', '"', '\\');
+            }
+            fclose($out);
+        }, 'sensitive-access-' . gmdate('Ymd-His') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+}
+ST_EOF, 'Controller: sensitive-access log viewer');
+
+    dah_put('app/Http/Controllers/SyncController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Record;
+use App\Services\FeatureService;
+use App\Services\PermissionService;
+use App\Services\RecordService;
+use App\Support\Registers;
+use App\Support\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * The single sync endpoint. The browser keeps changes made while offline in an outbox and posts them here when the connection is back.
+ * Every operation carries an id made on the device: an operation that arrives twice (a retry after a dropped connection) is answered
+ * from the receipt and never applied twice. Each operation goes through the same permission and validation code as the normal forms.
+ */
+class SyncController extends Controller
+{
+    public const MAX_OPS = 50;
+
+    public function __construct(private RecordService $svc)
+    {
+    }
+
+    /** A fresh CSRF token: the offline script calls this after a 419 (expired page) and retries once. */
+    public function token()
+    {
+        return response()->json(['token' => csrf_token()]);
+    }
+
+    public function push(Request $request)
+    {
+        $ops = $request->input('ops');
+        if (!is_array($ops) || count($ops) > self::MAX_OPS) {
+            return response()->json(['error' => 'Send between 1 and ' . self::MAX_OPS . ' operations.'], 422);
+        }
+        $results = [];
+        foreach ($ops as $op) {
+            $results[] = $this->one(is_array($op) ? $op : []);
+        }
+        return response()->json(['results' => $results]);
+    }
+
+    /** @return array{id:string,status:string,message:string} */
+    public function one(array $op): array
+    {
+        $id = (string) ($op['id'] ?? '');
+        $user = Auth::user();
+        if (preg_match('/^[0-9a-fA-F\-]{36}$/', $id) !== 1) {
+            return ['id' => $id, 'status' => 'error', 'message' => 'The operation has no valid id.'];
+        }
+        $ctx = app(TenantContext::class);
+
+        $old = DB::table('sync_receipts')->where('id', $id)->first();
+        if ($old) {
+            if ((string) $old->user_id !== (string) $user->id) {
+                return ['id' => $id, 'status' => 'error', 'message' => 'This id is already used.'];
+            }
+            return ['id' => $id, 'status' => 'duplicate', 'message' => (string) $old->message];
+        }
+
+        try {
+            $message = DB::transaction(function () use ($op, $id, $user, $ctx) {
+                $message = $this->apply($op, $user);
+                DB::table('sync_receipts')->insert([
+                    'id' => $id, 'hotel_account_id' => $ctx->accountId(), 'user_id' => (string) $user->id,
+                    'op' => mb_substr((string) ($op['type'] ?? ''), 0, 40), 'status' => 'ok', 'message' => mb_substr($message, 0, 250),
+                    'created_at' => now()->utc()->format('Y-m-d H:i:s'),
+                ]);
+                return $message;
+            });
+            return ['id' => $id, 'status' => 'ok', 'message' => $message];
+        } catch (ValidationException $e) {
+            $msg = collect($e->errors())->flatten()->first() ?? 'The data is not valid.';
+            return $this->failed($id, $op, (string) $msg);
+        } catch (AuthorizationException $e) {
+            return $this->failed($id, $op, 'You are not allowed to do this.');
+        } catch (\Throwable $e) {
+            return $this->failed($id, $op, 'Could not be applied: ' . $e->getMessage());
+        }
+    }
+
+    /** A refused operation is remembered too, so a retry gets the same answer and the device can show the reason once. */
+    private function failed(string $id, array $op, string $message): array
+    {
+        try {
+            DB::table('sync_receipts')->insertOrIgnore([
+                'id' => $id, 'hotel_account_id' => app(TenantContext::class)->accountId(), 'user_id' => (string) Auth::id(),
+                'op' => mb_substr((string) ($op['type'] ?? ''), 0, 40), 'status' => 'error', 'message' => mb_substr($message, 0, 250),
+                'created_at' => now()->utc()->format('Y-m-d H:i:s'),
+            ]);
+        } catch (\Throwable $e) {
+            // the answer below is still correct
+        }
+        return ['id' => $id, 'status' => 'error', 'message' => $message];
+    }
+
+    private function apply(array $op, $user): string
+    {
+        $type = (string) ($op['type'] ?? '');
+        $key = (string) ($op['register'] ?? '');
+        if (!Registers::has($key)) {
+            throw new \InvalidArgumentException('Unknown register.');
+        }
+        $reg = Registers::get($key);
+        if (empty($reg['offline'])) {
+            throw new AuthorizationException('This register cannot be changed offline.');
+        }
+        if (app(FeatureService::class)->denial($user, $reg['module'], $reg['module'] . '.' . $reg['feature']) !== null) {
+            throw new AuthorizationException('Switched off.');
+        }
+        $perm = app(PermissionService::class);
+        $fields = is_array($op['fields'] ?? null) ? $op['fields'] : [];
+
+        if ($type === 'record.create') {
+            if (!$perm->can($user, $reg['screen'], 'add')) {
+                throw new AuthorizationException('No permission to add.');
+            }
+            $rec = $this->svc->save($reg, null, $this->svc->validate($reg, $fields, true), $user);
+            return 'Created ' . $rec->title;
+        }
+        if ($type === 'record.update' || $type === 'record.delete') {
+            $rec = Record::query()->where('register', $key)->find((string) ($op['record_id'] ?? ''));
+            if (!$rec) {
+                throw new \InvalidArgumentException('The record no longer exists.');
+            }
+            if ($type === 'record.update') {
+                if (!$perm->can($user, $reg['screen'], 'edit')) {
+                    throw new AuthorizationException('No permission to edit.');
+                }
+                $this->svc->save($reg, $rec, $this->svc->validate($reg, $fields, false), $user);
+                return 'Updated ' . $rec->title;
+            }
+            if (!$perm->can($user, $reg['screen'], 'delete')) {
+                throw new AuthorizationException('No permission to delete.');
+            }
+            $this->svc->delete($reg, $rec);
+            return 'Deleted ' . $rec->title;
+        }
+        throw new \InvalidArgumentException('Unknown operation type.');
+    }
+}
+ST_EOF, 'Controller: single sync endpoint');
+
+    dah_put('app/Http/Controllers/ShellExtrasController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\HotelAccount;
+use App\Models\Property;
+use App\Services\FormatService;
+use App\Support\TenantContext;
+use Illuminate\Support\Facades\Auth;
+
+/** Two small pages: the offline page (public, served from the cache when there is no connection) and the read-only Hotel Details page. */
+class ShellExtrasController extends Controller
+{
+    public function offline()
+    {
+        return response()->view('offline');
+    }
+
+    public function details(FormatService $fmt)
+    {
+        $ctx = app(TenantContext::class);
+        $acc = $ctx->accountId() ? HotelAccount::query()->with('plan')->find($ctx->accountId()) : null;
+        return view('profile.details', [
+            'acc' => $acc,
+            'properties' => $acc ? Property::query()->orderBy('name')->get() : collect(),
+            'fmt' => $fmt,
+            'user' => Auth::user(),
+        ]);
+    }
+}
+ST_EOF, 'Controller: offline page, hotel details');
+
+    dah_ok('20 engine files written.');
+}
+
+/* ===================== END OF PART 1 of 3 - continue with part 2 ===================== */

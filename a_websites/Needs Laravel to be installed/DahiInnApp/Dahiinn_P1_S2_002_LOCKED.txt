@@ -1,0 +1,107 @@
+Dahiinn P1.S2 ID-0002 LOCKED R1 - COMMAND GUIDE for Sub-phase 1.2 (Identity, roles, permissions, sign-in history, account page)
+
+This is an UPGRADE of sub-phase 1.1. Your project stays in C:\Laragon\www\DahiInn and your data is kept.
+Old 1.1 files that 1.2 replaces are copied first into  C:\Laragon\www\DahiInn\storage\app\Dahiinn_backup_P1_S1_<date and time>\
+You will use three part files (the installer is long, so it comes in three pieces) and one join command.
+
+======================================================================
+STEP 1 - Put the three part files into the project folder
+TOOL   : your browser (downloads) and Windows Explorer
+FOLDER : C:\Laragon\www\DahiInn
+WHAT   : download these three files and move them into the folder above:
+           Dahiinn_P1_S2_001_LOCKED_part1of3.txt
+           Dahiinn_P1_S2_001_LOCKED_part2of3.txt
+           Dahiinn_P1_S2_001_LOCKED_part3of3.txt
+EXPECT : the folder shows the three files next to the files "artisan" and "composer.json".
+IF IT FAILS: if a name got a "(1)" added by the browser, rename it to the exact name above.
+
+======================================================================
+STEP 2 - Start Laragon and open the terminal in the project folder
+TOOL   : Laragon window
+FOLDER : -
+WHAT   : click "Start All" and wait until Apache and MySQL are green. Then click "Terminal".
+EXPECT : a black window opens.
+IF IT FAILS: if MySQL does not turn green, close other programs that use port 3306 and click "Start All" again.
+
+COMMAND (one line):
+cd C:\Laragon\www\DahiInn
+
+EXPECT : the line now ends with  C:\Laragon\www\DahiInn>
+
+======================================================================
+STEP 3 - Join the three parts into ONE installer file
+TOOL   : Laragon Terminal
+FOLDER : C:\Laragon\www\DahiInn
+WHAT   : copy /b glues the three files together, in this order, into one PHP file.
+
+COMMAND (one line - copy all of it):
+copy /b Dahiinn_P1_S2_001_LOCKED_part1of3.txt + Dahiinn_P1_S2_001_LOCKED_part2of3.txt + Dahiinn_P1_S2_001_LOCKED_part3of3.txt Dahiinn_P1_S2_001_LOCKED.php
+
+EXPECT : the lines show each part name, then "1 file(s) copied."
+IF IT FAILS: "The system cannot find the file" = a part file is not in this folder, or a name differs. Check with:  dir Dahiinn_P1_S2*
+             If your terminal is PowerShell (not the Laragon one), use this instead:
+             cmd /c copy /b Dahiinn_P1_S2_001_LOCKED_part1of3.txt + Dahiinn_P1_S2_001_LOCKED_part2of3.txt + Dahiinn_P1_S2_001_LOCKED_part3of3.txt Dahiinn_P1_S2_001_LOCKED.php
+
+======================================================================
+STEP 4 - Check that the joined file is whole (optional but quick)
+TOOL   : Laragon Terminal
+FOLDER : C:\Laragon\www\DahiInn
+
+COMMAND (one line):
+php -l Dahiinn_P1_S2_001_LOCKED.php
+
+EXPECT : No syntax errors detected in Dahiinn_P1_S2_001_LOCKED.php
+IF IT FAILS: a part is missing or was joined in the wrong order. Run STEP 3 again.
+
+======================================================================
+STEP 5 - Run the installer
+TOOL   : Laragon Terminal
+FOLDER : C:\Laragon\www\DahiInn
+WHAT   : checks your PC and the 1.1 project, writes 46 files (keeping backups of replaced 1.1 files), checks the code,
+         adds the new tables, runs the identity upgrade, then runs three checks and the self-test.
+         It takes a few minutes. Do not close the window.
+
+COMMAND (one line):
+php Dahiinn_P1_S2_001_LOCKED.php
+
+EXPECT : at the end a box "DAHIINN P1.S2 - FINAL REPORT" with
+           Install check : PASS
+           Code check    : PASS
+           Self-test     : ALL PASSED
+IF IT FAILS: do not change anything. Copy everything on the screen (right-click the title bar > Edit > Select all > Enter),
+             paste it to me with the word "selftest" or "installer", and I will send the corrected complete file.
+             The installer is safe to run again.
+
+======================================================================
+STEP 6 - Start the site and try the new features
+TOOL   : Laragon Terminal, then your browser
+FOLDER : C:\Laragon\www\DahiInn
+
+COMMAND (one line):
+php artisan serve
+
+EXPECT : "Server running on http://127.0.0.1:8000". Leave this window open while you test.
+Open  http://127.0.0.1:8000/login  in the browser. Key logins are the same as in 1.1 (file CREDENTIALS_P1_S1.txt).
+
+Things to try:
+ a) isb.frontdesk / Dahiinn@Desk#2026  - top right: "Change Password"; click your name for "My Account"; no Users screen (403 if typed in the address bar).
+ b) chainA.owner / Dahiinn@ChainA#2026 - Home shows Administration tiles: Users & Access, Roles & Permissions, Sign-in history.
+    Add a person (+ Add person): you get a temporary password shown once. Sign in as that person in a private browser window:
+    you are held on the Change Password page until you choose your own password.
+ c) isb.gm / Dahiinn@GM#2026 - sees only the Islamabad people; cannot add a Regional Manager.
+ d) platform.owner / Dahiinn@Owner#2026 - console tab "Sign-ins" and "Reset password" in the Logins tab.
+
+To stop the site: click the terminal window and press Ctrl+C.
+
+======================================================================
+STEP 7 (any time later) - Run the self-test again
+TOOL   : Laragon Terminal
+FOLDER : C:\Laragon\www\DahiInn
+
+COMMAND (one line):
+php artisan Dahiinn:selftest
+
+EXPECT : the last line says  ALL CHECKS PASSED
+IF IT FAILS: paste the list under "Failed checks" to me with the word "selftest".
+
+Locked IDs: ID-0001 installer, ID-0002 this guide, ID-0003 manifest (written into C:\Laragon\www\DahiInn by the installer).

@@ -1,0 +1,841 @@
+
+/* ====================================================================== */
+/* PART 5 of 6 - seed data, seeders and the Dahiinn:install command        */
+/* (Dahiinn P1.S1)                                                         */
+/* Reference data: 31 language rows (30 languages), countries, time zones, */
+/* 4 plans. Demo skeleton: 1 partner network, 4 hotel accounts (2 chains,  */
+/* 2 independent), 8 properties, 14 demo logins (12 key + 2 owners).       */
+/* Every number here is a DEFAULT, owner to confirm.                       */
+/* ====================================================================== */
+
+/* Adds the Dahiinn lines to .gitignore once (credentials file and tools folder must never be committed). */
+function dah_update_gitignore(): void
+{
+    $file = dah_dir() . DS . '.gitignore';
+    $c = is_file($file) ? (string) file_get_contents($file) : '';
+    $add = [];
+    foreach (['CREDENTIALS_P*_S*.txt', '_dahiinn_tools/'] as $line) {
+        if (strpos($c, $line) === false) {
+            $add[] = $line;
+        }
+    }
+    if ($add) {
+        $c = rtrim($c, "\r\n") . "\n\n# Dahiinn\n" . implode("\n", $add) . "\n";
+        file_put_contents($file, $c);
+        dah_ok('.gitignore updated (credentials file is never committed).');
+    }
+}
+
+function dah_files_seed(): void
+{
+    dah_head('Writing seed data, seeders and the Dahiinn:install command');
+
+    /* ---------------------------------------------------------------- */
+    /* SeedData: plain arrays only                                       */
+    /* ---------------------------------------------------------------- */
+    dah_put('app/Support/SeedData.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * Seed values as plain arrays. EVERY country value is a starting point, marked "(verify)" in the product:
+ * tax rates, e-invoicing status, emergency numbers and week start must be confirmed with a local expert.
+ */
+class SeedData
+{
+    /** code, English name, native name, direction */
+    public static function languages(): array
+    {
+        return [
+            ['en', 'English', 'English', 'ltr'],
+            ['ar', 'Arabic', 'العربية', 'rtl'],
+            ['ur', 'Urdu', 'اردو', 'rtl'],
+            ['hi', 'Hindi', 'हिन्दी', 'ltr'],
+            ['bn', 'Bengali', 'বাংলা', 'ltr'],
+            ['pa', 'Punjabi (Gurmukhi)', 'ਪੰਜਾਬੀ', 'ltr'],
+            ['pa-Arab', 'Punjabi (Shahmukhi)', 'پنجابی', 'rtl'],
+            ['fa', 'Persian', 'فارسی', 'rtl'],
+            ['ps', 'Pashto', 'پښتو', 'rtl'],
+            ['tr', 'Turkish', 'Türkçe', 'ltr'],
+            ['fr', 'French', 'Français', 'ltr'],
+            ['de', 'German', 'Deutsch', 'ltr'],
+            ['es', 'Spanish', 'Español', 'ltr'],
+            ['pt', 'Portuguese', 'Português', 'ltr'],
+            ['it', 'Italian', 'Italiano', 'ltr'],
+            ['ru', 'Russian', 'Русский', 'ltr'],
+            ['zh', 'Chinese (Simplified)', '简体中文', 'ltr'],
+            ['ja', 'Japanese', '日本語', 'ltr'],
+            ['ko', 'Korean', '한국어', 'ltr'],
+            ['id', 'Indonesian', 'Bahasa Indonesia', 'ltr'],
+            ['ms', 'Malay', 'Bahasa Melayu', 'ltr'],
+            ['th', 'Thai', 'ไทย', 'ltr'],
+            ['vi', 'Vietnamese', 'Tiếng Việt', 'ltr'],
+            ['nl', 'Dutch', 'Nederlands', 'ltr'],
+            ['pl', 'Polish', 'Polski', 'ltr'],
+            ['sv', 'Swedish', 'Svenska', 'ltr'],
+            ['el', 'Greek', 'Ελληνικά', 'ltr'],
+            ['he', 'Hebrew', 'עברית', 'rtl'],
+            ['sw', 'Swahili', 'Kiswahili', 'ltr'],
+            ['ta', 'Tamil', 'தமிழ்', 'ltr'],
+            ['fil', 'Filipino', 'Filipino', 'ltr'],
+        ];
+    }
+
+    /**
+     * code, name, currency, default time zone, phone prefix, date format, week start (0 Sun ... 6 Sat),
+     * languages, tax label, standard tax rate %, e-invoice status, police, ambulance, fire
+     */
+    private static function countryRows(): array
+    {
+        return [
+            ['PK', 'Pakistan', 'PKR', 'Asia/Karachi', '+92', 'd/m/Y', 1, 'ur,en,pa', 'Sales tax', 18, 'placeholder', '15', '1122', '16'],
+            ['IN', 'India', 'INR', 'Asia/Kolkata', '+91', 'd/m/Y', 0, 'hi,en,bn,ta', 'GST', 18, 'placeholder', '100', '102', '101'],
+            ['BD', 'Bangladesh', 'BDT', 'Asia/Dhaka', '+880', 'd/m/Y', 0, 'bn,en', 'VAT', 15, 'none', '999', '999', '999'],
+            ['LK', 'Sri Lanka', 'LKR', 'Asia/Colombo', '+94', 'd/m/Y', 1, 'en,ta', 'VAT', 18, 'none', '119', '1990', '110'],
+            ['NP', 'Nepal', 'NPR', 'Asia/Kathmandu', '+977', 'd/m/Y', 0, 'en,hi', 'VAT', 13, 'none', '100', '102', '101'],
+            ['AE', 'United Arab Emirates', 'AED', 'Asia/Dubai', '+971', 'd/m/Y', 1, 'ar,en', 'VAT', 5, 'placeholder', '999', '998', '997'],
+            ['SA', 'Saudi Arabia', 'SAR', 'Asia/Riyadh', '+966', 'd/m/Y', 0, 'ar,en', 'VAT', 15, 'clearance', '999', '997', '998'],
+            ['QA', 'Qatar', 'QAR', 'Asia/Qatar', '+974', 'd/m/Y', 0, 'ar,en', 'No VAT yet', 0, 'none', '999', '999', '999'],
+            ['KW', 'Kuwait', 'KWD', 'Asia/Kuwait', '+965', 'd/m/Y', 0, 'ar,en', 'No VAT yet', 0, 'none', '112', '112', '112'],
+            ['OM', 'Oman', 'OMR', 'Asia/Muscat', '+968', 'd/m/Y', 0, 'ar,en', 'VAT', 5, 'none', '9999', '9999', '9999'],
+            ['BH', 'Bahrain', 'BHD', 'Asia/Bahrain', '+973', 'd/m/Y', 0, 'ar,en', 'VAT', 10, 'none', '999', '999', '999'],
+            ['JO', 'Jordan', 'JOD', 'Asia/Amman', '+962', 'd/m/Y', 0, 'ar,en', 'General sales tax', 16, 'placeholder', '911', '911', '911'],
+            ['LB', 'Lebanon', 'LBP', 'Asia/Beirut', '+961', 'd/m/Y', 1, 'ar,fr,en', 'VAT', 11, 'none', '112', '140', '175'],
+            ['IQ', 'Iraq', 'IQD', 'Asia/Baghdad', '+964', 'd/m/Y', 0, 'ar', 'No VAT', 0, 'none', '104', '122', '115'],
+            ['IR', 'Iran', 'IRR', 'Asia/Tehran', '+98', 'Y/m/d', 6, 'fa', 'VAT', 10, 'placeholder', '110', '115', '125'],
+            ['EG', 'Egypt', 'EGP', 'Africa/Cairo', '+20', 'd/m/Y', 6, 'ar,en', 'VAT', 14, 'clearance', '122', '123', '180'],
+            ['MA', 'Morocco', 'MAD', 'Africa/Casablanca', '+212', 'd/m/Y', 1, 'ar,fr', 'VAT', 20, 'none', '19', '15', '15'],
+            ['TN', 'Tunisia', 'TND', 'Africa/Tunis', '+216', 'd/m/Y', 1, 'ar,fr', 'VAT', 19, 'none', '197', '190', '198'],
+            ['DZ', 'Algeria', 'DZD', 'Africa/Algiers', '+213', 'd/m/Y', 0, 'ar,fr', 'VAT', 19, 'none', '17', '14', '14'],
+            ['TR', 'Turkey', 'TRY', 'Europe/Istanbul', '+90', 'd.m.Y', 1, 'tr,en', 'VAT', 20, 'clearance', '155', '112', '110'],
+            ['GB', 'United Kingdom', 'GBP', 'Europe/London', '+44', 'd/m/Y', 1, 'en', 'VAT', 20, 'none', '999', '999', '999'],
+            ['IE', 'Ireland', 'EUR', 'Europe/Dublin', '+353', 'd/m/Y', 1, 'en', 'VAT (hospitality rate differs)', 23, 'none', '112', '112', '112'],
+            ['FR', 'France', 'EUR', 'Europe/Paris', '+33', 'd/m/Y', 1, 'fr', 'TVA', 20, 'placeholder', '17', '15', '18'],
+            ['DE', 'Germany', 'EUR', 'Europe/Berlin', '+49', 'd.m.Y', 1, 'de', 'MwSt', 19, 'placeholder', '110', '112', '112'],
+            ['ES', 'Spain', 'EUR', 'Europe/Madrid', '+34', 'd/m/Y', 1, 'es', 'IVA', 21, 'placeholder', '112', '112', '112'],
+            ['IT', 'Italy', 'EUR', 'Europe/Rome', '+39', 'd/m/Y', 1, 'it', 'IVA', 22, 'clearance', '112', '118', '115'],
+            ['NL', 'Netherlands', 'EUR', 'Europe/Amsterdam', '+31', 'd-m-Y', 1, 'nl', 'BTW', 21, 'none', '112', '112', '112'],
+            ['PT', 'Portugal', 'EUR', 'Europe/Lisbon', '+351', 'd/m/Y', 1, 'pt', 'IVA', 23, 'placeholder', '112', '112', '112'],
+            ['CH', 'Switzerland', 'CHF', 'Europe/Zurich', '+41', 'd.m.Y', 1, 'de,fr,it', 'VAT', 8.1, 'none', '117', '144', '118'],
+            ['SE', 'Sweden', 'SEK', 'Europe/Stockholm', '+46', 'Y-m-d', 1, 'sv,en', 'Moms', 25, 'none', '112', '112', '112'],
+            ['PL', 'Poland', 'PLN', 'Europe/Warsaw', '+48', 'd.m.Y', 1, 'pl', 'VAT', 23, 'placeholder', '997', '999', '998'],
+            ['GR', 'Greece', 'EUR', 'Europe/Athens', '+30', 'd/m/Y', 1, 'el,en', 'VAT', 24, 'placeholder', '100', '166', '199'],
+            ['RU', 'Russia', 'RUB', 'Europe/Moscow', '+7', 'd.m.Y', 1, 'ru', 'VAT', 20, 'none', '102', '103', '101'],
+            ['US', 'United States', 'USD', 'America/New_York', '+1', 'm/d/Y', 0, 'en,es', 'Sales tax (varies by state)', 0, 'none', '911', '911', '911'],
+            ['CA', 'Canada', 'CAD', 'America/Toronto', '+1', 'Y-m-d', 0, 'en,fr', 'GST/HST', 5, 'none', '911', '911', '911'],
+            ['MX', 'Mexico', 'MXN', 'America/Mexico_City', '+52', 'd/m/Y', 0, 'es', 'IVA', 16, 'clearance', '911', '911', '911'],
+            ['BR', 'Brazil', 'BRL', 'America/Sao_Paulo', '+55', 'd/m/Y', 0, 'pt', 'Municipal service tax (varies)', 0, 'clearance', '190', '192', '193'],
+            ['CN', 'China', 'CNY', 'Asia/Shanghai', '+86', 'Y/m/d', 1, 'zh', 'VAT', 6, 'placeholder', '110', '120', '119'],
+            ['JP', 'Japan', 'JPY', 'Asia/Tokyo', '+81', 'Y/m/d', 0, 'ja,en', 'Consumption tax', 10, 'none', '110', '119', '119'],
+            ['KR', 'South Korea', 'KRW', 'Asia/Seoul', '+82', 'Y/m/d', 0, 'ko', 'VAT', 10, 'placeholder', '112', '119', '119'],
+            ['SG', 'Singapore', 'SGD', 'Asia/Singapore', '+65', 'd/m/Y', 1, 'en,zh,ms,ta', 'GST', 9, 'placeholder', '999', '995', '995'],
+            ['MY', 'Malaysia', 'MYR', 'Asia/Kuala_Lumpur', '+60', 'd/m/Y', 1, 'ms,en', 'Sales and service tax', 8, 'placeholder', '999', '999', '994'],
+            ['ID', 'Indonesia', 'IDR', 'Asia/Jakarta', '+62', 'd/m/Y', 1, 'id,en', 'VAT', 11, 'placeholder', '110', '118', '113'],
+            ['TH', 'Thailand', 'THB', 'Asia/Bangkok', '+66', 'd/m/Y', 0, 'th,en', 'VAT', 7, 'placeholder', '191', '1669', '199'],
+            ['VN', 'Vietnam', 'VND', 'Asia/Ho_Chi_Minh', '+84', 'd/m/Y', 1, 'vi,en', 'VAT', 10, 'placeholder', '113', '115', '114'],
+            ['PH', 'Philippines', 'PHP', 'Asia/Manila', '+63', 'm/d/Y', 0, 'fil,en', 'VAT', 12, 'none', '911', '911', '911'],
+            ['AU', 'Australia', 'AUD', 'Australia/Sydney', '+61', 'd/m/Y', 1, 'en', 'GST', 10, 'none', '000', '000', '000'],
+            ['KE', 'Kenya', 'KES', 'Africa/Nairobi', '+254', 'd/m/Y', 1, 'sw,en', 'VAT', 16, 'placeholder', '999', '999', '999'],
+        ];
+    }
+
+    private static function extraZones(string $code, string $default): array
+    {
+        return match ($code) {
+            'US' => ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'],
+            'CA' => ['America/Toronto', 'America/Winnipeg', 'America/Edmonton', 'America/Vancouver'],
+            'BR' => ['America/Sao_Paulo', 'America/Manaus'],
+            'AU' => ['Australia/Sydney', 'Australia/Perth', 'Australia/Adelaide'],
+            'RU' => ['Europe/Moscow', 'Asia/Yekaterinburg', 'Asia/Vladivostok'],
+            'MX' => ['America/Mexico_City', 'America/Tijuana'],
+            'ID' => ['Asia/Jakarta', 'Asia/Makassar'],
+            default => [$default],
+        };
+    }
+
+    /** @return array<int,array<string,mixed>> */
+    public static function countries(): array
+    {
+        $out = [];
+        foreach (self::countryRows() as $r) {
+            [$code, $name, $cur, $tz, $phone, $date, $week, $langs, $taxLabel, $rate, $einv, $pol, $amb, $fire] = $r;
+            $note = null;
+            if ($einv === 'clearance') {
+                $note = 'Invoices may have to be cleared or reported to the tax authority (verify the current rules). Dahiinn keeps a placeholder until confirmed.';
+            } elseif ($einv === 'placeholder') {
+                $note = 'A national e-invoicing scheme exists or is planned (verify). Dahiinn keeps a placeholder until the exact rules are confirmed.';
+            }
+            $methods = ['cash', 'card', 'bank_transfer'];
+            if (in_array($code, ['PK', 'IN', 'BD', 'LK', 'NP', 'ID', 'PH', 'KE', 'TH', 'VN', 'MY', 'SG', 'CN'], true)) {
+                $methods[] = 'mobile_wallet';
+            }
+            $out[] = [
+                'code' => $code,
+                'name' => $name,
+                'currency_code' => $cur,
+                'default_timezone' => $tz,
+                'timezones' => self::extraZones($code, $tz),
+                'languages' => explode(',', $langs),
+                'phone_prefix' => $phone,
+                'date_format' => $date,
+                'week_start' => $week,
+                'tax_defaults' => ['label' => $taxLabel, 'standard_rate' => $rate, 'note' => 'Starting point only (verify with a local accountant).'],
+                'emergency_numbers' => ['police' => $pol, 'ambulance' => $amb, 'fire' => $fire],
+                'payment_defaults' => ['methods' => $methods],
+                'einvoice_status' => $einv,
+                'einvoice_note' => $note,
+            ];
+        }
+        return $out;
+    }
+
+    /** Four public plans. Prices are placeholders: "default, owner to confirm". Amounts are in USD cents. */
+    public static function plans(): array
+    {
+        return [
+            [
+                'code' => 'starter', 'name' => 'Starter', 'sort_order' => 1,
+                'description' => 'For one small hotel getting started.',
+                'price_minor' => 4900, 'max_properties' => 1, 'max_rooms' => 40, 'max_users' => 10, 'max_channels' => 2,
+                'highlights' => ['1 property, up to 40 rooms', 'Up to 10 staff users', 'Reservations, front desk and housekeeping', '2 channel connections'],
+            ],
+            [
+                'code' => 'pro', 'name' => 'Pro', 'sort_order' => 2,
+                'description' => 'For growing hotels and small groups.',
+                'price_minor' => 12900, 'max_properties' => 3, 'max_rooms' => 150, 'max_users' => 40, 'max_channels' => 5,
+                'highlights' => ['Up to 3 properties, 150 rooms', 'Up to 40 staff users', 'Restaurant, stores and purchasing', '5 channel connections'],
+            ],
+            [
+                'code' => 'business', 'name' => 'Business', 'sort_order' => 3,
+                'description' => 'For chains and busy resorts.',
+                'price_minor' => 29900, 'max_properties' => 10, 'max_rooms' => 600, 'max_users' => 150, 'max_channels' => 10,
+                'highlights' => ['Up to 10 properties, 600 rooms', 'Up to 150 staff users', 'Accounting, payroll and group reports', '10 channel connections'],
+            ],
+            [
+                'code' => 'enterprise', 'name' => 'Enterprise', 'sort_order' => 4,
+                'description' => 'For large chains. No limits on properties, rooms or users.',
+                'price_minor' => 79900, 'max_properties' => null, 'max_rooms' => null, 'max_users' => null, 'max_channels' => null,
+                'highlights' => ['Unlimited properties, rooms and users', 'Unlimited channel connections', 'Priority support', 'Custom onboarding'],
+            ],
+        ];
+    }
+}
+ST_EOF, 'Seed data: 31 language rows, countries (all marked verify), 4 plans');
+
+    /* ---------------------------------------------------------------- */
+    /* ReferenceSeeder                                                   */
+    /* ---------------------------------------------------------------- */
+    dah_put('app/Services/ReferenceSeeder.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Plan;
+use App\Support\SeedData;
+use DateTimeZone;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Loads languages, countries, time zones and the four plans. Safe to run again:
+ * rows that exist are never changed (owner edits to plans survive a re-run).
+ */
+class ReferenceSeeder
+{
+    /** @return array<string,int> how many NEW rows were added per table */
+    public function run(): array
+    {
+        $now = now()->utc()->format('Y-m-d H:i:s');
+        $added = ['languages' => 0, 'countries' => 0, 'timezones' => 0, 'plans' => 0];
+
+        foreach (SeedData::languages() as $i => [$code, $name, $native, $dir]) {
+            $added['languages'] += DB::table('languages')->insertOrIgnore([
+                'code' => $code, 'name' => $name, 'native_name' => $native, 'direction' => $dir,
+                'is_enabled' => true, 'needs_review' => true, 'sort_order' => $i + 1,
+                'created_at' => $now, 'updated_at' => $now,
+            ]);
+        }
+
+        foreach (SeedData::countries() as $c) {
+            $added['countries'] += DB::table('countries')->insertOrIgnore([
+                'code' => $c['code'],
+                'name' => $c['name'],
+                'currency_code' => $c['currency_code'],
+                'default_timezone' => $c['default_timezone'],
+                'timezones' => json_encode($c['timezones']),
+                'languages' => json_encode($c['languages']),
+                'phone_prefix' => $c['phone_prefix'],
+                'date_format' => $c['date_format'],
+                'week_start' => $c['week_start'],
+                'tax_defaults' => json_encode($c['tax_defaults']),
+                'emergency_numbers' => json_encode($c['emergency_numbers']),
+                'payment_defaults' => json_encode($c['payment_defaults']),
+                'einvoice_status' => $c['einvoice_status'],
+                'einvoice_note' => $c['einvoice_note'],
+                'verify_required' => true,
+                'last_reviewed_on' => null,
+                'created_at' => $now, 'updated_at' => $now,
+            ]);
+        }
+
+        $rows = [];
+        foreach (DateTimeZone::listIdentifiers() as $name) {
+            $region = strpos($name, '/') !== false ? substr($name, 0, strpos($name, '/')) : 'Other';
+            $rows[] = ['name' => $name, 'region' => $region, 'label' => str_replace('_', ' ', $name)];
+        }
+        foreach (array_chunk($rows, 200) as $chunk) {
+            $added['timezones'] += DB::table('timezones')->insertOrIgnore($chunk);
+        }
+
+        foreach (SeedData::plans() as $p) {
+            if (Plan::withTrashed()->where('code', $p['code'])->exists()) {
+                continue;
+            }
+            Plan::create([
+                'code' => $p['code'],
+                'name' => $p['name'],
+                'description' => $p['description'],
+                'price_minor' => $p['price_minor'],
+                'currency_code' => 'USD',
+                'billing_period' => 'monthly',
+                'trial_days' => null,
+                'max_properties' => $p['max_properties'],
+                'max_rooms' => $p['max_rooms'],
+                'max_users' => $p['max_users'],
+                'max_channels' => $p['max_channels'],
+                'features' => ['highlights' => $p['highlights']],
+                'sort_order' => $p['sort_order'],
+                'is_active' => true,
+                'is_public' => true,
+                'is_default_value' => true,
+            ]);
+            $added['plans']++;
+        }
+
+        return $added;
+    }
+}
+ST_EOF, 'Seeder: languages, countries, time zones, plans (never overwrites)');
+
+    /* ---------------------------------------------------------------- */
+    /* DemoSeeder                                                        */
+    /* ---------------------------------------------------------------- */
+    dah_put('app/Services/DemoSeeder.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Department;
+use App\Models\HotelAccount;
+use App\Models\PartnerNetwork;
+use App\Models\Plan;
+use App\Models\Outlet;
+use App\Models\Property;
+use App\Models\Region;
+use App\Models\Store;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Support\Roles;
+use App\Support\TenantContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Demo skeleton for sub-phase 1.1. Creates the platform owners and a demo structure that exercises every
+ * level of the hierarchy. It NEVER changes an existing user or password; it only adds what is missing.
+ *
+ *  Demo Partner Network (NET-DEMO), Network Admin
+ *    Demo Horizon Resorts  (chain, 2 properties: London, Istanbul)         plan Business
+ *    Demo Palm Inn         (independent mid-level hotel, Cairo)             plan Starter
+ *    Demo Royal Palace     (independent luxury hotel, Riyadh)               plan Pro
+ *  Demo Grand Hotels (chain, NOT in the network): Islamabad, Lahore (North), Karachi (South), Dubai (Gulf), plan Enterprise
+ */
+class DemoSeeder
+{
+    /** The twelve key logins: user code => [fixed password, what it is for]. */
+    public const KEY_LOGINS = [
+        'platform.owner' => ['Dahiinn@Owner#2026', 'Platform Owner (Original)'],
+        'platform.staff' => ['Dahiinn@Staff#2026', 'Platform Owner (Staff)'],
+        'network.admin' => ['Dahiinn@Network#2026', 'Network Admin (3 hotels)'],
+        'chainA.owner' => ['Dahiinn@ChainA#2026', 'Chain Owner, Demo Grand Hotels (4 properties)'],
+        'chainA.regional' => ['Dahiinn@Region#2026', 'Regional Manager (Islamabad + Lahore only)'],
+        'chainA.accountant' => ['Dahiinn@Accounts#2026', 'Group Accountant (whole chain)'],
+        'isb.gm' => ['Dahiinn@GM#2026', 'General Manager, Islamabad'],
+        'isb.frontdesk' => ['Dahiinn@Desk#2026', 'Front Desk Agent, Islamabad'],
+        'isb.housekeeper' => ['Dahiinn@House#2026', 'Housekeeper, Islamabad'],
+        'palminn.owner' => ['Dahiinn@Palm#2026', 'Owner of one independent mid-level hotel'],
+        'guest.demo' => ['Dahiinn@Guest#2026', 'Guest (Islamabad)'],
+        'supplier.demo' => ['Dahiinn@Supply#2026', 'Supplier (Demo Grand Hotels)'],
+    ];
+
+    /** Logins created in the current run: user code => [user_code, password, role, name]. */
+    public array $created = [];
+
+    private bool $random = false;
+
+    public function __construct(private AuditService $audit, private EventService $events, private SettingsResolver $settings)
+    {
+    }
+
+    /** Creates the two platform users when missing. Always runs, with or without demo data. */
+    public function platformUsers(bool $random): array
+    {
+        $this->random = $random;
+        $this->created = [];
+        app(TenantContext::class)->runUnrestricted(function () {
+            $this->user('platform.owner', 'Platform Owner', 'platform_owner', [], self::KEY_LOGINS['platform.owner'][0]);
+            $this->user('platform.staff', 'Platform Staff', 'platform_staff', [], self::KEY_LOGINS['platform.staff'][0]);
+        });
+        return $this->created;
+    }
+
+    /** Builds the demo structure and users. Returns ['created' => logins made now, 'accounts' => n, 'properties' => n]. */
+    public function run(bool $random): array
+    {
+        $this->random = $random;
+        $this->created = [];
+        $before = ['a' => HotelAccount::withTrashed()->count(), 'p' => Property::withTrashed()->count()];
+
+        app(TenantContext::class)->runUnrestricted(function () {
+            DB::transaction(function () {
+                $this->build();
+            });
+        });
+
+        return [
+            'created' => $this->created,
+            'accounts' => HotelAccount::withTrashed()->count() - $before['a'],
+            'properties' => Property::withTrashed()->count() - $before['p'],
+        ];
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    private function build(): void
+    {
+        $enterprise = $this->plan('enterprise');
+        $business = $this->plan('business');
+        $pro = $this->plan('pro');
+        $starter = $this->plan('starter');
+
+        $network = $this->network();
+
+        /* ---- Chain A: Demo Grand Hotels (not in the network) ---- */
+        $a = $this->account('Demo Grand Hotels', 'chain', $enterprise, null, 'info@demo-grand-hotels.test', '+92 51 1110001', 'Chain A Owner', 'PK', 'Asia/Karachi', 'en', 'chain');
+        $north = $this->region($a, 'NORTH', 'North region');
+        $south = $this->region($a, 'SOUTH', 'South region');
+        $gulf = $this->region($a, 'GULF', 'Gulf region');
+        $isb = $this->property($a, $north, 'P01', 'Demo Grand Islamabad', 'Islamabad', 'PK', 'PKR', 'Asia/Karachi', 'en', 120, 5, '1 Constitution Avenue', '+92 51 1110002', false);
+        $lhr = $this->property($a, $north, 'P02', 'Demo Grand Lahore', 'Lahore', 'PK', 'PKR', 'Asia/Karachi', 'en', 90, 5, '10 Mall Road', '+92 42 1110003', false);
+        $khi = $this->property($a, $south, 'P03', 'Demo Grand Karachi', 'Karachi', 'PK', 'PKR', 'Asia/Karachi', 'en', 150, 5, '5 Clifton Road', '+92 21 1110004', false);
+        $dxb = $this->property($a, $gulf, 'P04', 'Demo Grand Dubai', 'Dubai', 'AE', 'AED', 'Asia/Dubai', 'en', 200, 5, '20 Marina Walk', '+971 4 1110005', true);
+
+        /* ---- Chain B: Demo Horizon Resorts (in the network) ---- */
+        $b = $this->account('Demo Horizon Resorts', 'chain', $business, $network, 'info@demo-horizon-resorts.test', '+44 20 1110006', 'Horizon Owner', 'GB', 'Europe/London', 'en', 'resort');
+        $europe = $this->region($b, 'EUROPE', 'Europe');
+        $this->property($b, $europe, 'P01', 'Demo Horizon London', 'London', 'GB', 'GBP', 'Europe/London', 'en', 80, 4, '1 River Street', '+44 20 1110007', false);
+        $this->property($b, $europe, 'P02', 'Demo Horizon Istanbul', 'Istanbul', 'TR', 'TRY', 'Europe/Istanbul', 'tr', 110, 4, '3 Bosphorus Road', '+90 212 1110008', false);
+
+        /* ---- Independent mid-level hotel (in the network) ---- */
+        $c = $this->account('Demo Palm Inn', 'independent', $starter, $network, 'info@demo-palm-inn.test', '+20 2 1110009', 'Palm Inn Owner', 'EG', 'Africa/Cairo', 'ar', 'mid_level');
+        $this->property($c, null, 'P01', 'Demo Palm Inn', 'Cairo', 'EG', 'EGP', 'Africa/Cairo', 'ar', 30, 3, '7 Nile Corniche', '+20 2 1110010', false);
+
+        /* ---- Independent luxury hotel (in the network) ---- */
+        $d = $this->account('Demo Royal Palace', 'independent', $pro, $network, 'info@demo-royal-palace.test', '+966 11 1110011', 'Royal Palace Owner', 'SA', 'Asia/Riyadh', 'ar', 'luxury');
+        $this->property($d, null, 'P01', 'Demo Royal Palace', 'Riyadh', 'SA', 'SAR', 'Asia/Riyadh', 'ar', 70, 5, '1 King Road', '+966 11 1110012', true);
+
+        /* ---- Users ---- */
+        $F = self::KEY_LOGINS;
+
+        $nadmin = $this->user('network.admin', 'Network Admin', 'network_admin', ['partner_network_id' => $network->id], $F['network.admin'][0]);
+        if ($nadmin && empty($network->admin_user_id)) {
+            $network->admin_user_id = $nadmin->id;
+            $network->save();
+        }
+
+        $this->user('chainA.owner', 'Chain A Owner', 'chain_owner', ['hotel_account_id' => $a->id], $F['chainA.owner'][0]);
+        $regional = $this->user('chainA.regional', 'Chain A Regional Manager', 'regional_manager', ['hotel_account_id' => $a->id], $F['chainA.regional'][0]);
+        $this->user('chainA.accountant', 'Chain A Group Accountant', 'group_accountant', ['hotel_account_id' => $a->id], $F['chainA.accountant'][0]);
+        if ($regional) {
+            foreach ([$isb, $lhr] as $p) {
+                DB::table('user_property_access')->insertOrIgnore([
+                    'id' => (string) Str::uuid(),
+                    'user_id' => $regional->id,
+                    'property_id' => $p->id,
+                    'granted_by' => null,
+                    'created_at' => now()->utc()->format('Y-m-d H:i:s'),
+                    'updated_at' => now()->utc()->format('Y-m-d H:i:s'),
+                ]);
+            }
+        }
+
+        $home = ['hotel_account_id' => $a->id, 'home_property_id' => $isb->id];
+        $this->user('isb.gm', 'Islamabad General Manager', 'property_gm', $home, $F['isb.gm'][0]);
+        $this->user('isb.frontdesk', 'Islamabad Front Desk Agent', 'front_desk_agent', $home, $F['isb.frontdesk'][0]);
+        $this->user('isb.housekeeper', 'Islamabad Housekeeper', 'housekeeper', $home, $F['isb.housekeeper'][0]);
+        // Demo guest and supplier are limited to ONE property on purpose, so they can never see the whole chain.
+        $this->user('guest.demo', 'Demo Guest', 'guest', $home + ['scope' => 'property'], $F['guest.demo'][0]);
+        $this->user('supplier.demo', 'Demo Supplier', 'supplier', $home + ['scope' => 'property'], $F['supplier.demo'][0]);
+
+        $this->user('palminn.owner', 'Palm Inn Owner', 'chain_owner', ['hotel_account_id' => $c->id], $F['palminn.owner'][0]);
+        // Owners of the other two demo hotels always get random passwords (not in the key list).
+        $this->user('horizon.owner', 'Horizon Owner', 'chain_owner', ['hotel_account_id' => $b->id], '', true);
+        $this->user('royal.owner', 'Royal Palace Owner', 'chain_owner', ['hotel_account_id' => $d->id], '', true);
+
+        $this->audit->log('demo.seeded', null, ['accounts' => 4, 'note' => 'demo skeleton for sub-phase 1.1']);
+    }
+
+    private function plan(string $code): Plan
+    {
+        $p = Plan::query()->where('code', $code)->first();
+        if (!$p) {
+            throw new \RuntimeException('Plan "' . $code . '" is missing. The reference data must be loaded before the demo data.');
+        }
+        return $p;
+    }
+
+    private function network(): PartnerNetwork
+    {
+        $n = PartnerNetwork::withTrashed()->where('code', 'NET-DEMO')->first();
+        if ($n) {
+            return $n;
+        }
+        return PartnerNetwork::create(['code' => 'NET-DEMO', 'name' => 'Demo Partner Network', 'status' => 'active']);
+    }
+
+    private function account(string $name, string $type, Plan $plan, ?PartnerNetwork $network, string $email, string $phone, string $owner, string $country, string $tz, string $lang, string $preset): HotelAccount
+    {
+        $slug = Str::slug($name);
+        $a = HotelAccount::withTrashed()->where('slug', $slug)->first();
+        if ($a) {
+            return $a;
+        }
+
+        $days = (int) $this->settings->get('trial.days', 180);
+        $start = now()->utc();
+        $end = now()->utc()->addDays($days);
+
+        $a = HotelAccount::create([
+            'partner_network_id' => $network?->id,
+            'plan_id' => $plan->id,
+            'name' => $name,
+            'slug' => $slug,
+            'account_type' => $type,
+            'status' => 'active',
+            'email' => $email,
+            'phone' => $phone,
+            'owner_name' => $owner,
+            'verification_status' => 'verified',
+            'verified_at' => $start,
+            'country_code' => $country,
+            'reporting_currency' => 'USD',
+            'default_timezone' => $tz,
+            'default_language' => $lang,
+            'hotel_type_preset' => $preset,
+            'trial_starts_at' => $start,
+            'trial_ends_at' => $end,
+            'registered_via' => 'demo_seed',
+        ]);
+
+        if (!Subscription::withTrashed()->where('hotel_account_id', $a->id)->exists()) {
+            Subscription::create([
+                'hotel_account_id' => $a->id,
+                'plan_id' => $plan->id,
+                'status' => 'trial',
+                'trial_starts_at' => $start,
+                'trial_ends_at' => $end,
+                'billing_period' => $plan->billing_period,
+                'price_minor' => (int) $plan->price_minor,
+                'currency_code' => $plan->currency_code,
+            ]);
+        }
+
+        $this->audit->log('hotel.registered', $a, ['via' => 'demo seed'], (string) $a->id, null);
+        $this->events->record('hotel.registered', ['id' => (string) $a->id, 'name' => $a->name], (string) $a->id, null);
+        return $a;
+    }
+
+    private function region(HotelAccount $a, string $code, string $name): Region
+    {
+        $r = Region::withTrashed()->where('hotel_account_id', $a->id)->where('code', $code)->first();
+        return $r ?: Region::create(['hotel_account_id' => $a->id, 'code' => $code, 'name' => $name]);
+    }
+
+    private function property(HotelAccount $a, ?Region $region, string $code, string $name, string $city, string $country, string $cur, string $tz, string $lang, int $rooms, int $stars, string $address, string $phone, bool $spa): Property
+    {
+        $p = Property::withTrashed()->where('hotel_account_id', $a->id)->where('code', $code)->first();
+        if ($p) {
+            return $p;
+        }
+
+        $mono = strtoupper(substr((string) preg_replace('/[^A-Za-z0-9]/', '', Str::after($name, 'Demo ')), 0, 2)) ?: 'H';
+        $p = Property::create([
+            'hotel_account_id' => $a->id,
+            'region_id' => $region?->id,
+            'code' => $code,
+            'name' => $name,
+            'status' => 'active',
+            'country_code' => $country,
+            'city' => $city,
+            'address_line1' => $address,
+            'phone' => $phone,
+            'email' => Str::slug($name) . '@demo.dahiinn.test',
+            'currency_code' => $cur,
+            'timezone' => $tz,
+            'language' => $lang,
+            'tax_country' => $country,
+            'star_rating' => $stars,
+            'monogram' => $mono,
+            'declared_rooms' => $rooms,
+            'activated_at' => now()->utc(),
+        ]);
+
+        $this->structure($p, $spa);
+        $this->audit->log('property.added', $p, ['name' => $name, 'demo' => true], (string) $a->id, (string) $p->id);
+        $this->events->record('property.added', ['id' => (string) $p->id, 'name' => $name], (string) $a->id, (string) $p->id);
+        return $p;
+    }
+
+    /** 5 departments, a restaurant (and a spa where asked), main and kitchen stores. */
+    private function structure(Property $p, bool $spa): void
+    {
+        $base = ['hotel_account_id' => $p->hotel_account_id, 'property_id' => $p->id, 'status' => 'active'];
+
+        $departments = [
+            ['FO', 'Front Office', 'front_office'],
+            ['HK', 'Housekeeping', 'housekeeping'],
+            ['FB', 'Food and Beverage', 'food_beverage'],
+            ['ACC', 'Accounts', 'accounts'],
+            ['MNT', 'Maintenance', 'maintenance'],
+        ];
+        foreach ($departments as [$code, $name, $type]) {
+            if (!Department::withTrashed()->where('property_id', $p->id)->where('code', $code)->exists()) {
+                Department::create($base + ['code' => $code, 'name' => $name, 'department_type' => $type]);
+            }
+        }
+
+        $outlets = [['REST', 'Main Restaurant', 'restaurant']];
+        if ($spa) {
+            $outlets[] = ['SPA', 'Spa', 'spa'];
+        }
+        foreach ($outlets as [$code, $name, $type]) {
+            if (!Outlet::withTrashed()->where('property_id', $p->id)->where('code', $code)->exists()) {
+                Outlet::create($base + ['code' => $code, 'name' => $name, 'outlet_type' => $type]);
+            }
+        }
+
+        foreach ([['MAIN', 'Main Store', 'main'], ['KIT', 'Kitchen Store', 'kitchen']] as [$code, $name, $type]) {
+            if (!Store::withTrashed()->where('property_id', $p->id)->where('code', $code)->exists()) {
+                Store::create($base + ['code' => $code, 'name' => $name, 'store_type' => $type]);
+            }
+        }
+    }
+
+    /** Creates a user when the code is free. Existing users (and their passwords) are never touched. */
+    private function user(string $code, string $name, string $role, array $attrs, string $fixedPassword, bool $forceRandom = false): ?User
+    {
+        $existing = User::withTrashed()->where('user_code', $code)->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $def = Roles::all()[$role];
+        $password = ($this->random || $forceRandom || $fixedPassword === '') ? Str::password(14, symbols: false) : $fixedPassword;
+
+        $u = User::create(array_merge([
+            'user_code' => $code,
+            'name' => $name,
+            'email' => strtolower($code) . '@demo.dahiinn.test',
+            'password' => $password,
+            'role_key' => $role,
+            'rank' => $def['rank'],
+            'scope' => $def['scope'],
+            'status' => 'active',
+            // Stored now, enforced from sub-phase 1.2 on.
+            'must_change_password' => $def['scope'] !== 'platform' && $def['rank'] < 70,
+            'locale' => 'en',
+            'timezone' => 'UTC',
+        ], $attrs));
+
+        $this->created[$code] = ['user_code' => $code, 'password' => $password, 'role' => Roles::label($role), 'name' => $name];
+        return $u;
+    }
+}
+ST_EOF, 'Seeder: platform owners and the demo skeleton (networks, chains, hotels, users)');
+
+    /* ---------------------------------------------------------------- */
+    /* DatabaseSeeder                                                    */
+    /* ---------------------------------------------------------------- */
+    dah_put('database/seeders/DatabaseSeeder.php', <<<'ST_EOF'
+<?php
+
+namespace Database\Seeders;
+
+use App\Services\ReferenceSeeder;
+use Illuminate\Database\Seeder;
+
+/** `php artisan db:seed` loads the reference data only. The demo data and the owners come from Dahiinn:install. */
+class DatabaseSeeder extends Seeder
+{
+    public function run(): void
+    {
+        app(ReferenceSeeder::class)->run();
+    }
+}
+ST_EOF, 'Seeder: database seeder (reference data)');
+
+    /* ---------------------------------------------------------------- */
+    /* Dahiinn:install                                                   */
+    /* ---------------------------------------------------------------- */
+    dah_put('app/Console/Commands/DahiinnInstall.php', <<<'ST_EOF'
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\DemoSeeder;
+use App\Services\ReferenceSeeder;
+use App\Support\TenantContext;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\View;
+
+class DahiinnInstall extends Command
+{
+    protected $signature = 'Dahiinn:install
+        {--demo : Create the demo data (this is the default)}
+        {--no-demo : Create the platform owners only, no demo data}
+        {--random-passwords : Random passwords for every new demo account, including the twelve key ones}
+        {--check : Do not install: verify tables, seed counts, version markers, routes and views}';
+
+    protected $description = 'Dahiinn: loads reference data, creates the platform owners and the demo skeleton (never overwrites users).';
+
+    public function handle(ReferenceSeeder $reference, DemoSeeder $demo): int
+    {
+        if ($this->option('demo') && $this->option('no-demo')) {
+            $this->error('Use either --demo or --no-demo, not both.');
+            return self::FAILURE;
+        }
+        if ($this->option('check')) {
+            return $this->runCheck();
+        }
+
+        $random = (bool) $this->option('random-passwords');
+
+        return app(TenantContext::class)->runUnrestricted(function () use ($reference, $demo, $random) {
+            $this->info('Loading reference data (languages, countries, time zones, plans) ...');
+            $added = $reference->run();
+            foreach ($added as $table => $n) {
+                $this->line('  ' . str_pad($table, 11) . ' +' . $n . ' new');
+            }
+
+            $this->info('Checking the platform owners ...');
+            $created = $demo->platformUsers($random);
+
+            if (!$this->option('no-demo')) {
+                $this->info('Building the demo skeleton ...');
+                $res = $demo->run($random);
+                $created = array_merge($created, $res['created']);
+                $this->line('  new hotel accounts: ' . $res['accounts'] . ', new properties: ' . $res['properties']);
+            } else {
+                $this->line('Demo data skipped (--no-demo).');
+            }
+
+            $this->writeCredentials($created);
+            $this->printLogins($created, !$this->option('no-demo'));
+            return self::SUCCESS;
+        });
+    }
+
+    private function writeCredentials(array $created): void
+    {
+        if (!$created) {
+            return;
+        }
+        $lines = ['', '=== Dahiinn P1.S1 credentials, written ' . gmdate('Y-m-d H:i:s') . ' UTC ==='];
+        foreach ($created as $c) {
+            $lines[] = str_pad($c['user_code'], 20) . ' ' . str_pad($c['password'], 24) . ' ' . $c['role'];
+        }
+        file_put_contents(base_path('CREDENTIALS_P1_S1.txt'), implode(PHP_EOL, $lines) . PHP_EOL, FILE_APPEND);
+        $this->line('New logins were also saved in CREDENTIALS_P1_S1.txt (this file is ignored by git; keep it private).');
+    }
+
+    private function printLogins(array $created, bool $withDemo): void
+    {
+        $rows = [];
+        foreach (DemoSeeder::KEY_LOGINS as $code => [$fixed, $what]) {
+            if (!$withDemo && !str_starts_with($code, 'platform.')) {
+                continue;
+            }
+            $rows[] = [$code, isset($created[$code]) ? $created[$code]['password'] : '(already existed, unchanged)', $what];
+        }
+        foreach (['horizon.owner', 'royal.owner'] as $code) {
+            if (isset($created[$code])) {
+                $rows[] = [$code, $created[$code]['password'], 'Owner of a demo hotel (random password)'];
+            }
+        }
+        $this->newLine();
+        $this->info('Key logins');
+        $this->table(['User ID', 'Password', 'Who'], $rows);
+        $this->line('Sign in at /login with the User ID and the password.');
+    }
+
+    /** Verifies the installation. Exit code 0 when everything passes. */
+    private function runCheck(): int
+    {
+        $fail = 0;
+        $say = function (bool $ok, string $text) use (&$fail) {
+            if (!$ok) {
+                $fail++;
+            }
+            $this->line(($ok ? '  [PASS] ' : '  [FAIL] ') . $text);
+        };
+
+        $this->info('Dahiinn check');
+
+        foreach (['users', 'languages', 'countries', 'timezones', 'plans', 'partner_networks', 'hotel_accounts', 'regions', 'properties', 'outlets', 'departments', 'stores', 'user_property_access', 'subscriptions', 'settings', 'audit_logs', 'domain_events', 'dahiinn_meta'] as $t) {
+            $say(Schema::hasTable($t), 'table ' . $t);
+        }
+
+        $counts = ['languages' => 31, 'countries' => 40, 'plans' => 4, 'timezones' => 300];
+        foreach ($counts as $t => $min) {
+            $n = Schema::hasTable($t) ? DB::table($t)->count() : 0;
+            $say($n >= $min, $t . ' rows: ' . $n . ' (at least ' . $min . ')');
+        }
+
+        $file = storage_path('app/Dahiinn_version.json');
+        $fileV = is_file($file) ? (json_decode((string) file_get_contents($file), true)['version'] ?? null) : null;
+        $say($fileV !== null, 'version marker file: ' . ($fileV ?? 'missing'));
+        $dbV = Schema::hasTable('dahiinn_meta') ? DB::table('dahiinn_meta')->where('meta_key', 'version')->value('meta_value') : null;
+        $say($dbV !== null, 'version marker in database: ' . ($dbV ?? 'missing'));
+        if ($fileV !== null && $dbV !== null) {
+            $say($fileV === $dbV, 'both version markers agree');
+        }
+
+        $routes = ['public.home', 'public.register', 'login', 'logout', 'home', 'property.switch', 'properties.index', 'properties.store', 'platform.dashboard', 'platform.accounts.index', 'platform.plans.index', 'platform.users.index', 'platform.activity', 'platform.settings'];
+        foreach ($routes as $r) {
+            $say(Route::has($r), 'route ' . $r);
+        }
+
+        $views = ['layouts.public', 'layouts.app', 'public.home', 'public.register', 'auth.login', 'app.home', 'properties.index', 'properties.form', 'platform.dashboard', 'platform.accounts.index', 'platform.plans.index', 'platform.users.index', 'platform.activity.index', 'platform.settings.index'];
+        foreach ($views as $v) {
+            $say(View::exists($v), 'view ' . $v);
+        }
+
+        foreach (['storage/app', 'storage/logs', 'storage/framework/sessions', 'bootstrap/cache'] as $d) {
+            $say(is_dir(base_path($d)) && is_writable(base_path($d)), 'writable folder ' . $d);
+        }
+
+        $this->newLine();
+        $this->line($fail === 0 ? 'Check result: ALL PASSED' : 'Check result: ' . $fail . ' problem(s) found');
+        return $fail === 0 ? self::SUCCESS : self::FAILURE;
+    }
+}
+ST_EOF, 'Command: Dahiinn:install (reference data, owners, demo skeleton, --check)');
+
+    dah_update_gitignore();
+    dah_ok(count($GLOBALS['DAH']['manifest']) . ' files recorded so far (seed data and install command written).');
+}
+
+/* ===================== END OF PART 5 of 6 - continue with part 5b ===================== */

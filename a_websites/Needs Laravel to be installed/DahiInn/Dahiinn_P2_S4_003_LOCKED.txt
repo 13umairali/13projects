@@ -1,0 +1,26 @@
+Dahiinn P2.S4 ID-0003 LOCKED R2 - manifest of generated files
+Version 2.4, written (UTC) 2026-11-04 05:32:45
+ID-0001  Dahiinn_P2_S4_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: Registration Cards, Shift Handover, Night Audits, and the checked-in / checked-out reservation statuses
+ID-0005  app/Services/FrontDeskService.php  -  Service: arrivals, check-in, check-out, room move, walk-in, night audit, shift handover
+ID-0006  app/Services/ReservationService.php  -  Service: reservation rules (an in-house guest holds the room; status changes)
+ID-0007  app/Services/InventoryService.php  -  Service: room inventory (an in-house guest counts as booked)
+ID-0008  app/Services/GuestService.php  -  Service: guest status, history, consents, loyalty (a stay that is in-house or over counts as a stay)
+ID-0009  app/Http/Controllers/FrontDeskController.php  -  Controller: Front Desk pages
+ID-0010  app/Http/Controllers/ModuleController.php  -  Controller: module dashboards (Front Desk facts)
+ID-0011  resources/views/front_desk/list.blade.php  -  Page: Arrivals, Departures and In-House
+ID-0012  resources/views/front_desk/find.blade.php  -  Page: Check-in, Check-out and Room Move search
+ID-0013  resources/views/front_desk/_card_fields.blade.php  -  Partial: registration card fields
+ID-0014  resources/views/front_desk/check_in.blade.php  -  Page: check-in with the registration card
+ID-0015  resources/views/front_desk/check_out.blade.php  -  Page: check-out
+ID-0016  resources/views/front_desk/move.blade.php  -  Page: room move
+ID-0017  resources/views/front_desk/walk_in.blade.php  -  Page: walk-in
+ID-0018  resources/views/front_desk/night_audit.blade.php  -  Page: night audit
+ID-0019  resources/views/front_desk/_handover.blade.php  -  Partial: shift handover acknowledgement
+ID-0020  resources/views/reservations/_actions.blade.php  -  Partial: reservation status buttons (check-in, check-out, room move)
+ID-0021  routes/web.php  -  Routes (2.4 adds the Front Desk pages)
+ID-0022  app/Support/Modules.php  -  Catalogue (2.4: the ten Front Desk features are real screens)
+ID-0023  app/Console/Commands/DahiinnSelftest.php  -  Self-test (2.4 adds groups 28 and 29)
+
+20 generated files.

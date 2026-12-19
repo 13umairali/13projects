@@ -1,0 +1,12 @@
+Dahiinn P8.S8 ID-0003 LOCKED R1 - manifest of generated files
+Version 8.8, written (UTC) 2026-11-17 07:00:35
+ID-0001  Dahiinn_P8_S8_001_LOCKED.php  -  the installer itself
+
+ID-0004  public/js/dahiinn-charts.js  -  Chart script: figure cards with target, change and trend line, slicers, click filters, drill-down, full screen
+ID-0005  public/css/dahiinn-charts.css  -  Chart theme file: styles for the Power BI style parts (theme variables only)
+ID-0006  app/Services/ChartService.php  -  Chart service: slicer and filter data, checked filter values, richer figure cards
+ID-0007  app/Support/SettingOptions.php  -  Settings list: Power BI switch and occupancy target (group Charts)
+ID-0008  public/sw.js  -  Service worker: new cache version so the phone gets the new files
+ID-0009  app/Console/Commands/DahiinnSelftest.php  -  Self-test (8.8 adds group 86)
+
+6 generated files.

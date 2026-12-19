@@ -1,0 +1,19 @@
+Dahiinn P5.S5 ID-0003 LOCKED R1 - manifest of generated files
+Version 5.5, written (UTC) 2026-11-11 04:47:03
+ID-0001  Dahiinn_P5_S5_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: five Security registers added (visitors, incidents, patrols, key events, access log)
+ID-0005  app/Services/SecurityService.php  -  Service: the rules of visitors, incidents, patrols, key events and the access log
+ID-0006  app/Http/Controllers/SecurityController.php  -  Controller: the Security buttons and the two overview pages
+ID-0007  app/Http/Controllers/ModuleController.php  -  Controller: the Security dashboard shows real counts
+ID-0008  resources/views/security/inside.blade.php  -  Page: who is inside now
+ID-0009  resources/views/security/keys.blade.php  -  Page: keys that are out
+ID-0010  resources/views/security/_visitor.blade.php  -  Part of a page: visitor buttons
+ID-0011  resources/views/security/_incident.blade.php  -  Part of a page: incident buttons
+ID-0012  resources/views/security/_patrol.blade.php  -  Part of a page: patrol checkpoints and buttons
+ID-0013  resources/views/security/_access.blade.php  -  Part of a page: access log button
+ID-0014  routes/web.php  -  Routes (5.5 adds the Security buttons and pages)
+ID-0015  app/Support/Modules.php  -  Catalogue (5.5: the five Security features are real screens)
+ID-0016  app/Console/Commands/DahiinnSelftest.php  -  Self-test (5.5 adds groups 58 and 59)
+
+13 generated files.

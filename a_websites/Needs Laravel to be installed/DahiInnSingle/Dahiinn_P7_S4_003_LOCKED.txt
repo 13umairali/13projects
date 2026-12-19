@@ -1,0 +1,14 @@
+Dahiinn P7.S4 ID-0003 LOCKED R2 - manifest of generated files
+Version 7.4, written (UTC) 2026-11-14 04:07:34
+ID-0001  Dahiinn_P7_S4_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Services/ReportsService.php  -  Service: all report calculations and the CSV rows (reads data, writes nothing)
+ID-0005  app/Http/Controllers/ReportsController.php  -  Controller: report pages, CSV download and the Export Centre
+ID-0006  app/Http/Controllers/ModuleController.php  -  Controller: the Reports dashboard shows real figures; the four unbuilt Chain features are now planned for 7.5
+ID-0007  resources/views/reports/show.blade.php  -  Page: any report (dates, summary, tables)
+ID-0008  resources/views/reports/export.blade.php  -  Page: Export Centre
+ID-0009  routes/web.php  -  Routes (7.4 adds the report pages and CSV download)
+ID-0010  app/Support/Modules.php  -  Catalogue (7.4: the seven Reports & Analytics features are real screens)
+ID-0011  app/Console/Commands/DahiinnSelftest.php  -  Self-test (7.4 adds groups 74 and 75; two old tests use the unbuilt Chain screen Regions/Clusters)
+
+8 generated files.

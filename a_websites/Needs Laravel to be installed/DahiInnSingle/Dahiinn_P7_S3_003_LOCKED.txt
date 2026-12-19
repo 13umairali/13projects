@@ -1,0 +1,18 @@
+Dahiinn P7.S3 ID-0003 LOCKED R2 - manifest of generated files
+Version 7.3, written (UTC) 2026-11-13 13:12:45
+ID-0001  Dahiinn_P7_S3_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Services/StandardsService.php  -  Service: standards, timers, checklists, inspections, scores and the scoreboard
+ID-0005  app/Services/SpaService.php  -  Service: spa services, therapists, bookings (no double booking), packages and the day schedule
+ID-0006  app/Http/Controllers/StandardsController.php  -  Controller: inspection form and scoreboard of Service Standards
+ID-0007  app/Http/Controllers/SpaController.php  -  Controller: the spa day schedule
+ID-0008  app/Http/Controllers/ModuleController.php  -  Controller: the Service Standards and Spa & Leisure dashboards show real figures
+ID-0009  resources/views/standards/inspect.blade.php  -  Page: do an inspection
+ID-0010  resources/views/standards/board.blade.php  -  Page: scoreboard
+ID-0011  resources/views/spa/day.blade.php  -  Page: spa day schedule
+ID-0012  app/Support/Registers.php  -  Registers (7.3 adds standards, timers, checklists, scores, spa services, therapists, bookings and packages)
+ID-0013  routes/web.php  -  Routes (7.3 adds the inspection, scoreboard and spa schedule pages)
+ID-0014  app/Support/Modules.php  -  Catalogue (7.3: the eight Service Standards and Spa features are real screens)
+ID-0015  app/Console/Commands/DahiinnSelftest.php  -  Self-test (7.3 adds groups 72 and 73; two old tests use another unbuilt screen)
+
+12 generated files.

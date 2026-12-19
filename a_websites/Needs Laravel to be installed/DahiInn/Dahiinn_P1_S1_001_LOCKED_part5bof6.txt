@@ -1,0 +1,902 @@
+
+/* ====================================================================== */
+/* PART 5b of 6 - the self-test command Dahiinn:selftest (Dahiinn P1.S1)   */
+/* Proves the isolation rules on the demo data. Every check that writes    */
+/* runs inside a database transaction that is rolled back, so the demo      */
+/* data is left exactly as it was.                                          */
+/* ====================================================================== */
+
+function dah_files_selftest(): void
+{
+    dah_head('Writing the self-test command');
+
+    dah_put('app/Console/Commands/DahiinnSelftest.php', <<<'ST_EOF'
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\AuditLog;
+use App\Models\Department;
+use App\Models\HotelAccount;
+use App\Models\Outlet;
+use App\Models\PartnerNetwork;
+use App\Models\Property;
+use App\Models\Region;
+use App\Models\Store;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Services\AuditService;
+use App\Services\PlanLimitService;
+use App\Services\SettingsResolver;
+use App\Services\StatusService;
+use App\Support\Money;
+use App\Support\Shell;
+use App\Support\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Console\Command;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+use LogicException;
+use ReflectionProperty;
+use RuntimeException;
+
+/**
+ * Dahiinn self-test. Run:  php artisan Dahiinn:selftest      (add --no-http to skip the page tests)
+ * Prints PASS, FAIL or SKIP for every check, then a summary. Exit code 0 only when nothing failed.
+ */
+class DahiinnSelftest extends Command
+{
+    protected $signature = 'Dahiinn:selftest {--no-http : Skip the page (HTTP) tests}';
+
+    protected $description = 'Dahiinn: proves tenant isolation, the property switcher, rank rules, plan limits, settings locks and the audit chain.';
+
+    private int $pass = 0;
+    private int $fail = 0;
+    private int $skip = 0;
+    private array $failures = [];
+    private ?array $ids = null;
+
+    /* ------------------------------------------------------------------ */
+    /* Small tools                                                         */
+    /* ------------------------------------------------------------------ */
+
+    private function ctx(): TenantContext
+    {
+        return app(TenantContext::class);
+    }
+
+    /** One check. The closure returns true, or a text that says what went wrong. Exceptions count as FAIL. */
+    private function t(string $name, callable $fn): void
+    {
+        try {
+            $r = $fn();
+            if ($r === true) {
+                $this->pass++;
+                $this->line('  [PASS] ' . $name);
+            } else {
+                $this->bad($name, is_string($r) ? $r : 'the check returned false');
+            }
+        } catch (\Throwable $e) {
+            $this->bad($name, get_class($e) . ': ' . $e->getMessage());
+        }
+    }
+
+    private function bad(string $name, string $why): void
+    {
+        $this->fail++;
+        $this->failures[] = $name . '  =>  ' . $why;
+        $this->line('  [FAIL] ' . $name);
+        $this->line('         ' . $why);
+    }
+
+    private function skip(string $name, string $why): void
+    {
+        $this->skip++;
+        $this->line('  [SKIP] ' . $name . '  (' . $why . ')');
+    }
+
+    private function group(string $title): void
+    {
+        $this->newLine();
+        $this->info($title);
+    }
+
+    /** True when the closure throws the given class, otherwise a text that says what happened instead. */
+    private function throws(callable $fn, string $class)
+    {
+        try {
+            $fn();
+        } catch (\Throwable $e) {
+            return $e instanceof $class ? true : 'threw ' . get_class($e) . ' (' . $e->getMessage() . ') instead of ' . $class;
+        }
+        return 'nothing was thrown';
+    }
+
+    /** Runs the closure inside a transaction and always rolls it back. */
+    private function rolled(callable $fn)
+    {
+        DB::beginTransaction();
+        try {
+            return $fn();
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    private function eq($actual, $expected, string $what)
+    {
+        return $actual === $expected ? true : $what . ': expected ' . var_export($expected, true) . ', got ' . var_export($actual, true);
+    }
+
+    /** Signs the context in as a demo user (the same call the web middleware makes). */
+    private function actAs(string $code, ?string $workspace = null): User
+    {
+        $u = User::query()->where('user_code', $code)->first();
+        if (!$u) {
+            throw new RuntimeException('Demo user "' . $code . '" does not exist. Run: php artisan Dahiinn:install');
+        }
+        $this->ctx()->initForUser($u, $workspace);
+        return $u;
+    }
+
+    private function user(string $code): User
+    {
+        $u = User::query()->where('user_code', $code)->first();
+        if (!$u) {
+            throw new RuntimeException('Demo user "' . $code . '" does not exist.');
+        }
+        return $u;
+    }
+
+    /** Ids looked up without any scope (the context is inactive in the console, so everything is visible). */
+    private function id(string $key): string
+    {
+        if ($this->ids === null) {
+            $this->ctx()->reset();
+            $acc = fn (string $slug) => (string) DB::table('hotel_accounts')->where('slug', $slug)->value('id');
+            $prop = fn (string $name) => (string) DB::table('properties')->where('name', $name)->value('id');
+            $this->ids = [
+                'A' => $acc('demo-grand-hotels'),
+                'B' => $acc('demo-horizon-resorts'),
+                'C' => $acc('demo-palm-inn'),
+                'D' => $acc('demo-royal-palace'),
+                'isb' => $prop('Demo Grand Islamabad'),
+                'lhr' => $prop('Demo Grand Lahore'),
+                'khi' => $prop('Demo Grand Karachi'),
+                'dxb' => $prop('Demo Grand Dubai'),
+                'lon' => $prop('Demo Horizon London'),
+                'net' => (string) DB::table('partner_networks')->where('code', 'NET-DEMO')->value('id'),
+            ];
+        }
+        return $this->ids[$key];
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    public function handle(): int
+    {
+        $this->ctx()->reset();
+        $this->info('Dahiinn self-test');
+        $this->line('Every check that writes is rolled back. Your data stays as it is.');
+
+        try {
+            $this->groupSchema();
+            $demo = User::query()->where('user_code', 'isb.frontdesk')->exists()
+                && DB::table('hotel_accounts')->where('slug', 'demo-grand-hotels')->exists();
+
+            if ($demo) {
+                $this->groupPropertyUser();
+                $this->groupChain();
+                $this->groupFailClosed();
+                $this->groupStatus();
+                $this->groupPlanLimits();
+            } else {
+                $this->group('Isolation, chain, status and plan-limit checks');
+                $this->skip('all demo-data checks', 'no demo data found; run: php artisan Dahiinn:install');
+            }
+
+            $this->groupSettings();
+            $this->groupMoney();
+            $this->groupAudit();
+            $this->groupUnique();
+            $this->groupVersion();
+
+            if ($this->option('no-http')) {
+                $this->group('Page tests');
+                $this->skip('page tests', '--no-http was used');
+            } elseif (!$demo) {
+                $this->group('Page tests');
+                $this->skip('page tests', 'no demo data');
+            } else {
+                $this->groupHttp();
+            }
+        } finally {
+            $this->ctx()->reset();
+        }
+
+        $this->newLine();
+        $this->line(str_repeat('-', 60));
+        $this->line('PASS: ' . $this->pass . '   FAIL: ' . $this->fail . '   SKIP: ' . $this->skip);
+        if ($this->fail > 0) {
+            $this->newLine();
+            $this->error('Failed checks:');
+            foreach ($this->failures as $f) {
+                $this->line(' - ' . $f);
+            }
+            $this->line('Copy this list and send it with the word "selftest" so the exact fix can be prepared.');
+            return self::FAILURE;
+        }
+        $this->info('ALL CHECKS PASSED');
+        return self::SUCCESS;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 1. Tables and seed data                                             */
+    /* ------------------------------------------------------------------ */
+
+    private function groupSchema(): void
+    {
+        $this->group('1. Tables and reference data');
+
+        foreach (['users', 'languages', 'countries', 'timezones', 'plans', 'partner_networks', 'hotel_accounts', 'regions', 'properties', 'outlets', 'departments', 'stores', 'user_property_access', 'subscriptions', 'settings', 'audit_logs', 'domain_events', 'dahiinn_meta'] as $table) {
+            $this->t('table ' . $table . ' exists', fn () => Schema::hasTable($table) ?: 'missing');
+        }
+
+        $this->t('31 language rows (30 languages, Punjabi has two scripts)', fn () => $this->eq(DB::table('languages')->count() >= 31, true, 'language rows'));
+        $this->t('right-to-left languages are marked rtl', function () {
+            $rtl = DB::table('languages')->where('direction', 'rtl')->pluck('code')->all();
+            foreach (['ar', 'ur', 'fa', 'he', 'ps', 'pa-Arab'] as $c) {
+                if (!in_array($c, $rtl, true)) {
+                    return $c . ' is not rtl';
+                }
+            }
+            return true;
+        });
+        $this->t('at least 40 countries, all marked "verify"', function () {
+            $n = DB::table('countries')->count();
+            $bad = DB::table('countries')->where('verify_required', false)->count();
+            return $n >= 40 && $bad === 0 ? true : 'countries ' . $n . ', not marked verify ' . $bad;
+        });
+        $this->t('every country default time zone exists in the time zone table', function () {
+            $missing = DB::table('countries')->whereNotIn('default_timezone', DB::table('timezones')->pluck('name'))->pluck('code')->all();
+            return $missing === [] ? true : 'unknown time zone for: ' . implode(', ', $missing);
+        });
+        $this->t('at least 300 time zones', fn () => DB::table('timezones')->count() >= 300 ?: 'only ' . DB::table('timezones')->count());
+        $this->t('4 public plans exist (starter, pro, business, enterprise)', function () {
+            $codes = DB::table('plans')->whereNull('deleted_at')->where('is_public', true)->pluck('code')->all();
+            foreach (['starter', 'pro', 'business', 'enterprise'] as $c) {
+                if (!in_array($c, $codes, true)) {
+                    return 'plan missing: ' . $c;
+                }
+            }
+            return true;
+        });
+        $this->t('Starter allows 1 property, Enterprise is unlimited', function () {
+            $s = DB::table('plans')->where('code', 'starter')->value('max_properties');
+            $e = DB::table('plans')->where('code', 'enterprise')->value('max_properties');
+            return ((int) $s === 1 && $e === null) ? true : 'starter=' . var_export($s, true) . ' enterprise=' . var_export($e, true);
+        });
+        $this->t('platform owners exist', function () {
+            $n = DB::table('users')->whereIn('user_code', ['platform.owner', 'platform.staff'])->where('scope', 'platform')->count();
+            return $this->eq($n, 2, 'platform users');
+        });
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 2. A property user sees one property only                           */
+    /* ------------------------------------------------------------------ */
+
+    private function groupPropertyUser(): void
+    {
+        $this->group('2. Property user (isb.frontdesk) is locked to one property');
+
+        $isb = $this->id('isb');
+        $dxb = $this->id('dxb');
+        $horizon = $this->id('B');
+        $chainA = $this->id('A');
+
+        $this->t('sees exactly 1 property', function () {
+            $this->actAs('isb.frontdesk');
+            return $this->eq(Property::query()->count(), 1, 'properties');
+        });
+        $this->t('sees the 5 departments, 1 outlet and 2 stores of his property only', function () {
+            $this->actAs('isb.frontdesk');
+            return $this->eq([Department::query()->count(), Outlet::query()->count(), Store::query()->count()], [5, 1, 2], 'departments, outlets, stores');
+        });
+        $this->t('sees only his own hotel account and subscription', function () {
+            $this->actAs('isb.frontdesk');
+            return $this->eq([HotelAccount::query()->count(), Subscription::query()->count()], [1, 1], 'accounts, subscriptions');
+        });
+        $this->t('cannot read another property of the same chain', function () use ($dxb) {
+            $this->actAs('isb.frontdesk');
+            return Property::query()->find($dxb) === null ?: 'the Dubai property was readable';
+        });
+        $this->t('cannot read any other hotel account', function () use ($horizon) {
+            $this->actAs('isb.frontdesk');
+            return HotelAccount::query()->find($horizon) === null ?: 'another hotel account was readable';
+        });
+        $this->t('cannot see other properties through departments either', function () use ($isb) {
+            $this->actAs('isb.frontdesk');
+            $other = Department::query()->where('property_id', '!=', $isb)->count();
+            return $this->eq($other, 0, 'departments of other properties');
+        });
+        $this->t('cannot create a record in another property of the chain', function () use ($dxb, $chainA) {
+            $this->actAs('isb.frontdesk');
+            return $this->throws(fn () => Department::create(['hotel_account_id' => $chainA, 'property_id' => $dxb, 'code' => 'X1', 'name' => 'Blocked', 'department_type' => 'other']), AuthorizationException::class);
+        });
+        $this->t('cannot create a record in another hotel account', function () use ($horizon) {
+            $this->actAs('isb.frontdesk');
+            $horizonProp = (string) DB::table('properties')->where('hotel_account_id', $horizon)->value('id');
+            return $this->throws(fn () => Department::create(['hotel_account_id' => $horizon, 'property_id' => $horizonProp, 'code' => 'X2', 'name' => 'Blocked', 'department_type' => 'other']), AuthorizationException::class);
+        });
+        $this->t('cannot move his own record to another property', function () use ($dxb) {
+            $this->actAs('isb.frontdesk');
+            $d = Department::query()->first();
+            $d->property_id = $dxb;
+            return $this->throws(fn () => $d->save(), AuthorizationException::class);
+        });
+        $this->t('cannot move his own record to another hotel account', function () use ($horizon) {
+            $this->actAs('isb.frontdesk');
+            $d = Department::query()->first();
+            $d->hotel_account_id = $horizon;
+            return $this->throws(fn () => $d->save(), AuthorizationException::class);
+        });
+        $this->t('cannot add a property to another hotel account', function () use ($horizon) {
+            $this->actAs('isb.frontdesk');
+            return $this->throws(fn () => Property::create(['hotel_account_id' => $horizon, 'code' => 'ZZ', 'name' => 'Blocked']), AuthorizationException::class);
+        });
+        $this->t('the property switcher refuses a property he does not have', function () use ($isb, $dxb) {
+            $ctx = $this->ctx();
+            $this->actAs('isb.frontdesk');
+            $ok = $ctx->switchProperty($dxb);
+            return ($ok === false && $ctx->propertyId() === $isb) ? true : 'switch result ' . var_export($ok, true) . ', property ' . var_export($ctx->propertyId(), true);
+        });
+
+        $this->t('guest.demo is limited to one property too', function () {
+            $this->actAs('guest.demo');
+            return $this->eq(Property::query()->count(), 1, 'properties');
+        });
+        $this->t('supplier.demo is limited to one property too', function () {
+            $this->actAs('supplier.demo');
+            return $this->eq(Property::query()->count(), 1, 'properties');
+        });
+        $this->ctx()->reset();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 3. Chains, networks, platform                                       */
+    /* ------------------------------------------------------------------ */
+
+    private function groupChain(): void
+    {
+        $this->group('3. Chain, regional manager, network admin, platform owner');
+
+        $ctx = $this->ctx();
+        $isb = $this->id('isb');
+        $khi = $this->id('khi');
+        $chainA = $this->id('A');
+
+        $this->t('regional manager is allowed 2 properties and sees 2', function () use ($ctx) {
+            $this->actAs('chainA.regional');
+            return $this->eq([count($ctx->allowedPropertyIds()), Property::query()->count()], [2, 2], 'allowed, visible');
+        });
+        $this->t('regional manager cannot switch to Karachi (not his region)', function () use ($ctx, $khi) {
+            $this->actAs('chainA.regional');
+            return $ctx->switchProperty($khi) === false ?: 'the switch to Karachi was accepted';
+        });
+        $this->t('switcher: one property, back to combined, and combined view on request', function () use ($ctx, $isb) {
+            $this->actAs('chainA.regional');
+            if (!$ctx->switchProperty($isb) || Property::query()->count() !== 1) {
+                return 'selecting Islamabad did not narrow the view to 1';
+            }
+            if ($ctx->runCombined(fn () => Property::query()->count()) !== 2) {
+                return 'runCombined did not show both properties';
+            }
+            if (Property::query()->count() !== 1) {
+                return 'runCombined did not restore the selected property';
+            }
+            if (!$ctx->switchProperty('all') || Property::query()->count() !== 2) {
+                return 'All properties (combined) did not show 2';
+            }
+            return true;
+        });
+        $this->t('regional manager sees departments of his 2 properties only (10)', function () {
+            $this->actAs('chainA.regional');
+            return $this->eq(Department::query()->count(), 10, 'departments');
+        });
+
+        $this->t('chain owner sees all 4 properties, 3 regions, 1 account', function () {
+            $this->actAs('chainA.owner');
+            return $this->eq([Property::query()->count(), Region::query()->count(), HotelAccount::query()->count()], [4, 3, 1], 'properties, regions, accounts');
+        });
+        $this->t('chain owner cannot see another chain', function () {
+            $this->actAs('chainA.owner');
+            $other = HotelAccount::query()->where('id', '!=', $this->id('A'))->count();
+            $props = Property::query()->where('hotel_account_id', '!=', $this->id('A'))->count();
+            return $this->eq([$other, $props], [0, 0], 'other accounts, other properties');
+        });
+        $this->t('group accountant (account scope) sees all 4 properties', function () {
+            $this->actAs('chainA.accountant');
+            return $this->eq(Property::query()->count(), 4, 'properties');
+        });
+        $this->t('independent hotel owner sees 1 property and 1 account', function () {
+            $this->actAs('palminn.owner');
+            return $this->eq([Property::query()->count(), HotelAccount::query()->count()], [1, 1], 'properties, accounts');
+        });
+
+        $this->t('network admin sees his 3 hotel accounts, 1 network, and no hotel data', function () {
+            $this->actAs('network.admin');
+            $r = [
+                HotelAccount::query()->count(),
+                PartnerNetwork::query()->count(),
+                Property::query()->count(),
+                Department::query()->count(),
+                Region::query()->count(),
+            ];
+            return $this->eq($r, [3, 1, 0, 0, 0], 'accounts, networks, properties, departments, regions');
+        });
+        $this->t('network admin does not see Chain A', function () use ($chainA) {
+            $this->actAs('network.admin');
+            return HotelAccount::query()->find($chainA) === null ?: 'Chain A was visible to the network admin';
+        });
+
+        $this->t('platform owner is unrestricted and sees every account', function () use ($ctx) {
+            $this->actAs('platform.owner');
+            return ($ctx->isUnrestricted() && HotelAccount::query()->count() >= 4) ? true : 'unrestricted=' . var_export($ctx->isUnrestricted(), true);
+        });
+        $this->t('platform owner with a workspace open sees only that hotel', function () use ($ctx, $chainA) {
+            $this->actAs('platform.owner', $chainA);
+            $r = [$ctx->isWorkspace(), $ctx->isUnrestricted(), HotelAccount::query()->count(), Property::query()->count()];
+            return $this->eq($r, [true, false, 1, 4], 'workspace, unrestricted, accounts, properties');
+        });
+        $this->t('platform staff may open a workspace as well', function () use ($ctx, $chainA) {
+            $this->actAs('platform.staff', $chainA);
+            return $this->eq([$ctx->isWorkspace(), Property::query()->count()], [true, 4], 'workspace, properties');
+        });
+        $this->ctx()->reset();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 4. Fail closed on the web                                           */
+    /* ------------------------------------------------------------------ */
+
+    private function groupFailClosed(): void
+    {
+        $this->group('4. Fail closed: a web request without a tenant sees nothing');
+
+        if (!property_exists(Application::class, 'isRunningInConsole')) {
+            $this->skip('fail-closed checks', 'this Laravel version keeps the console flag under another name');
+            return;
+        }
+
+        $this->t('outside the console, with no signed-in user, every tenant table reads empty', function () {
+            $app = app();
+            $rp = new ReflectionProperty(Application::class, 'isRunningInConsole');
+            $old = $rp->getValue($app);
+            $this->ctx()->reset();
+            $rp->setValue($app, false);
+            try {
+                $r = [
+                    app()->runningInConsole(),
+                    Property::query()->count(),
+                    HotelAccount::query()->count(),
+                    Department::query()->count(),
+                    Subscription::query()->count(),
+                    PartnerNetwork::query()->count(),
+                ];
+            } finally {
+                $rp->setValue($app, $old);
+            }
+            return $this->eq($r, [false, 0, 0, 0, 0, 0], 'console flag, properties, accounts, departments, subscriptions, networks');
+        });
+        $this->t('outside the console, writing without a tenant is refused', function () {
+            $app = app();
+            $rp = new ReflectionProperty(Application::class, 'isRunningInConsole');
+            $old = $rp->getValue($app);
+            $this->ctx()->reset();
+            $rp->setValue($app, false);
+            try {
+                return $this->throws(fn () => Region::create(['hotel_account_id' => $this->id('A'), 'code' => 'ZZ', 'name' => 'Blocked']), AuthorizationException::class);
+            } finally {
+                $rp->setValue($app, $old);
+            }
+        });
+        $this->t('the console is unrestricted again afterwards', fn () => Property::query()->count() >= 8 ?: 'only ' . Property::query()->count() . ' properties visible');
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 5. Rank rule, status actions, login blocks                          */
+    /* ------------------------------------------------------------------ */
+
+    private function groupStatus(): void
+    {
+        $this->group('5. Rank rule, status actions and sign-in blocks');
+
+        $st = app(StatusService::class);
+        $this->ctx()->reset();
+
+        $this->t('owner (70) may suspend a regional manager (60)', fn () => $this->rolled(function () use ($st) {
+            $st->change($this->user('chainA.regional'), 'suspended', 'selftest', $this->user('chainA.owner'));
+            return $this->eq($this->user('chainA.regional')->status, 'suspended', 'status');
+        }));
+        $this->t('a regional manager (60) may not act on the owner (70)', fn () => $this->throws(
+            fn () => $st->change($this->user('chainA.owner'), 'suspended', 'x', $this->user('chainA.regional')), AuthorizationException::class));
+        $this->t('same rank is blocked (regional manager vs group accountant)', fn () => $this->throws(
+            fn () => $st->change($this->user('chainA.accountant'), 'suspended', 'x', $this->user('chainA.regional')), AuthorizationException::class));
+        $this->t('nobody changes his own status', fn () => $this->throws(
+            fn () => $st->change($this->user('chainA.owner'), 'blocked', 'x', $this->user('chainA.owner')), AuthorizationException::class));
+        $this->t('an unknown status is refused', fn () => $this->throws(
+            fn () => $st->change($this->user('chainA.regional'), 'banana', null, $this->user('chainA.owner')), InvalidArgumentException::class));
+
+        $this->t('a suspended user cannot sign in, with the reason; reactivating clears it', fn () => $this->rolled(function () use ($st) {
+            $owner = $this->user('chainA.owner');
+            $st->change($this->user('chainA.regional'), 'suspended', 'audit pending', $owner);
+            $r = $st->loginBlockReason($this->user('chainA.regional'));
+            if ($r === null || stripos($r, 'suspended') === false || stripos($r, 'audit pending') === false) {
+                return 'reason was: ' . var_export($r, true);
+            }
+            $st->change($this->user('chainA.regional'), 'active', null, $owner);
+            return $this->eq($st->loginBlockReason($this->user('chainA.regional')), null, 'reason after reactivating');
+        }));
+        $this->t('a suspended property blocks the users of that property only', fn () => $this->rolled(function () use ($st) {
+            $st->change(Property::query()->find($this->id('isb')), 'suspended', 'maintenance', null);
+            $r = $st->loginBlockReason($this->user('isb.frontdesk'));
+            if ($r === null || stripos($r, 'property is suspended') === false) {
+                return 'front desk reason was: ' . var_export($r, true);
+            }
+            return $this->eq($st->loginBlockReason($this->user('chainA.owner')), null, 'chain owner reason');
+        }));
+        $this->t('a suspended hotel account blocks all its users, not the platform owner', fn () => $this->rolled(function () use ($st) {
+            $st->change(HotelAccount::query()->find($this->id('A')), 'suspended', 'unpaid', null);
+            foreach (['isb.frontdesk', 'chainA.owner', 'chainA.regional'] as $code) {
+                $r = $st->loginBlockReason($this->user($code));
+                if ($r === null || stripos($r, 'hotel account is suspended') === false) {
+                    return $code . ' reason was: ' . var_export($r, true);
+                }
+            }
+            return $this->eq($st->loginBlockReason($this->user('platform.owner')), null, 'platform owner reason');
+        }));
+        $this->t('a suspended partner network blocks its network admin', fn () => $this->rolled(function () use ($st) {
+            $st->change(PartnerNetwork::query()->find($this->id('net')), 'suspended', 'review', null);
+            $r = $st->loginBlockReason($this->user('network.admin'));
+            return ($r !== null && stripos($r, 'network is suspended') !== false) ? true : 'reason was: ' . var_export($r, true);
+        }));
+        $this->t('a removed property is reported as removed', fn () => $this->rolled(function () use ($st) {
+            $st->remove(Property::query()->find($this->id('isb')), null);
+            $r = $st->loginBlockReason($this->user('isb.frontdesk'));
+            return ($r !== null && stripos($r, 'removed') !== false) ? true : 'reason was: ' . var_export($r, true);
+        }));
+        $this->t('remove hides a user, restore brings him back', fn () => $this->rolled(function () use ($st) {
+            $st->remove($this->user('isb.housekeeper'), $this->user('chainA.owner'));
+            if (User::query()->where('user_code', 'isb.housekeeper')->exists()) {
+                return 'removed user is still listed';
+            }
+            $st->restore(User::withTrashed()->where('user_code', 'isb.housekeeper')->first(), $this->user('chainA.owner'));
+            return User::query()->where('user_code', 'isb.housekeeper')->exists() ?: 'restored user is not listed';
+        }));
+        $this->t('every status action wrote an audit row and an event (inside the rolled-back test)', fn () => $this->rolled(function () use ($st) {
+            $a = AuditLog::query()->count();
+            $e = DB::table('domain_events')->count();
+            $st->change($this->user('chainA.regional'), 'inactive', 'x', $this->user('chainA.owner'));
+            return ($this->eq(AuditLog::query()->count(), $a + 1, 'audit rows') === true && DB::table('domain_events')->count() === $e + 1) ? true : 'audit or event row missing';
+        }));
+        $this->t('all test changes were rolled back', function () {
+            $bad = DB::table('users')->whereIn('user_code', ['chainA.regional', 'isb.frontdesk', 'isb.housekeeper'])->where(fn ($q) => $q->where('status', '!=', 'active')->orWhereNotNull('deleted_at'))->count();
+            $props = DB::table('properties')->where('id', $this->id('isb'))->where(fn ($q) => $q->where('status', '!=', 'active')->orWhereNotNull('deleted_at'))->count();
+            return $this->eq([$bad, $props], [0, 0], 'users changed, property changed');
+        });
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 6. Plan limits                                                      */
+    /* ------------------------------------------------------------------ */
+
+    private function groupPlanLimits(): void
+    {
+        $this->group('6. Plan limits');
+
+        $svc = app(PlanLimitService::class);
+        $this->ctx()->reset();
+
+        $this->t('Starter hotel (1 property) cannot add a second property', fn () => $this->throws(fn () => $svc->assertCanAddProperty($this->id('C')), RuntimeException::class));
+        $this->t('the message tells what to do', function () use ($svc) {
+            try {
+                $svc->assertCanAddProperty($this->id('C'));
+            } catch (RuntimeException $e) {
+                return stripos($e->getMessage(), 'upgrade') !== false ?: 'message was: ' . $e->getMessage();
+            }
+            return 'nothing was thrown';
+        });
+        $this->t('Enterprise chain (unlimited) may add a property', function () use ($svc) {
+            $svc->assertCanAddProperty($this->id('A'));
+            return true;
+        });
+        $this->t('usage counts are right for Chain A (4 properties, 560 rooms)', function () use ($svc) {
+            $u = $svc->usage($this->id('A'));
+            return $this->eq([$u['properties'], $u['rooms']], [4, 560], 'properties, rooms');
+        });
+        $this->t('user limit is enforced', fn () => $this->rolled(function () use ($svc) {
+            DB::table('plans')->where('code', 'starter')->update(['max_users' => 1]);
+            return $this->throws(fn () => $svc->assertCanAddUser($this->id('C')), RuntimeException::class);
+        }));
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 7. Settings inheritance and locks                                   */
+    /* ------------------------------------------------------------------ */
+
+    private function groupSettings(): void
+    {
+        $this->group('7. Settings: inheritance and head-office locks');
+
+        $s = app(SettingsResolver::class);
+        $this->ctx()->reset();
+        $acc = (string) Str::uuid();
+        $reg = (string) Str::uuid();
+        $prop = (string) Str::uuid();
+
+        $this->t('a value with no row falls back to the built-in default (trial 180 days)', function () use ($s) {
+            $r = $s->resolve('trial.days');
+            return ($r['source'] === 'default' || $r['source'] === 'platform') && (int) $r['value'] >= 0 ? true : json_encode($r);
+        });
+        $this->t('platform -> account -> region -> property: the lowest level wins and says where it came from', fn () => $this->rolled(function () use ($s, $acc, $reg, $prop) {
+            $ids = ['account' => $acc, 'region' => $reg, 'property' => $prop];
+            $s->set('platform', [], 'selftest.key', 'P');
+            $r1 = $s->resolve('selftest.key', $acc, $reg, $prop);
+            $s->set('account', $ids, 'selftest.key', 'A');
+            $r2 = $s->resolve('selftest.key', $acc, $reg, $prop);
+            $s->set('region', $ids, 'selftest.key', 'R');
+            $r3 = $s->resolve('selftest.key', $acc, $reg, $prop);
+            $s->set('property', $ids, 'selftest.key', 'X');
+            $r4 = $s->resolve('selftest.key', $acc, $reg, $prop);
+            $other = $s->resolve('selftest.key', $acc, null, (string) Str::uuid());
+            $got = [$r1['value'] . ':' . $r1['source'], $r2['value'] . ':' . $r2['source'], $r3['value'] . ':' . $r3['source'], $r4['value'] . ':' . $r4['source'], $other['value'] . ':' . $other['source']];
+            return $this->eq($got, ['P:platform', 'A:account', 'R:region', 'X:property', 'A:account'], 'values and sources');
+        }));
+        $this->t('a locked platform value cannot be overridden below', fn () => $this->rolled(function () use ($s, $acc) {
+            $s->set('platform', [], 'selftest.lock', 'L', true);
+            $t = $this->throws(fn () => $s->set('account', ['account' => $acc], 'selftest.lock', 'changed'), RuntimeException::class);
+            if ($t !== true) {
+                return $t;
+            }
+            $r = $s->resolve('selftest.lock', $acc);
+            return $this->eq([$r['value'], $r['locked'], $r['source']], ['L', true, 'platform'], 'value, locked, source');
+        }));
+        $this->t('an account lock stops its properties but not other accounts', fn () => $this->rolled(function () use ($s, $acc) {
+            $p = (string) Str::uuid();
+            $s->set('account', ['account' => $acc], 'selftest.chainlock', 'chain', true);
+            $t = $this->throws(fn () => $s->set('property', ['account' => $acc, 'property' => $p], 'selftest.chainlock', 'mine'), RuntimeException::class);
+            if ($t !== true) {
+                return $t;
+            }
+            $otherAcc = (string) Str::uuid();
+            $s->set('account', ['account' => $otherAcc], 'selftest.chainlock', 'other');
+            return $this->eq($s->resolve('selftest.chainlock', $otherAcc)['value'], 'other', 'other account value');
+        }));
+        $this->t('the test settings were rolled back', fn () => $this->eq(DB::table('settings')->where('setting_key', 'like', 'selftest.%')->count(), 0, 'leftover rows'));
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 8. Money                                                            */
+    /* ------------------------------------------------------------------ */
+
+    private function groupMoney(): void
+    {
+        $this->group('8. Money (integer minor units)');
+
+        $this->t('format 2500 USD -> "USD 25.00"', fn () => $this->eq(Money::format(2500, 'USD'), 'USD 25.00', 'format'));
+        $this->t('no decimals for JPY, three for KWD', fn () => $this->eq([Money::format(500, 'JPY'), Money::format(1234, 'KWD')], ['JPY 500', 'KWD 1.234'], 'formats'));
+        $this->t('thousands separators and negatives', fn () => $this->eq([Money::format(123456789, 'USD'), Money::format(-5, 'USD')], ['USD 1,234,567.89', 'USD -0.05'], 'formats'));
+        $this->t('text to minor units without floats', fn () => $this->eq([Money::toMinor('25.50', 'USD'), Money::toMinor('0.005', 'USD'), Money::toMinor('-1.005', 'USD'), Money::toMinor('7', 'JPY'), Money::toMinor('1.2345', 'KWD')], [2550, 1, -101, 7, 1235], 'conversions'));
+        $this->t('nonsense input is refused', fn () => $this->throws(fn () => Money::toMinor('12,50', 'USD'), InvalidArgumentException::class));
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 9. Audit chain                                                      */
+    /* ------------------------------------------------------------------ */
+
+    private function groupAudit(): void
+    {
+        $this->group('9. Audit log: hash chain and append-only');
+
+        $audit = app(AuditService::class);
+        $this->ctx()->reset();
+
+        $this->t('the whole existing chain verifies', function () use ($audit) {
+            [$ok, $n, $broken] = $audit->verifyChain();
+            return $ok ?: 'broken at row ' . $broken . ' (after ' . $n . ' rows)';
+        });
+        $this->t('new rows extend the chain; changing one is detected', fn () => $this->rolled(function () use ($audit) {
+            $a = $audit->log('selftest.one', null, ['n' => 1, 'b' => ['y' => 2, 'x' => 1]]);
+            $b = $audit->log('selftest.two', null, ['n' => 2]);
+            if ($b->prev_hash !== $a->hash) {
+                return 'the second row does not point at the first';
+            }
+            [$ok] = $audit->verifyChain();
+            if (!$ok) {
+                return 'chain broke after honest writes';
+            }
+            DB::table('audit_logs')->where('id', $a->id)->update(['action' => 'selftest.tampered']);
+            [$ok2, , $broken] = $audit->verifyChain();
+            return (!$ok2 && $broken === $a->id) ? true : 'tampering was not detected';
+        }));
+        $this->t('audit rows cannot be updated', fn () => $this->rolled(function () use ($audit) {
+            $a = $audit->log('selftest.append', null);
+            return $this->throws(fn () => $a->update(['action' => 'changed']), LogicException::class);
+        }));
+        $this->t('audit rows cannot be deleted', fn () => $this->rolled(function () use ($audit) {
+            $a = $audit->log('selftest.append2', null);
+            return $this->throws(fn () => $a->delete(), LogicException::class);
+        }));
+        $this->t('the chain still verifies after the rolled-back tests', function () use ($audit) {
+            [$ok, $n, $broken] = $audit->verifyChain();
+            return $ok ?: 'broken at row ' . $broken;
+        });
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 10. Unique hotel name and e-mail                                    */
+    /* ------------------------------------------------------------------ */
+
+    private function groupUnique(): void
+    {
+        $this->group('10. A hotel name and a hotel e-mail can be registered only once');
+        $this->ctx()->reset();
+
+        $name = (string) DB::table('hotel_accounts')->whereNull('deleted_at')->value('name');
+        $email = (string) DB::table('hotel_accounts')->whereNull('deleted_at')->value('email');
+
+        if ($name === '') {
+            $this->skip('unique name and e-mail', 'no hotel account exists yet');
+            return;
+        }
+
+        $row = function (array $over) {
+            $now = now()->utc()->format('Y-m-d H:i:s');
+            return array_merge(['id' => (string) Str::uuid(), 'name' => 'Selftest Hotel ' . Str::random(6), 'slug' => 'selftest-' . Str::lower(Str::random(8)), 'email' => 'st-' . Str::lower(Str::random(8)) . '@selftest.test', 'created_at' => $now, 'updated_at' => $now], $over);
+        };
+
+        $this->t('the same hotel name is refused by the database', fn () => $this->rolled(fn () => $this->throws(fn () => DB::transaction(fn () => DB::table('hotel_accounts')->insert($row(['name' => $name]))), QueryException::class)));
+        $this->t('the same e-mail is refused by the database', fn () => $this->rolled(fn () => $this->throws(fn () => DB::transaction(fn () => DB::table('hotel_accounts')->insert($row(['email' => $email]))), QueryException::class)));
+        $this->t('a new name and e-mail are accepted (and rolled back)', fn () => $this->rolled(function () use ($row) {
+            DB::table('hotel_accounts')->insert($row([]));
+            return true;
+        }));
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 11. Version markers                                                 */
+    /* ------------------------------------------------------------------ */
+
+    private function groupVersion(): void
+    {
+        $this->group('11. Version markers');
+
+        $this->t('marker file and database marker agree', function () {
+            $file = storage_path('app/Dahiinn_version.json');
+            if (!is_file($file)) {
+                return 'storage/app/Dahiinn_version.json is missing';
+            }
+            $fileV = json_decode((string) file_get_contents($file), true)['version'] ?? null;
+            $dbV = DB::table('dahiinn_meta')->where('meta_key', 'version')->value('meta_value');
+            return ($fileV !== null && $fileV === $dbV) ? true : 'file=' . var_export($fileV, true) . ' database=' . var_export($dbV, true);
+        });
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 12. Pages through the real HTTP kernel                              */
+    /* ------------------------------------------------------------------ */
+
+    /** @return array{0:int,1:string,2:?string,3:?string} status, body, redirect location, exception message */
+    private function http(string $uri, ?string $userCode): array
+    {
+        config(['session.driver' => 'array']);
+
+        $memo = new ReflectionProperty(Shell::class, 'memo');
+        $memo->setValue(null, null);
+        $this->ctx()->reset();
+
+        $guard = Auth::guard('web');
+        if ($userCode !== null) {
+            $guard->setUser($this->user($userCode));
+        } else {
+            $guard->forgetUser();
+        }
+
+        $request = Request::create($uri, 'GET');
+        $request->headers->set('Accept', 'text/html');
+
+        $kernel = app(\Illuminate\Contracts\Http\Kernel::class);
+        $response = $kernel->handle($request);
+        $out = [
+            $response->getStatusCode(),
+            (string) $response->getContent(),
+            $response->headers->get('Location'),
+            isset($response->exception) ? $response->exception->getMessage() : null,
+        ];
+        $kernel->terminate($request, $response);
+
+        $guard->forgetUser();
+        $memo->setValue(null, null);
+        $this->ctx()->reset();
+        return $out;
+    }
+
+    private function page(string $label, string $uri, ?string $user, array $statuses, array $contains = [], array $absent = [], ?string $redirectTo = null): void
+    {
+        $this->t($label, function () use ($uri, $user, $statuses, $contains, $absent, $redirectTo) {
+            [$status, $body, $loc, $err] = $this->http($uri, $user);
+            if (!in_array($status, $statuses, true)) {
+                return 'status ' . $status . ' (wanted ' . implode(' or ', $statuses) . ')' . ($err ? ': ' . $err : '');
+            }
+            if ($redirectTo !== null && ($loc === null || strpos($loc, $redirectTo) === false)) {
+                return 'redirected to ' . var_export($loc, true) . ' (wanted ' . $redirectTo . ')';
+            }
+            foreach ($contains as $c) {
+                if (strpos($body, $c) === false) {
+                    return 'the page does not contain "' . $c . '"';
+                }
+            }
+            foreach ($absent as $c) {
+                if (strpos($body, $c) !== false) {
+                    return 'the page shows "' . $c . '" and must not';
+                }
+            }
+            return true;
+        });
+    }
+
+    private function groupHttp(): void
+    {
+        $this->group('12. Pages (real requests through the web kernel, nothing is written)');
+
+        $a = $this->id('A');
+
+        $this->page('front page opens for everybody and lists the plans', '/', null, [200], ['Starter', 'Enterprise']);
+        $this->page('registration page opens', '/register', null, [200]);
+        $this->page('login page opens', '/login', null, [200]);
+        $this->page('home needs a sign-in', '/home', null, [302], [], [], '/login');
+        $this->page('properties need a sign-in', '/properties', null, [302], [], [], '/login');
+        $this->page('platform console needs a sign-in', '/platform', null, [302], [], [], '/login');
+
+        $this->page('front desk agent: home opens, shows only Islamabad', '/home', 'isb.frontdesk', [200], ['Demo Grand Islamabad'], ['Demo Grand Dubai', 'Demo Grand Karachi', 'Demo Horizon']);
+        $this->page('front desk agent: cannot manage properties', '/properties', 'isb.frontdesk', [403]);
+        $this->page('front desk agent: platform console is closed', '/platform', 'isb.frontdesk', [403]);
+
+        $this->page('regional manager: switcher lists his 2 properties only', '/home', 'chainA.regional', [200], ['Demo Grand Islamabad', 'Demo Grand Lahore'], ['Demo Grand Karachi', 'Demo Grand Dubai']);
+        $this->page('chain owner: properties page lists all 4, no other chain', '/properties', 'chainA.owner', [200], ['Demo Grand Islamabad', 'Demo Grand Lahore', 'Demo Grand Karachi', 'Demo Grand Dubai'], ['Demo Horizon', 'Demo Palm Inn']);
+        $this->page('chain owner: add-property form opens', '/properties/create', 'chainA.owner', [200]);
+        $this->page('chain owner: platform console is closed', '/platform', 'chainA.owner', [403]);
+        $this->page('chain owner: platform plans are closed', '/platform/plans', 'chainA.owner', [403]);
+
+        $this->page('network admin: home opens', '/home', 'network.admin', [200]);
+        $this->page('network admin: platform console is closed', '/platform/accounts', 'network.admin', [403]);
+        $this->page('independent owner: home opens', '/home', 'palminn.owner', [200], ['Demo Palm Inn'], ['Demo Grand']);
+
+        $this->page('platform owner: signed-in home goes to the console', '/home', 'platform.owner', [302], [], [], '/platform');
+        $this->page('platform owner: dashboard', '/platform', 'platform.owner', [200]);
+        $this->page('platform owner: hotel accounts', '/platform/accounts', 'platform.owner', [200], ['Demo Grand Hotels', 'Demo Palm Inn']);
+        $this->page('platform owner: register a hotel form', '/platform/accounts/create', 'platform.owner', [200]);
+        $this->page('platform owner: one hotel account', '/platform/accounts/' . $a, 'platform.owner', [200], ['Demo Grand Hotels']);
+        $this->page('platform owner: edit a hotel account', '/platform/accounts/' . $a . '/edit', 'platform.owner', [200]);
+        $this->page('platform owner: plans', '/platform/plans', 'platform.owner', [200], ['Starter', 'Enterprise']);
+        $this->page('platform owner: add a plan form', '/platform/plans/create', 'platform.owner', [200]);
+        $this->page('platform owner: users', '/platform/users', 'platform.owner', [200]);
+        $this->page('platform owner: activity log', '/platform/activity', 'platform.owner', [200]);
+        $this->page('platform owner: settings', '/platform/settings', 'platform.owner', [200]);
+        $this->page('platform staff: dashboard', '/platform', 'platform.staff', [200]);
+        $this->page('platform owner: properties page needs a hotel workspace first', '/properties', 'platform.owner', [403]);
+    }
+}
+ST_EOF, 'Command: Dahiinn:selftest (isolation, switcher, rank rule, limits, settings locks, audit chain, pages)');
+
+    dah_ok(count($GLOBALS['DAH']['manifest']) . ' files recorded so far (self-test written).');
+}
+
+/* ===================== END OF PART 5b of 6 - continue with part 6 ===================== */

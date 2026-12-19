@@ -1,0 +1,38 @@
+Dahiinn P2.S3 ID-0002 LOCKED R1 - Guide to sub-phase 2.3 (Guests and CRM)
+
+WHAT YOU GET (Home > Guests & CRM)
+1. Guest Register: name, phone, e-mail (unique), nationality, date of birth, gender, ID type, ID / passport number (sensitive: stored
+   encrypted, masked for people ranked below 50, every clear display is logged), address, city, corporate account, notes.
+   The guest page also shows: status, bookings (not cancelled), nights, value, loyalty points and tier, preferences, current consents,
+   the latest bookings, and a button "New reservation for this guest" that opens a reservation already filled in.
+2. Corporate Accounts: code, company, contact, credit limit, payment terms, agreed discount on room rates (%). The discount is used in the
+   price of every reservation linked to the account (a group rate is not discounted again).
+3. Agents: code, name, type, contact, commission %. Every reservation with an agent stores the commission (percent of the total, half up).
+4. Blacklist / VIP: mark a guest VIP, blacklist (reason needed) or clear the status. Only a manager ("approve") may blacklist or lift a
+   blacklist. A blacklisted guest, or anybody using the same e-mail address, gets no new reservation.
+5. Preferences: floor, bed, pillow, food, newspaper, transport and other wishes per guest.
+6. Consents: every decision is a new record (given or withdrawn, with date and how); the newest decision by date is the current one.
+7. Feedback & Reviews: date, source, overall rating 1-5, optional ratings (cleanliness, service, location, value), comments, follow-up.
+8. Loyalty: points entries (plus = earned, minus = used). A balance cannot go below zero. "Balances and tiers" lists guests by points.
+   Tiers (assumption): Silver from 1,000 points, Gold from 5,000, Platinum from 10,000.
+Reservations now have three optional links: Guest profile, Corporate account, Agent.
+
+ASSUMPTIONS I MADE (please confirm or tell me to change)
+- The master text for 2.3 was not available, so the eight features are the tiles of the Guests & CRM catalogue.
+- A record created while ONE property is selected belongs to that property (platform rule). A guest made by the chain owner with "all
+  properties" selected is shared by the whole chain; a guest made by property staff stays in that property.
+- Drop-down lists show at most 500 entries (for example guests). For a hotel with more guests, open the guest and use
+  "New reservation for this guest".
+- A blacklisted guest is found by profile or by e-mail address only (not by name).
+- Loyalty points are typed in for now; automatic earning on check-out comes with the front desk (2.4).
+- Credit limit and payment terms are recorded only; they are used by billing (2.5).
+
+WHO CAN DO WHAT (defaults, changeable on Roles & Permissions)
+- Chain owner, general manager, front office manager: everything, including blacklisting.
+- Front desk agent: view, add, edit and print guests and the other lists; may mark VIP; cannot blacklist or delete.
+- Marketing manager: read only.
+
+NOT IN THIS SUB-PHASE
+- Merging duplicate guests, erasing or anonymising a guest on request, guest portal, e-mail or SMS campaigns (marketing, 5.6).
+- Automatic loyalty points and redeeming points on a bill (2.4 and 2.5).
+- Credit control on corporate accounts (billing, 2.5).

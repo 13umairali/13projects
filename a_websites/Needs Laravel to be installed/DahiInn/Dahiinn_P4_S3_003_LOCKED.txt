@@ -1,0 +1,20 @@
+Dahiinn P4.S3 ID-0003 LOCKED R2 - manifest of generated files
+Version 4.3, written (UTC) 2026-11-08 13:33:43
+ID-0001  Dahiinn_P4_S3_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: Postings (program-made) and Fixed Assets added to the accounting registers
+ID-0005  app/Services/AccountingService.php  -  Service: a voucher can now be posted for the property of the document it comes from
+ID-0006  app/Services/BookPostingService.php  -  Service: posting of invoices, credit notes, supplier bills and payments; the city ledger
+ID-0007  app/Services/FixedAssetService.php  -  Service: fixed assets, depreciation and disposal
+ID-0008  app/Services/FinanceReportService.php  -  Service: reports, now with the consolidation of all properties
+ID-0009  app/Http/Controllers/AccountingController.php  -  Controller: accounting pages, now with documents, city ledger, fixed assets and consolidation
+ID-0010  resources/views/accounting/documents.blade.php  -  Page: invoices, credit notes, supplier bills and payments to post
+ID-0011  resources/views/accounting/city_ledger.blade.php  -  Page: City Ledger
+ID-0012  resources/views/accounting/assets.blade.php  -  Page: Fixed Assets summary and depreciation
+ID-0013  resources/views/accounting/_asset.blade.php  -  Part of a page: asset buttons (purchase, depreciation, disposal)
+ID-0014  resources/views/accounting/consolidation.blade.php  -  Page: Consolidation
+ID-0015  routes/web.php  -  Routes (4.3 adds the document, city ledger, asset and consolidation pages)
+ID-0016  app/Support/Modules.php  -  Catalogue (4.3: the last six Accounting features are real screens)
+ID-0017  app/Console/Commands/DahiinnSelftest.php  -  Self-test (4.3 adds groups 48 and 49)
+
+14 generated files.

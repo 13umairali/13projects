@@ -1,0 +1,16 @@
+Dahiinn P8.S5 ID-0003 LOCKED R1 - manifest of generated files
+Version 8.5, written (UTC) 2026-11-16 08:41:26
+ID-0001  Dahiinn_P8_S5_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Services/ModuleChartService.php  -  Service: builds the chart band of each section from its own lists
+ID-0005  app/Services/ChartService.php  -  Service: section bands, reused overview charts, Charts & Power BI access
+ID-0006  app/Http/Controllers/ChartsController.php  -  Controller: the Charts & Power BI page and the section chart data
+ID-0007  app/Http/Controllers/ModuleController.php  -  Controller: gives each section front page its chart band
+ID-0008  app/Support/SettingOptions.php  -  Settings: new switch for the chart band at the front of each section
+ID-0009  resources/views/charts/hub.blade.php  -  Page: Charts & Power BI
+ID-0010  resources/views/modules/show.blade.php  -  Page: section front page with the chart band and print buttons
+ID-0011  routes/web.php  -  Routes: /charts and section chart data
+ID-0012  resources/views/layouts/app.blade.php  -  Page shell: top bar link now opens Charts & Power BI
+ID-0013  app/Console/Commands/DahiinnSelftest.php  -  Self-test (8.5 adds group 83)
+
+10 generated files.

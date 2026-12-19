@@ -1,0 +1,1577 @@
+<?php
+/**
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ * Dahiinn P9.S1 ID-0001 LOCKED R1
+ *
+ * DAHIINN - Hotel Management SaaS
+ * Installer for Phase 9, Sub-phase 9.1 (the Android app project: a native shell that runs the whole Dahiinn system on phones and tablets).
+ * An UPGRADE of sub-phase 8.15. No new database table and no change to the web system: it writes the Android Studio project into the folder mobile\\android.
+ * Locked file name : Dahiinn_P9_S1_001_LOCKED.php   (assembled from 3 numbered parts)
+ * Revision         : R1
+ *
+ * Run it from the Laragon Terminal, inside C:\\Laragon\\www\\DahiInn :
+ *     php Dahiinn_P9_S1_001_LOCKED.php
+ *
+ * PART MAP (the three parts are joined in order into ONE php file):
+ *   part 1 : header, options, helpers, version markers, file writer (with automatic backup), --check,
+ *            then the Android project files
+ *   part 2 : the pages (Blade views), routes, page shell
+ *   part 3 : self-test (groups 82 to 94), main program flow, final report
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    echo "Please run this file from a terminal:  php Dahiinn_P9_S1_001_LOCKED.php\n";
+    exit(1);
+}
+
+date_default_timezone_set('UTC');
+
+const DS = DIRECTORY_SEPARATOR;
+const DAH_PRODUCT = 'Dahiinn';
+const DAH_PHASE = 9;
+const DAH_SUB = 1;
+const DAH_VERSION = '9.1';
+const DAH_REVISION = 'R1';
+const DAH_INSTALLER_FILE = 'Dahiinn_P9_S1_001_LOCKED.php';
+const DAH_TAG = 'Dahiinn P9.S1';
+const DAH_MANIFEST_FILE = 'Dahiinn_P9_S1_003_LOCKED.txt';
+
+/* Shared state: options, counter for locked file IDs, list of generated files (for the manifest). */
+$GLOBALS['DAH'] = [
+    'opt' => [],
+    'counter' => 3,      // ID-0001 is this installer, ID-0003 the manifest; generated files start at ID-0004
+    'manifest' => [],
+    'backup' => [],      // files of an earlier sub-phase that were replaced (copied first)
+    'backup_dir' => null,
+];
+
+/* ------------------------------------------------------------------ */
+/* Small output helpers                                                */
+/* ------------------------------------------------------------------ */
+
+function dah_say(string $m = ''): void
+{
+    echo $m . PHP_EOL;
+}
+
+function dah_ok(string $m): void
+{
+    dah_say('  [ OK ] ' . $m);
+}
+
+function dah_warn(string $m): void
+{
+    dah_say('  [WARN] ' . $m);
+}
+
+function dah_info(string $m): void
+{
+    dah_say('         ' . $m);
+}
+
+function dah_head(string $m): void
+{
+    dah_say();
+    dah_say('== ' . $m . ' ==');
+}
+
+function dah_fail(string $m, int $code = 1): never
+{
+    dah_say('  [FAIL] ' . $m);
+    dah_say();
+    dah_say('Nothing was damaged. Fix the point above, then run the same command again');
+    dah_say('(this installer is safe to re-run). If you are stuck, paste this screen to me.');
+    exit($code);
+}
+
+function dah_is_windows(): bool
+{
+    return DIRECTORY_SEPARATOR === '\\';
+}
+
+function dah_opt(string $key)
+{
+    return $GLOBALS['DAH']['opt'][$key] ?? null;
+}
+
+function dah_dir(): string
+{
+    return (string) $GLOBALS['DAH']['opt']['dir'];
+}
+
+function dah_q(string $s): string
+{
+    return '"' . str_replace('"', '\\"', $s) . '"';
+}
+
+function dah_rel(string $base, string $path): string
+{
+    $base = rtrim($base, '\\/') . DS;
+    return (strpos($path, $base) === 0) ? substr($path, strlen($base)) : $path;
+}
+
+
+function dah_usage(): void
+{
+    dah_say('Dahiinn installer - Phase ' . DAH_PHASE . ', Sub-phase ' . DAH_SUB . ' (version ' . DAH_VERSION . ', ' . DAH_REVISION . ')');
+    dah_say();
+    dah_say('Usage:  php ' . DAH_INSTALLER_FILE . ' [options]');
+    dah_say('This installer UPGRADES a project that already runs sub-phase 8.15.');
+    dah_say();
+    dah_say('  --dir=PATH            project folder (default C:\\Laragon\\www\\DahiInn)');
+    dah_say('  --db-name=NAME        database name (default: read from the project .env, else Dahiinn_v1)');
+    dah_say('  --db-host=HOST        MySQL host (default: from .env, else 127.0.0.1)');
+    dah_say('  --db-port=PORT        MySQL port (default: from .env, else 3306)');
+    dah_say('  --db-user=USER        MySQL user (default: from .env, else root)');
+    dah_say('  --db-pass=PASSWORD    MySQL password (default: from .env, else empty)');
+    dah_say('  --random-passwords    random passwords for demo accounts that are created now');
+    dah_say('  --no-demo             do not create missing demo data');
+    dah_say('  --files-only          write the application files only (no database, no migrations)');
+    dah_say('  --check               do not install: run php -l on every generated PHP file, list route names,');
+    dah_say('                        view references and duplicate paths');
+    dah_say('  --help                show this text');
+}
+
+/* Reads KEY=VALUE pairs from the project .env (only what the installer needs). */
+function dah_read_env(string $dir): array
+{
+    $file = $dir . DS . '.env';
+    $out = [];
+    if (!is_file($file)) {
+        return $out;
+    }
+    foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) {
+            continue;
+        }
+        [$k, $v] = explode('=', $line, 2);
+        $v = trim($v);
+        if (strlen($v) >= 2 && ($v[0] === '"' || $v[0] === "'") && substr($v, -1) === $v[0]) {
+            $v = substr($v, 1, -1);
+        }
+        $out[trim($k)] = $v;
+    }
+    return $out;
+}
+
+function dah_parse_args(array $argv): array
+{
+    $defaultDir = dah_is_windows() ? 'C:\\Laragon\\www\\DahiInn' : (getcwd() . DS . 'DahiInn');
+    $o = [
+        'dir' => $defaultDir,
+        'db-name' => '',
+        'db-host' => '',
+        'db-port' => '',
+        'db-user' => '',
+        'db-pass' => null,
+        'random-passwords' => false,
+        'no-demo' => false,
+        'files-only' => false,
+        'check' => false,
+        'help' => false,
+    ];
+
+    $count = count($argv);
+    for ($i = 1; $i < $count; $i++) {
+        $a = (string) $argv[$i];
+        if (strpos($a, '--') !== 0) {
+            dah_fail('Unknown argument "' . $a . '". Options start with two dashes. Run with --help to see them.');
+        }
+        $a = substr($a, 2);
+        $v = null;
+        if (strpos($a, '=') !== false) {
+            [$k, $v] = explode('=', $a, 2);
+        } else {
+            $k = $a;
+        }
+        if (!array_key_exists($k, $o)) {
+            dah_fail('Unknown option --' . $k . '. Run with --help to see the list.');
+        }
+        if (is_bool($o[$k])) {
+            $o[$k] = true;
+        } else {
+            if ($v === null) {
+                $i++;
+                $v = isset($argv[$i]) ? (string) $argv[$i] : '';
+            }
+            $o[$k] = $v;
+        }
+    }
+
+    $dir = (string) $o['dir'];
+    if (dah_is_windows()) {
+        $dir = str_replace('/', '\\', $dir);
+    }
+    $o['dir'] = rtrim($dir, '\\/');
+    if ($o['dir'] === '') {
+        dah_fail('The project folder (--dir) must not be empty.');
+    }
+
+    // Database settings: what you typed wins, then the project .env, then the Laragon defaults.
+    $env = dah_read_env($o['dir']);
+    $o['db-name'] = $o['db-name'] !== '' ? $o['db-name'] : ($env['DB_DATABASE'] ?? 'Dahiinn_v1');
+    $o['db-host'] = $o['db-host'] !== '' ? $o['db-host'] : ($env['DB_HOST'] ?? '127.0.0.1');
+    $o['db-port'] = $o['db-port'] !== '' ? $o['db-port'] : ($env['DB_PORT'] ?? '3306');
+    $o['db-user'] = $o['db-user'] !== '' ? $o['db-user'] : ($env['DB_USERNAME'] ?? 'root');
+    $o['db-pass'] = $o['db-pass'] !== null ? $o['db-pass'] : ($env['DB_PASSWORD'] ?? '');
+    return $o;
+}
+
+/* Stops unless this folder is a Dahiinn project at version 8.15 or newer. */
+function dah_require_project(string $dir): void
+{
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_fail('There is no Laravel project in ' . $dir . '. This installer upgrades sub-phase 8.15: run Dahiinn_P8_S15_001_LOCKED.php first.');
+    }
+    $m = dah_marker_read($dir);
+    $v = $m['version'] ?? null;
+    if ($v === null) {
+        dah_fail('The project in ' . $dir . ' has no Dahiinn version marker (storage/app/Dahiinn_version.json). Run Dahiinn_P1_S1_001_LOCKED.php first.');
+    }
+    if (version_compare((string) $v, '8.15', '<')) {
+        dah_fail('The project is at version ' . $v . '. This installer needs sub-phase 8.15 (run Dahiinn_P8_S15_001_LOCKED.php first).');
+    }
+    dah_ok('Project found: Dahiinn version ' . $v . ' in ' . $dir);
+}
+
+/* Stops the run if the project already holds a NEWER sub-phase than this installer. */
+function dah_guard_version(string $dir, ?PDO $pdo): void
+{
+    $fileV = dah_marker_read($dir)['version'] ?? null;
+    $dbV = $pdo ? dah_db_marker_read($pdo) : null;
+
+    foreach (['storage/app/Dahiinn_version.json' => $fileV, 'database table dahiinn_meta' => $dbV] as $where => $v) {
+        if ($v !== null && version_compare((string) $v, DAH_VERSION, '>')) {
+            dah_fail('This project is already at Dahiinn version ' . $v . ' (recorded in ' . $where . '). '
+                . 'This installer is version ' . DAH_VERSION . ' and must not run over a newer one. '
+                . 'Use the installer of the newest sub-phase you have.');
+        }
+    }
+    if ($fileV !== null && version_compare((string) $fileV, DAH_VERSION, '=')) {
+        dah_ok('The project is already at version ' . DAH_VERSION . '; the files are refreshed (nothing is lost).');
+    } else {
+        dah_ok('Upgrading from version ' . ($fileV ?? $dbV ?? 'unknown') . ' to ' . DAH_VERSION . '.');
+    }
+}
+
+/* Copies a file that is about to be replaced into storage/app/Dahiinn_backup_<date>/ (once per run and file). */
+function dah_backup(string $path, string $rel): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+    if ($GLOBALS['DAH']['backup_dir'] === null) {
+        $GLOBALS['DAH']['backup_dir'] = dah_dir() . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_backup_P9_S1_' . gmdate('Ymd_His');
+    }
+    $to = $GLOBALS['DAH']['backup_dir'] . DS . str_replace('/', DS, $rel);
+    if (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0777, true) && !is_dir(dirname($to))) {
+        dah_fail('Could not create the backup folder ' . dirname($to));
+    }
+    if (!@copy($path, $to)) {
+        dah_fail('Could not back up ' . $rel . '. Nothing was changed.');
+    }
+    $GLOBALS['DAH']['backup'][] = $rel;
+}
+
+/* ------------------------------------------------------------------ */
+/* Writing application files (with locked IDs, backup and manifest)     */
+/* ------------------------------------------------------------------ */
+
+/* Writes one application file. Adds the locked ID header comment and records the file for the manifest. */
+function dah_put(string $rel, string $content, string $purpose = ''): string
+{
+    $id = sprintf('ID-%04d', ++$GLOBALS['DAH']['counter']);
+    $tag = DAH_TAG . ' ' . $id . ' LOCKED ' . DAH_REVISION;
+    $name = basename($rel);
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+    $bin = strncmp($content, 'BASE64:', 7) === 0;
+    if ($bin) {
+        $content = (string) base64_decode(substr($content, 7), true);
+        if ($content === '') {
+            dah_fail('The picture file ' . $rel . ' inside this installer is damaged.');
+        }
+    }
+
+    if ($bin) {
+        // picture files carry no text tag
+    } elseif (substr($name, -10) === '.blade.php') {
+        $content = '{{-- ' . $tag . ' --}}' . "\n" . $content;
+    } elseif ($ext === 'php') {
+        if (strpos($content, '<?php') === 0) {
+            $nl = strpos($content, "\n");
+            $content = ($nl === false)
+                ? $content . "\n// " . $tag . "\n"
+                : substr($content, 0, $nl + 1) . '// ' . $tag . "\n" . substr($content, $nl + 1);
+        }
+    } elseif ($ext === 'css' || $ext === 'js') {
+        $content = '/* ' . $tag . ' */' . "\n" . $content;
+    }
+
+    if (!$bin && ($content === '' || substr($content, -1) !== "\n")) {
+        $content .= "\n";
+    }
+
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    $folder = dirname($path);
+    if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
+        dah_fail('Could not create folder ' . $folder);
+    }
+    if (is_file($path)) {
+        $old = (string) file_get_contents($path);
+        // Same text apart from the locked ID line: nothing to back up.
+        $strip = fn (string $t) => preg_replace('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED R\d+/', '', $t);
+        if ($strip($old) !== $strip($content)) {
+            dah_backup($path, $rel);
+        }
+    }
+    if (file_put_contents($path, $content) === false) {
+        dah_fail('Could not write ' . $path);
+    }
+
+    $GLOBALS['DAH']['manifest'][] = ['id' => $id, 'path' => $rel, 'purpose' => $purpose];
+    return $id;
+}
+
+/* ------------------------------------------------------------------ */
+/* Running other programs and PC checks                                 */
+/* ------------------------------------------------------------------ */
+
+function dah_exec(string $cmd, ?string $cwd = null): int
+{
+    $p = @proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return 127;
+    }
+    return proc_close($p);
+}
+
+function dah_capture(string $cmd, ?string $cwd = null): array
+{
+    $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return [127, 'could not start: ' . $cmd];
+    }
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $code = proc_close($p);
+    return [$code, trim((string) $out)];
+}
+
+function dah_required_extensions(): array
+{
+    return [
+        'mbstring', 'openssl', 'pdo_mysql', 'fileinfo', 'curl', 'zip', 'gd', 'intl', 'bcmath',
+        'xmlreader', 'xmlwriter', 'simplexml', 'zlib', 'iconv',
+        'ctype', 'tokenizer', 'json', 'dom', 'libxml',
+    ];
+}
+
+function dah_check_environment(): void
+{
+    dah_head('Checking your PC');
+
+    if (!function_exists('proc_open')) {
+        dah_fail('The PHP function proc_open is disabled in php.ini (disable_functions). The installer needs it to run Composer.');
+    }
+
+    if (version_compare(PHP_VERSION, '8.2.0', '<')) {
+        dah_fail('PHP ' . PHP_VERSION . ' is too old. Dahiinn needs PHP 8.2 or newer. In Laragon: right-click the Laragon window > PHP > choose a newer version, then open a NEW Laragon Terminal.');
+    }
+    dah_ok('PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')');
+
+    $missing = [];
+    foreach (dah_required_extensions() as $ext) {
+        if (!extension_loaded($ext)) {
+            $missing[] = $ext;
+        }
+    }
+    if ($missing) {
+        dah_say('  [FAIL] These PHP extensions are not enabled: ' . implode(', ', $missing));
+        dah_say();
+        dah_say('  How to enable them in Laragon (no file editing needed):');
+        dah_say('    1. Right-click the Laragon window (or click the menu button).');
+        dah_say('    2. Choose  PHP  >  Extensions.');
+        dah_say('    3. Click each missing name above so that it gets a tick.');
+        dah_say('    4. Laragon restarts its services by itself. Close this terminal,');
+        dah_say('       open a NEW Laragon Terminal, go to the folder again and re-run the installer.');
+        $ini = php_ini_loaded_file();
+        if ($ini) {
+            dah_say('  (Your active php.ini is: ' . $ini . ')');
+        }
+        exit(1);
+    }
+    dah_ok('All ' . count(dah_required_extensions()) . ' required PHP extensions are enabled.');
+
+    putenv('COMPOSER_MEMORY_LIMIT=-1');
+    putenv('COMPOSER_NO_INTERACTION=1');
+    putenv('COMPOSER_ALLOW_SUPERUSER=1');
+}
+
+function dah_db_connect(array $o, ?string $db = null): PDO
+{
+    $dsn = 'mysql:host=' . $o['db-host'] . ';port=' . $o['db-port'] . ($db !== null ? ';dbname=' . $db : '') . ';charset=utf8mb4';
+    return new PDO($dsn, (string) $o['db-user'], (string) $o['db-pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Version markers (file + database)                                    */
+/* ------------------------------------------------------------------ */
+
+function dah_marker_path(string $dir): string
+{
+    return $dir . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_version.json';
+}
+
+function dah_marker_read(string $dir): ?array
+{
+    $p = dah_marker_path($dir);
+    if (!is_file($p)) {
+        return null;
+    }
+    $j = json_decode((string) file_get_contents($p), true);
+    return is_array($j) ? $j : null;
+}
+
+function dah_marker_write(string $dir): void
+{
+    $p = dah_marker_path($dir);
+    if (!is_dir(dirname($p))) {
+        @mkdir(dirname($p), 0777, true);
+    }
+    $old = dah_marker_read($dir);
+    $data = [
+        'product' => DAH_PRODUCT,
+        'version' => DAH_VERSION,
+        'phase' => DAH_PHASE,
+        'subphase' => DAH_SUB,
+        'revision' => DAH_REVISION,
+        'installer' => DAH_INSTALLER_FILE,
+        'first_installed_utc' => $old['first_installed_utc'] ?? gmdate('c'),
+        'installed_at_utc' => gmdate('c'),
+    ];
+    file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+}
+
+function dah_db_marker_table(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS dahiinn_meta ('
+        . 'meta_key VARCHAR(100) NOT NULL PRIMARY KEY, '
+        . 'meta_value TEXT NULL, '
+        . 'updated_at DATETIME NULL'
+        . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function dah_db_marker_read(PDO $pdo): ?string
+{
+    try {
+        $st = $pdo->prepare('SELECT meta_value FROM dahiinn_meta WHERE meta_key = ?');
+        $st->execute(['version']);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string) $v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+function dah_db_marker_write(PDO $pdo): void
+{
+    dah_db_marker_table($pdo);
+    $st = $pdo->prepare(
+        'INSERT INTO dahiinn_meta (meta_key, meta_value, updated_at) VALUES (?, ?, UTC_TIMESTAMP()) '
+        . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = UTC_TIMESTAMP()'
+    );
+    $st->execute(['version', DAH_VERSION]);
+}
+
+/* ------------------------------------------------------------------ */
+/* --check : php -l on every generated PHP file, routes, views          */
+/* ------------------------------------------------------------------ */
+
+function dah_collect_generated(string $dir): array
+{
+    $found = [];
+    foreach (['app', 'routes', 'database', 'resources', 'config', 'bootstrap', 'public'] as $top) {
+        $base = $dir . DS . $top;
+        if (!is_dir($base)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            if (!in_array(strtolower($f->getExtension()), ['php', 'js', 'css'], true)) {
+                continue;
+            }
+            $fh = @fopen($f->getPathname(), 'rb');
+            if (!$fh) {
+                continue;
+            }
+            $head = (string) fread($fh, 400);
+            fclose($fh);
+            if (preg_match('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED/', $head) === 1) {
+                $found[] = $f->getPathname();
+            }
+        }
+    }
+    sort($found);
+    return $found;
+}
+
+function dah_run_check(string $dir): int
+{
+    dah_head('Check: PHP syntax, route names, view references, duplicate paths');
+
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_warn('No Laravel project found in ' . $dir . ' yet. Run the installer once (without --check) first.');
+        return 1;
+    }
+
+    $errors = 0;
+    $files = dah_collect_generated($dir);
+    dah_say('  Generated files found: ' . count($files));
+
+    $php = dah_q(PHP_BINARY);
+    $linted = 0;
+    $routeRefs = [];
+    $viewRefs = [];
+    $bladePairs = ['if' => 'endif', 'foreach' => 'endforeach', 'forelse' => 'endforelse', 'isset' => 'endisset'];
+
+    foreach ($files as $f) {
+        $rel = dah_rel($dir, $f);
+        $isBlade = substr($f, -10) === '.blade.php';
+        $isPhp = substr($f, -4) === '.php';
+        $src = (string) file_get_contents($f);
+
+        if ($isPhp && !$isBlade) {
+            [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+            $linted++;
+            if ($c !== 0) {
+                $errors++;
+                dah_say('  [FAIL] syntax: ' . $rel);
+                dah_say('         ' . str_replace("\n", "\n         ", $out));
+            }
+        }
+
+        if ($isBlade) {
+            foreach ($bladePairs as $open => $close) {
+                $o = preg_match_all('/@' . $open . '\s*\(/', $src);
+                $cl = preg_match_all('/@' . $close . '\b/', $src);
+                if ($o !== $cl) {
+                    $errors++;
+                    dah_say('  [FAIL] blade: ' . $rel . ' has ' . $o . ' @' . $open . ' but ' . $cl . ' @' . $close);
+                }
+            }
+        }
+
+        if ($isPhp) {
+            if (preg_match_all('/\broute\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $routeRefs[$n] = $routeRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/\bview\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/@(?:extends|include|includeIf)\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+        }
+    }
+    dah_ok('php -l run on ' . $linted . ' generated PHP files.');
+
+    /* Views referenced must exist */
+    $missingViews = 0;
+    foreach ($viewRefs as $name => $where) {
+        $file = $dir . DS . 'resources' . DS . 'views' . DS . str_replace('.', DS, $name) . '.blade.php';
+        if (!is_file($file)) {
+            $missingViews++;
+            $errors++;
+            dah_say('  [FAIL] view "' . $name . '" (used in ' . $where . ') does not exist.');
+        }
+    }
+    dah_ok(count($viewRefs) . ' view references checked, ' . $missingViews . ' missing.');
+
+    /* Routes */
+    [$c, $out] = dah_capture($php . ' artisan route:list --json', $dir);
+    $rows = null;
+    if ($c === 0) {
+        $start = strpos($out, '[');
+        $rows = json_decode($start === false ? $out : substr($out, $start), true);
+    }
+    if (!is_array($rows)) {
+        $errors++;
+        dah_say('  [FAIL] php artisan route:list did not work. Output:');
+        dah_say('         ' . str_replace("\n", "\n         ", substr($out, 0, 1500)));
+    } else {
+        $names = [];
+        $seen = [];
+        $dups = 0;
+        foreach ($rows as $r) {
+            if (!empty($r['name'])) {
+                $names[(string) $r['name']] = true;
+            }
+            foreach (explode('|', (string) ($r['method'] ?? '')) as $method) {
+                if ($method === 'HEAD' || $method === '') {
+                    continue;
+                }
+                $key = $method . ' /' . ltrim((string) ($r['uri'] ?? ''), '/');
+                if (isset($seen[$key])) {
+                    $dups++;
+                    $errors++;
+                    dah_say('  [FAIL] duplicate path: ' . $key);
+                }
+                $seen[$key] = true;
+            }
+        }
+        ksort($names);
+        dah_ok(count($rows) . ' routes registered, ' . count($names) . ' named, ' . $dups . ' duplicate paths.');
+        dah_say('  Route names:');
+        foreach (array_keys($names) as $n) {
+            dah_say('    ' . $n);
+        }
+        $missingRoutes = 0;
+        foreach ($routeRefs as $n => $where) {
+            if (substr((string) $n, -1) === '.') {
+                continue; /* the name is finished in code: not checkable here */
+            }
+            if (!isset($names[$n])) {
+                $missingRoutes++;
+                $errors++;
+                dah_say('  [FAIL] route name "' . $n . '" (used in ' . $where . ') is not defined.');
+            }
+        }
+        dah_ok(count($routeRefs) . ' route-name references checked, ' . $missingRoutes . ' undefined.');
+    }
+
+    dah_say();
+    if ($errors === 0) {
+        dah_say('  CHECK RESULT: PASS (no problems found)');
+        return 0;
+    }
+    dah_say('  CHECK RESULT: FAIL (' . $errors . ' problem(s) above). Paste this screen to me.');
+    return 1;
+}
+
+
+/* ====================================================================== */
+
+/* ====================================================================== */
+/* PART 1 of 3 - (Dahiinn P9.S1) Guide */
+/* ====================================================================== */
+
+function dah_files_code(): void
+{
+    dah_put('mobile/android/app/src/main/AndroidManifest.xml', <<<'ST_EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <supports-screens
+        android:smallScreens="true"
+        android:normalScreens="true"
+        android:largeScreens="true"
+        android:xlargeScreens="true" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Dahiinn"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <activity
+            android:name=".SetupActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+</manifest>
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/app/src/main/assets/offline.html', <<<'ST_EOF'
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dahiinn</title>
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b1530;color:#e6f0ff;font-family:system-ui,sans-serif}
+  .box{max-width:460px;margin:24px;padding:28px;border-radius:16px;background:#12204a;box-shadow:0 0 24px rgba(34,211,238,.25)}
+  h1{margin:0 0 10px;font-size:22px}
+  p{line-height:1.5;color:#b9c8e8}
+  code{color:#22d3ee;word-break:break-all}
+  button{display:block;width:100%;margin-top:12px;padding:14px;border:0;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer}
+  .go{background:#22d3ee;color:#0b1530}
+  .alt{background:#1e2f66;color:#e6f0ff}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Cannot reach the server</h1>
+  <p>Dahiinn could not open <code id="addr"></code>.</p>
+  <p>Check that the phone has internet or Wi-Fi, that the computer is on and the server is running, then try again.</p>
+  <button class="go" onclick="Dahiinn.retry()">Try again</button>
+  <button class="alt" onclick="Dahiinn.settings()">Change server address</button>
+</div>
+<script>
+  try { document.getElementById('addr').textContent = Dahiinn.server(); } catch (e) {}
+</script>
+</body>
+</html>
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/app/src/main/java/com/dahiinn/hotel/MainActivity.kt', <<<'ST_EOF'
+package com.dahiinn.hotel
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Dialog
+import android.app.DownloadManager
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Message
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.provider.MediaStore
+import android.util.Base64
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.URLUtil
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import java.io.File
+import java.io.FileOutputStream
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var web: WebView
+    private lateinit var swipe: SwipeRefreshLayout
+    private lateinit var bar: ProgressBar
+    private var server = ""
+    private var popup: WebView? = null
+    private var popupDialog: Dialog? = null
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingSave: (() -> Unit)? = null
+
+    private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val cb = fileCallback
+        fileCallback = null
+        cb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
+    }
+
+    private val storagePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val job = pendingSave
+        pendingSave = null
+        if (ok) job?.invoke() else toast(getString(R.string.no_storage))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        server = Prefs.server(this)
+        if (server.isEmpty()) {
+            startActivity(Intent(this, SetupActivity::class.java))
+            finish()
+            return
+        }
+        setContentView(R.layout.activity_main)
+        web = findViewById(R.id.web)
+        swipe = findViewById(R.id.swipe)
+        bar = findViewById(R.id.bar)
+
+        setupWeb(web, false)
+        swipe.setOnRefreshListener { web.reload() }
+        swipe.setOnChildScrollUpCallback(SwipeRefreshLayout.OnChildScrollUpCallback { _, _ -> web.scrollY > 0 })
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (web.canGoBack()) web.goBack() else finish()
+            }
+        })
+
+        if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
+            web.loadUrl("$server/")
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::web.isInitialized) web.saveState(outState)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        CookieManager.getInstance().flush()
+    }
+
+    override fun onDestroy() {
+        closePopup()
+        if (::web.isInitialized) web.destroy()
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ web view
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupWeb(w: WebView, isPopup: Boolean) {
+        val s = w.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.useWideViewPort = true
+        s.loadWithOverviewMode = true
+        s.setSupportZoom(true)
+        s.builtInZoomControls = true
+        s.displayZoomControls = false
+        s.mediaPlaybackRequiresUserGesture = true
+        s.allowFileAccess = false
+        s.setSupportMultipleWindows(true)
+        s.javaScriptCanOpenWindowsAutomatically = true
+        s.cacheMode = WebSettings.LOAD_DEFAULT
+        s.userAgentString = s.userAgentString + " DahiinnApp/9.1"
+
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, false)
+
+        w.addJavascriptInterface(Bridge(w), "Dahiinn")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(w, INJECT, setOf("*"))
+        }
+
+        w.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            when {
+                url.startsWith("blob:") -> w.evaluateJavascript(blobScript(url), null)
+                url.startsWith("data:") -> saveDataUrl(url, URLUtil.guessFileName(url, contentDisposition, mimeType))
+                else -> startDownload(url, userAgent, contentDisposition, mimeType)
+            }
+        }
+
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url
+                val scheme = u.scheme ?: return false
+                if (scheme == "about" || scheme == "blob" || scheme == "data" || scheme == "javascript") return false
+                if (u.toString().startsWith("file:///android_asset/")) return false
+                if ((scheme == "http" || scheme == "https") && sameServer(u)) return false
+                openOutside(u)
+                return true
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (!isPopup) {
+                    swipe.isRefreshing = false
+                    bar.visibility = View.GONE
+                }
+                view.evaluateJavascript(INJECT, null)
+                CookieManager.getInstance().flush()
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame && !isPopup) {
+                    swipe.isRefreshing = false
+                    view.loadUrl("file:///android_asset/offline.html")
+                }
+            }
+        }
+
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, newProgress: Int) {
+                if (!isPopup) {
+                    bar.progress = newProgress
+                    bar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+                }
+            }
+
+            override fun onShowFileChooser(
+                view: WebView,
+                callback: ValueCallback<Array<Uri>>,
+                params: FileChooserParams
+            ): Boolean {
+                fileCallback?.onReceiveValue(null)
+                fileCallback = callback
+                try {
+                    chooser.launch(params.createIntent())
+                } catch (e: Exception) {
+                    fileCallback = null
+                    callback.onReceiveValue(null)
+                }
+                return true
+            }
+
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message
+            ): Boolean {
+                val pop = WebView(this@MainActivity)
+                setupWeb(pop, true)
+                showPopup(pop)
+                val transport = resultMsg.obj as WebView.WebViewTransport
+                transport.webView = pop
+                resultMsg.sendToTarget()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                closePopup()
+            }
+        }
+    }
+
+    private fun sameServer(u: Uri): Boolean {
+        val s = Uri.parse(server)
+        return u.host.equals(s.host, true) && u.port == s.port
+    }
+
+    private fun openOutside(u: Uri) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, u))
+        } catch (e: Exception) {
+            toast(getString(R.string.no_app))
+        }
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    // ------------------------------------------------------------------ pop-up window (print preview and similar)
+
+    private fun showPopup(pop: WebView) {
+        closePopup()
+        val d = Dialog(this, android.R.style.Theme_DeviceDefault_Light_NoActionBar)
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        val close = Button(this)
+        close.text = getString(R.string.close)
+        close.setOnClickListener { closePopup() }
+        val print = Button(this)
+        print.text = getString(R.string.print)
+        print.setOnClickListener { printView(pop) }
+        row.addView(close)
+        row.addView(print)
+
+        root.addView(row)
+        root.addView(pop, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        d.setContentView(root)
+        d.setOnDismissListener {
+            pop.stopLoading()
+            pop.destroy()
+            if (popup === pop) {
+                popup = null
+                popupDialog = null
+            }
+        }
+        popup = pop
+        popupDialog = d
+        d.show()
+    }
+
+    private fun closePopup() {
+        popupDialog?.dismiss()
+    }
+
+    private fun printView(v: WebView) {
+        val pm = getSystemService(Context.PRINT_SERVICE) as PrintManager
+        val name = getString(R.string.app_name) + " document"
+        pm.print(name, v.createPrintDocumentAdapter(name), PrintAttributes.Builder().build())
+    }
+
+    // ------------------------------------------------------------------ downloads
+
+    private fun startDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
+        val job: () -> Unit = {
+            try {
+                val name = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                val req = DownloadManager.Request(Uri.parse(url))
+                if (!mimeType.isNullOrEmpty()) req.setMimeType(mimeType)
+                CookieManager.getInstance().getCookie(url)?.let { req.addRequestHeader("Cookie", it) }
+                if (userAgent != null) req.addRequestHeader("User-Agent", userAgent)
+                req.setTitle(name)
+                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+                (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
+                toast(getString(R.string.downloading, name))
+            } catch (e: Exception) {
+                toast(getString(R.string.save_failed))
+            }
+        }
+        runWithStorage(job)
+    }
+
+    private fun runWithStorage(job: () -> Unit) {
+        if (Build.VERSION.SDK_INT < 29 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingSave = job
+            storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            job()
+        }
+    }
+
+    private fun blobScript(url: String): String {
+        val u = url.replace("\\", "\\\\").replace("'", "\\'")
+        return "(function(){var n=window.__dahName||'download';var x=new XMLHttpRequest();" +
+            "x.open('GET','" + u + "',true);x.responseType='blob';" +
+            "x.onload=function(){var r=new FileReader();r.onloadend=function(){Dahiinn.saveBlob(r.result,n);};" +
+            "r.readAsDataURL(x.response);};x.send();})();"
+    }
+
+    private fun saveDataUrl(dataUrl: String, name: String) {
+        val i = dataUrl.indexOf(",")
+        if (i < 0) {
+            toast(getString(R.string.save_failed))
+            return
+        }
+        val head = dataUrl.substring(0, i)
+        val mime = head.removePrefix("data:").substringBefore(";").ifEmpty { "application/octet-stream" }
+        val bytes = try {
+            Base64.decode(dataUrl.substring(i + 1), Base64.DEFAULT)
+        } catch (e: Exception) {
+            toast(getString(R.string.save_failed))
+            return
+        }
+        val clean = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifEmpty { "dahiinn-download" }
+        runWithStorage { writeToDownloads(clean, mime, bytes) }
+    }
+
+    private fun writeToDownloads(name: String, mime: String, bytes: ByteArray) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues()
+                values.put(MediaStore.Downloads.DISPLAY_NAME, name)
+                values.put(MediaStore.Downloads.MIME_TYPE, mime)
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("no uri")
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            } else {
+                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                dir.mkdirs()
+                FileOutputStream(File(dir, name)).use { it.write(bytes) }
+            }
+            toast(getString(R.string.saved_to_downloads, name))
+        } catch (e: Exception) {
+            toast(getString(R.string.save_failed))
+        }
+    }
+
+    // ------------------------------------------------------------------ bridge to the pages
+
+    inner class Bridge(private val view: WebView) {
+        @JavascriptInterface
+        fun print() {
+            runOnUiThread { printView(view) }
+        }
+
+        @JavascriptInterface
+        fun retry() {
+            runOnUiThread { web.loadUrl("$server/") }
+        }
+
+        @JavascriptInterface
+        fun settings() {
+            runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) }
+        }
+
+        @JavascriptInterface
+        fun server(): String = this@MainActivity.server
+
+        @JavascriptInterface
+        fun saveBlob(data: String, name: String) {
+            runOnUiThread { saveDataUrl(data, name) }
+        }
+    }
+
+    companion object {
+        private const val INJECT = "(function(){if(window.__dahInjected){return;}window.__dahInjected=true;" +
+            "window.print=function(){try{Dahiinn.print();}catch(e){}};" +
+            "var oc=HTMLAnchorElement.prototype.click;" +
+            "HTMLAnchorElement.prototype.click=function(){if(this.download){window.__dahName=this.download;}return oc.apply(this,arguments);};" +
+            "document.addEventListener('click',function(e){var a=(e.target&&e.target.closest)?e.target.closest('a[download]'):null;" +
+            "if(a){window.__dahName=a.getAttribute('download');}},true);})();"
+    }
+}
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/app/src/main/java/com/dahiinn/hotel/SetupActivity.kt', <<<'ST_EOF'
+package com.dahiinn.hotel
+
+import android.content.Intent
+import android.os.Bundle
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import java.net.HttpURLConnection
+import java.net.URL
+
+class SetupActivity : AppCompatActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_setup)
+
+        val card = findViewById<LinearLayout>(R.id.card)
+        if (resources.configuration.smallestScreenWidthDp >= 600) {
+            card.layoutParams.width = (520 * resources.displayMetrics.density).toInt()
+            card.requestLayout()
+        }
+
+        val field = findViewById<EditText>(R.id.server)
+        val save = findViewById<Button>(R.id.save)
+        val status = findViewById<TextView>(R.id.status)
+        field.setText(Prefs.server(this))
+
+        save.setOnClickListener {
+            val address = Prefs.normalize(field.text.toString())
+            if (address == null) {
+                status.text = getString(R.string.setup_bad_address)
+                return@setOnClickListener
+            }
+            save.isEnabled = false
+            status.text = getString(R.string.setup_testing)
+            Thread {
+                var problem: String? = null
+                try {
+                    val c = URL("$address/login").openConnection() as HttpURLConnection
+                    c.connectTimeout = 6000
+                    c.readTimeout = 8000
+                    c.requestMethod = "GET"
+                    c.setRequestProperty("User-Agent", "DahiinnApp/9.1")
+                    val code = c.responseCode
+                    c.disconnect()
+                    if (code >= 500) problem = "HTTP $code"
+                } catch (e: Exception) {
+                    problem = e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")
+                }
+                runOnUiThread {
+                    save.isEnabled = true
+                    if (problem != null) {
+                        status.text = getString(R.string.setup_unreachable, problem)
+                    } else {
+                        Prefs.save(this, address)
+                        startActivity(
+                            Intent(this, MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                        )
+                        finish()
+                    }
+                }
+            }.start()
+        }
+    }
+}
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/app/src/main/java/com/dahiinn/hotel/Prefs.kt', <<<'ST_EOF'
+package com.dahiinn.hotel
+
+import android.content.Context
+import android.net.Uri
+
+object Prefs {
+    private const val FILE = "dahiinn"
+    private const val KEY = "server"
+
+    fun server(c: Context): String =
+        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, "") ?: ""
+
+    fun save(c: Context, value: String) {
+        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, value).apply()
+    }
+
+    /** Turns what the person typed into a clean address like http://192.168.1.20:8000, or null when it is not usable. */
+    fun normalize(raw: String): String? {
+        var s = raw.trim()
+        if (s.isEmpty() || s.contains(" ")) return null
+        if (!s.startsWith("http://", true) && !s.startsWith("https://", true)) {
+            val local = Regex("^[0-9.]+(:[0-9]+)?(/.*)?$").matches(s) ||
+                s.startsWith("localhost", true) || s.contains(".test")
+            s = (if (local) "http://" else "https://") + s
+        }
+        while (s.endsWith("/")) s = s.dropLast(1)
+        val host = Uri.parse(s).host
+        if (host.isNullOrEmpty()) return null
+        return s
+    }
+}
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/app/src/main/res/layout/activity_main.xml', <<<'ST_EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/navy">
+
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/swipe"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <WebView
+            android:id="@+id/web"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+    <ProgressBar
+        android:id="@+id/bar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:max="100"
+        android:progressTint="@color/cyan"
+        android:visibility="gone" />
+</FrameLayout>
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/app/src/main/res/layout/activity_setup.xml', <<<'ST_EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/page"
+    android:fillViewport="true">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:id="@+id/card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="24dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/setup_title"
+                android:textColor="@color/ink"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/setup_help"
+                android:textColor="@color/muted"
+                android:textSize="15sp" />
+
+            <EditText
+                android:id="@+id/server"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:hint="@string/setup_hint"
+                android:importantForAutofill="no"
+                android:inputType="textUri"
+                android:minHeight="48dp"
+                android:singleLine="true"
+                android:textColor="@color/ink" />
+
+            <Button
+                android:id="@+id/save"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/setup_save" />
+
+            <TextView
+                android:id="@+id/status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:textColor="@color/muted"
+                android:textSize="15sp" />
+        </LinearLayout>
+    </FrameLayout>
+</ScrollView>
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/app/src/main/res/values/strings.xml', <<<'ST_EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dahiinn</string>
+    <string name="shortcut_server">Server address</string>
+    <string name="close">Close</string>
+    <string name="print">Print</string>
+    <string name="no_storage">Dahiinn needs permission to save files to Downloads.</string>
+    <string name="saved_to_downloads">Saved to Downloads: %1$s</string>
+    <string name="downloading">Downloading %1$s</string>
+    <string name="save_failed">The file could not be saved.</string>
+    <string name="no_app">No app on this device can open this link.</string>
+    <string name="setup_title">Connect to your Dahiinn server</string>
+    <string name="setup_help">Type the address of your Dahiinn system, the same one you open in a browser. Examples: 192.168.1.20:8000 (your computer on the same Wi-Fi) or hotel.example.com (a hosted server).</string>
+    <string name="setup_hint">192.168.1.20:8000</string>
+    <string name="setup_save">Test and save</string>
+    <string name="setup_testing">Testing the address...</string>
+    <string name="setup_bad_address">This address is not valid. Example: 192.168.1.20:8000</string>
+    <string name="setup_unreachable">The server could not be reached (%1$s). Check that the computer is on, the server is running, and the phone is on the same Wi-Fi.</string>
+</resources>
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/app/src/main/res/values/colors.xml', <<<'ST_EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="navy">#0B1530</color>
+    <color name="cyan">#22D3EE</color>
+    <color name="page">#F4F7FB</color>
+    <color name="ink">#101828</color>
+    <color name="muted">#475467</color>
+</resources>
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/app/src/main/res/values/themes.xml', <<<'ST_EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Dahiinn" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">@color/navy</item>
+        <item name="colorPrimaryDark">@color/navy</item>
+        <item name="colorAccent">@color/cyan</item>
+        <item name="android:statusBarColor">@color/navy</item>
+        <item name="android:navigationBarColor">@color/navy</item>
+        <item name="android:windowBackground">@color/navy</item>
+    </style>
+</resources>
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/app/src/main/res/drawable/ic_launcher.xml', <<<'ST_EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0B1530"
+        android:pathData="M0,0h108v108h-108z" />
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M30,82V40l24,-14l24,14v42z" />
+    <path
+        android:fillColor="#0B1530"
+        android:pathData="M40,48h8v8h-8zM60,48h8v8h-8zM40,64h8v8h-8zM60,64h8v8h-8z" />
+</vector>
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/app/src/main/res/xml/shortcuts.xml', <<<'ST_EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="server_address"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_server"
+        android:shortcutLongLabel="@string/shortcut_server">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.dahiinn.hotel"
+            android:targetClass="com.dahiinn.hotel.SetupActivity" />
+    </shortcut>
+</shortcuts>
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/app/build.gradle.kts', <<<'ST_EOF'
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.dahiinn.hotel"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.dahiinn.hotel"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = "9.1"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    implementation("androidx.webkit:webkit:1.11.0")
+}
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/settings.gradle.kts', <<<'ST_EOF'
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "Dahiinn"
+include(":app")
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/build.gradle.kts', <<<'ST_EOF'
+plugins {
+    id("com.android.application") version "8.5.2" apply false
+    id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+}
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/gradle.properties', <<<'ST_EOF'
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+android.nonTransitiveRClass=true
+kotlin.code.style=official
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/gradle/wrapper/gradle-wrapper.properties', <<<'ST_EOF'
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-bin.zip
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+ST_EOF, 'Android app project file');
+
+    dah_put('mobile/android/.gitignore', <<<'ST_EOF'
+local.properties
+.gradle/
+build/
+app/build/
+.idea/
+*.iml
+*.jks
+*.keystore
+ST_EOF, 'Android app project file');
+
+    dah_ok('18 code files written.');
+}
+
+/* ===================== END OF PART 1 of 3 - continue with part 2 ===================== */

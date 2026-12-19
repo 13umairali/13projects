@@ -1,0 +1,1770 @@
+<?php
+/**
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ * Dahiinn P6.S2 ID-0001 LOCKED R1
+ *
+ * DAHIINN - Hotel Management SaaS
+ * Installer for Phase 6, Sub-phase 6.2 (Network & Referrals: Invitation Links, Tasks & Points, My Hotels, Network Earnings, Wallet, Payouts).
+ * An UPGRADE of sub-phase 5.7. This is the first installer since 1.4 that also changes the DATABASE (new tables, run by 'php artisan migrate').
+ * Locked file name : Dahiinn_P6_S2_001_LOCKED.php   (assembled from 3 numbered parts)
+ * Revision         : R1
+ *
+ * Run it from the Laragon Terminal, inside C:\\Laragon\\www\\DahiInn :
+ *     php Dahiinn_P6_S2_001_LOCKED.php
+ *
+ * PART MAP (the three parts are joined in order into ONE php file):
+ *   part 1 : header, options, helpers, version markers, file writer (with automatic backup), --check,
+ *            then the code: network service, controllers, database migration
+ *   part 2 : the pages (Blade views), routes, catalogue
+ *   part 3 : self-test (groups 64 and 65), main program flow, final report
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    echo "Please run this file from a terminal:  php Dahiinn_P6_S2_001_LOCKED.php\n";
+    exit(1);
+}
+
+date_default_timezone_set('UTC');
+
+const DS = DIRECTORY_SEPARATOR;
+const DAH_PRODUCT = 'Dahiinn';
+const DAH_PHASE = 6;
+const DAH_SUB = 2;
+const DAH_VERSION = '6.2';
+const DAH_REVISION = 'R1';
+const DAH_INSTALLER_FILE = 'Dahiinn_P6_S2_001_LOCKED.php';
+const DAH_TAG = 'Dahiinn P6.S2';
+const DAH_MANIFEST_FILE = 'Dahiinn_P6_S2_003_LOCKED.txt';
+
+/* Shared state: options, counter for locked file IDs, list of generated files (for the manifest). */
+$GLOBALS['DAH'] = [
+    'opt' => [],
+    'counter' => 3,      // ID-0001 is this installer, ID-0003 the manifest; generated files start at ID-0004
+    'manifest' => [],
+    'backup' => [],      // files of an earlier sub-phase that were replaced (copied first)
+    'backup_dir' => null,
+];
+
+/* ------------------------------------------------------------------ */
+/* Small output helpers                                                */
+/* ------------------------------------------------------------------ */
+
+function dah_say(string $m = ''): void
+{
+    echo $m . PHP_EOL;
+}
+
+function dah_ok(string $m): void
+{
+    dah_say('  [ OK ] ' . $m);
+}
+
+function dah_warn(string $m): void
+{
+    dah_say('  [WARN] ' . $m);
+}
+
+function dah_info(string $m): void
+{
+    dah_say('         ' . $m);
+}
+
+function dah_head(string $m): void
+{
+    dah_say();
+    dah_say('== ' . $m . ' ==');
+}
+
+function dah_fail(string $m, int $code = 1): never
+{
+    dah_say('  [FAIL] ' . $m);
+    dah_say();
+    dah_say('Nothing was damaged. Fix the point above, then run the same command again');
+    dah_say('(this installer is safe to re-run). If you are stuck, paste this screen to me.');
+    exit($code);
+}
+
+function dah_is_windows(): bool
+{
+    return DIRECTORY_SEPARATOR === '\\';
+}
+
+function dah_opt(string $key)
+{
+    return $GLOBALS['DAH']['opt'][$key] ?? null;
+}
+
+function dah_dir(): string
+{
+    return (string) $GLOBALS['DAH']['opt']['dir'];
+}
+
+function dah_q(string $s): string
+{
+    return '"' . str_replace('"', '\\"', $s) . '"';
+}
+
+function dah_rel(string $base, string $path): string
+{
+    $base = rtrim($base, '\\/') . DS;
+    return (strpos($path, $base) === 0) ? substr($path, strlen($base)) : $path;
+}
+
+
+function dah_usage(): void
+{
+    dah_say('Dahiinn installer - Phase ' . DAH_PHASE . ', Sub-phase ' . DAH_SUB . ' (version ' . DAH_VERSION . ', ' . DAH_REVISION . ')');
+    dah_say();
+    dah_say('Usage:  php ' . DAH_INSTALLER_FILE . ' [options]');
+    dah_say('This installer UPGRADES a project that already runs sub-phase 5.7.');
+    dah_say();
+    dah_say('  --dir=PATH            project folder (default C:\\Laragon\\www\\DahiInn)');
+    dah_say('  --db-name=NAME        database name (default: read from the project .env, else Dahiinn_v1)');
+    dah_say('  --db-host=HOST        MySQL host (default: from .env, else 127.0.0.1)');
+    dah_say('  --db-port=PORT        MySQL port (default: from .env, else 3306)');
+    dah_say('  --db-user=USER        MySQL user (default: from .env, else root)');
+    dah_say('  --db-pass=PASSWORD    MySQL password (default: from .env, else empty)');
+    dah_say('  --random-passwords    random passwords for demo accounts that are created now');
+    dah_say('  --no-demo             do not create missing demo data');
+    dah_say('  --files-only          write the application files only (no database, no migrations)');
+    dah_say('  --check               do not install: run php -l on every generated PHP file, list route names,');
+    dah_say('                        view references and duplicate paths');
+    dah_say('  --help                show this text');
+}
+
+/* Reads KEY=VALUE pairs from the project .env (only what the installer needs). */
+function dah_read_env(string $dir): array
+{
+    $file = $dir . DS . '.env';
+    $out = [];
+    if (!is_file($file)) {
+        return $out;
+    }
+    foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) {
+            continue;
+        }
+        [$k, $v] = explode('=', $line, 2);
+        $v = trim($v);
+        if (strlen($v) >= 2 && ($v[0] === '"' || $v[0] === "'") && substr($v, -1) === $v[0]) {
+            $v = substr($v, 1, -1);
+        }
+        $out[trim($k)] = $v;
+    }
+    return $out;
+}
+
+function dah_parse_args(array $argv): array
+{
+    $defaultDir = dah_is_windows() ? 'C:\\Laragon\\www\\DahiInn' : (getcwd() . DS . 'DahiInn');
+    $o = [
+        'dir' => $defaultDir,
+        'db-name' => '',
+        'db-host' => '',
+        'db-port' => '',
+        'db-user' => '',
+        'db-pass' => null,
+        'random-passwords' => false,
+        'no-demo' => false,
+        'files-only' => false,
+        'check' => false,
+        'help' => false,
+    ];
+
+    $count = count($argv);
+    for ($i = 1; $i < $count; $i++) {
+        $a = (string) $argv[$i];
+        if (strpos($a, '--') !== 0) {
+            dah_fail('Unknown argument "' . $a . '". Options start with two dashes. Run with --help to see them.');
+        }
+        $a = substr($a, 2);
+        $v = null;
+        if (strpos($a, '=') !== false) {
+            [$k, $v] = explode('=', $a, 2);
+        } else {
+            $k = $a;
+        }
+        if (!array_key_exists($k, $o)) {
+            dah_fail('Unknown option --' . $k . '. Run with --help to see the list.');
+        }
+        if (is_bool($o[$k])) {
+            $o[$k] = true;
+        } else {
+            if ($v === null) {
+                $i++;
+                $v = isset($argv[$i]) ? (string) $argv[$i] : '';
+            }
+            $o[$k] = $v;
+        }
+    }
+
+    $dir = (string) $o['dir'];
+    if (dah_is_windows()) {
+        $dir = str_replace('/', '\\', $dir);
+    }
+    $o['dir'] = rtrim($dir, '\\/');
+    if ($o['dir'] === '') {
+        dah_fail('The project folder (--dir) must not be empty.');
+    }
+
+    // Database settings: what you typed wins, then the project .env, then the Laragon defaults.
+    $env = dah_read_env($o['dir']);
+    $o['db-name'] = $o['db-name'] !== '' ? $o['db-name'] : ($env['DB_DATABASE'] ?? 'Dahiinn_v1');
+    $o['db-host'] = $o['db-host'] !== '' ? $o['db-host'] : ($env['DB_HOST'] ?? '127.0.0.1');
+    $o['db-port'] = $o['db-port'] !== '' ? $o['db-port'] : ($env['DB_PORT'] ?? '3306');
+    $o['db-user'] = $o['db-user'] !== '' ? $o['db-user'] : ($env['DB_USERNAME'] ?? 'root');
+    $o['db-pass'] = $o['db-pass'] !== null ? $o['db-pass'] : ($env['DB_PASSWORD'] ?? '');
+    return $o;
+}
+
+/* Stops unless this folder is a Dahiinn project at version 5.7 or newer. */
+function dah_require_project(string $dir): void
+{
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_fail('There is no Laravel project in ' . $dir . '. This installer upgrades sub-phase 5.7: run Dahiinn_P5_S7_001_LOCKED.php first.');
+    }
+    $m = dah_marker_read($dir);
+    $v = $m['version'] ?? null;
+    if ($v === null) {
+        dah_fail('The project in ' . $dir . ' has no Dahiinn version marker (storage/app/Dahiinn_version.json). Run Dahiinn_P1_S1_001_LOCKED.php first.');
+    }
+    if (version_compare((string) $v, '5.7', '<')) {
+        dah_fail('The project is at version ' . $v . '. This installer needs sub-phase 5.7 (run Dahiinn_P5_S7_001_LOCKED.php first).');
+    }
+    dah_ok('Project found: Dahiinn version ' . $v . ' in ' . $dir);
+}
+
+/* Stops the run if the project already holds a NEWER sub-phase than this installer. */
+function dah_guard_version(string $dir, ?PDO $pdo): void
+{
+    $fileV = dah_marker_read($dir)['version'] ?? null;
+    $dbV = $pdo ? dah_db_marker_read($pdo) : null;
+
+    foreach (['storage/app/Dahiinn_version.json' => $fileV, 'database table dahiinn_meta' => $dbV] as $where => $v) {
+        if ($v !== null && version_compare((string) $v, DAH_VERSION, '>')) {
+            dah_fail('This project is already at Dahiinn version ' . $v . ' (recorded in ' . $where . '). '
+                . 'This installer is version ' . DAH_VERSION . ' and must not run over a newer one. '
+                . 'Use the installer of the newest sub-phase you have.');
+        }
+    }
+    if ($fileV !== null && version_compare((string) $fileV, DAH_VERSION, '=')) {
+        dah_ok('The project is already at version ' . DAH_VERSION . '; the files are refreshed (nothing is lost).');
+    } else {
+        dah_ok('Upgrading from version ' . ($fileV ?? $dbV ?? 'unknown') . ' to ' . DAH_VERSION . '.');
+    }
+}
+
+/* Copies a file that is about to be replaced into storage/app/Dahiinn_backup_<date>/ (once per run and file). */
+function dah_backup(string $path, string $rel): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+    if ($GLOBALS['DAH']['backup_dir'] === null) {
+        $GLOBALS['DAH']['backup_dir'] = dah_dir() . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_backup_P6_S2_' . gmdate('Ymd_His');
+    }
+    $to = $GLOBALS['DAH']['backup_dir'] . DS . str_replace('/', DS, $rel);
+    if (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0777, true) && !is_dir(dirname($to))) {
+        dah_fail('Could not create the backup folder ' . dirname($to));
+    }
+    if (!@copy($path, $to)) {
+        dah_fail('Could not back up ' . $rel . '. Nothing was changed.');
+    }
+    $GLOBALS['DAH']['backup'][] = $rel;
+}
+
+/* ------------------------------------------------------------------ */
+/* Writing application files (with locked IDs, backup and manifest)     */
+/* ------------------------------------------------------------------ */
+
+/* Writes one application file. Adds the locked ID header comment and records the file for the manifest. */
+function dah_put(string $rel, string $content, string $purpose = ''): string
+{
+    $id = sprintf('ID-%04d', ++$GLOBALS['DAH']['counter']);
+    $tag = DAH_TAG . ' ' . $id . ' LOCKED ' . DAH_REVISION;
+    $name = basename($rel);
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+
+    if (substr($name, -10) === '.blade.php') {
+        $content = '{{-- ' . $tag . ' --}}' . "\n" . $content;
+    } elseif ($ext === 'php') {
+        if (strpos($content, '<?php') === 0) {
+            $nl = strpos($content, "\n");
+            $content = ($nl === false)
+                ? $content . "\n// " . $tag . "\n"
+                : substr($content, 0, $nl + 1) . '// ' . $tag . "\n" . substr($content, $nl + 1);
+        }
+    } elseif ($ext === 'css' || $ext === 'js') {
+        $content = '/* ' . $tag . ' */' . "\n" . $content;
+    }
+
+    if ($content === '' || substr($content, -1) !== "\n") {
+        $content .= "\n";
+    }
+
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    $folder = dirname($path);
+    if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
+        dah_fail('Could not create folder ' . $folder);
+    }
+    if (is_file($path)) {
+        $old = (string) file_get_contents($path);
+        // Same text apart from the locked ID line: nothing to back up.
+        $strip = fn (string $t) => preg_replace('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED R\d+/', '', $t);
+        if ($strip($old) !== $strip($content)) {
+            dah_backup($path, $rel);
+        }
+    }
+    if (file_put_contents($path, $content) === false) {
+        dah_fail('Could not write ' . $path);
+    }
+
+    $GLOBALS['DAH']['manifest'][] = ['id' => $id, 'path' => $rel, 'purpose' => $purpose];
+    return $id;
+}
+
+/* ------------------------------------------------------------------ */
+/* Running other programs and PC checks                                 */
+/* ------------------------------------------------------------------ */
+
+function dah_exec(string $cmd, ?string $cwd = null): int
+{
+    $p = @proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return 127;
+    }
+    return proc_close($p);
+}
+
+function dah_capture(string $cmd, ?string $cwd = null): array
+{
+    $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return [127, 'could not start: ' . $cmd];
+    }
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $code = proc_close($p);
+    return [$code, trim((string) $out)];
+}
+
+function dah_required_extensions(): array
+{
+    return [
+        'mbstring', 'openssl', 'pdo_mysql', 'fileinfo', 'curl', 'zip', 'gd', 'intl', 'bcmath',
+        'xmlreader', 'xmlwriter', 'simplexml', 'zlib', 'iconv',
+        'ctype', 'tokenizer', 'json', 'dom', 'libxml',
+    ];
+}
+
+function dah_check_environment(): void
+{
+    dah_head('Checking your PC');
+
+    if (!function_exists('proc_open')) {
+        dah_fail('The PHP function proc_open is disabled in php.ini (disable_functions). The installer needs it to run Composer.');
+    }
+
+    if (version_compare(PHP_VERSION, '8.2.0', '<')) {
+        dah_fail('PHP ' . PHP_VERSION . ' is too old. Dahiinn needs PHP 8.2 or newer. In Laragon: right-click the Laragon window > PHP > choose a newer version, then open a NEW Laragon Terminal.');
+    }
+    dah_ok('PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')');
+
+    $missing = [];
+    foreach (dah_required_extensions() as $ext) {
+        if (!extension_loaded($ext)) {
+            $missing[] = $ext;
+        }
+    }
+    if ($missing) {
+        dah_say('  [FAIL] These PHP extensions are not enabled: ' . implode(', ', $missing));
+        dah_say();
+        dah_say('  How to enable them in Laragon (no file editing needed):');
+        dah_say('    1. Right-click the Laragon window (or click the menu button).');
+        dah_say('    2. Choose  PHP  >  Extensions.');
+        dah_say('    3. Click each missing name above so that it gets a tick.');
+        dah_say('    4. Laragon restarts its services by itself. Close this terminal,');
+        dah_say('       open a NEW Laragon Terminal, go to the folder again and re-run the installer.');
+        $ini = php_ini_loaded_file();
+        if ($ini) {
+            dah_say('  (Your active php.ini is: ' . $ini . ')');
+        }
+        exit(1);
+    }
+    dah_ok('All ' . count(dah_required_extensions()) . ' required PHP extensions are enabled.');
+
+    putenv('COMPOSER_MEMORY_LIMIT=-1');
+    putenv('COMPOSER_NO_INTERACTION=1');
+    putenv('COMPOSER_ALLOW_SUPERUSER=1');
+}
+
+function dah_db_connect(array $o, ?string $db = null): PDO
+{
+    $dsn = 'mysql:host=' . $o['db-host'] . ';port=' . $o['db-port'] . ($db !== null ? ';dbname=' . $db : '') . ';charset=utf8mb4';
+    return new PDO($dsn, (string) $o['db-user'], (string) $o['db-pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Version markers (file + database)                                    */
+/* ------------------------------------------------------------------ */
+
+function dah_marker_path(string $dir): string
+{
+    return $dir . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_version.json';
+}
+
+function dah_marker_read(string $dir): ?array
+{
+    $p = dah_marker_path($dir);
+    if (!is_file($p)) {
+        return null;
+    }
+    $j = json_decode((string) file_get_contents($p), true);
+    return is_array($j) ? $j : null;
+}
+
+function dah_marker_write(string $dir): void
+{
+    $p = dah_marker_path($dir);
+    if (!is_dir(dirname($p))) {
+        @mkdir(dirname($p), 0777, true);
+    }
+    $old = dah_marker_read($dir);
+    $data = [
+        'product' => DAH_PRODUCT,
+        'version' => DAH_VERSION,
+        'phase' => DAH_PHASE,
+        'subphase' => DAH_SUB,
+        'revision' => DAH_REVISION,
+        'installer' => DAH_INSTALLER_FILE,
+        'first_installed_utc' => $old['first_installed_utc'] ?? gmdate('c'),
+        'installed_at_utc' => gmdate('c'),
+    ];
+    file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+}
+
+function dah_db_marker_table(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS dahiinn_meta ('
+        . 'meta_key VARCHAR(100) NOT NULL PRIMARY KEY, '
+        . 'meta_value TEXT NULL, '
+        . 'updated_at DATETIME NULL'
+        . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function dah_db_marker_read(PDO $pdo): ?string
+{
+    try {
+        $st = $pdo->prepare('SELECT meta_value FROM dahiinn_meta WHERE meta_key = ?');
+        $st->execute(['version']);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string) $v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+function dah_db_marker_write(PDO $pdo): void
+{
+    dah_db_marker_table($pdo);
+    $st = $pdo->prepare(
+        'INSERT INTO dahiinn_meta (meta_key, meta_value, updated_at) VALUES (?, ?, UTC_TIMESTAMP()) '
+        . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = UTC_TIMESTAMP()'
+    );
+    $st->execute(['version', DAH_VERSION]);
+}
+
+/* ------------------------------------------------------------------ */
+/* --check : php -l on every generated PHP file, routes, views          */
+/* ------------------------------------------------------------------ */
+
+function dah_collect_generated(string $dir): array
+{
+    $found = [];
+    foreach (['app', 'routes', 'database', 'resources', 'config', 'bootstrap', 'public'] as $top) {
+        $base = $dir . DS . $top;
+        if (!is_dir($base)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            if (!in_array(strtolower($f->getExtension()), ['php', 'js', 'css'], true)) {
+                continue;
+            }
+            $fh = @fopen($f->getPathname(), 'rb');
+            if (!$fh) {
+                continue;
+            }
+            $head = (string) fread($fh, 400);
+            fclose($fh);
+            if (preg_match('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED/', $head) === 1) {
+                $found[] = $f->getPathname();
+            }
+        }
+    }
+    sort($found);
+    return $found;
+}
+
+function dah_run_check(string $dir): int
+{
+    dah_head('Check: PHP syntax, route names, view references, duplicate paths');
+
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_warn('No Laravel project found in ' . $dir . ' yet. Run the installer once (without --check) first.');
+        return 1;
+    }
+
+    $errors = 0;
+    $files = dah_collect_generated($dir);
+    dah_say('  Generated files found: ' . count($files));
+
+    $php = dah_q(PHP_BINARY);
+    $linted = 0;
+    $routeRefs = [];
+    $viewRefs = [];
+    $bladePairs = ['if' => 'endif', 'foreach' => 'endforeach', 'forelse' => 'endforelse', 'isset' => 'endisset'];
+
+    foreach ($files as $f) {
+        $rel = dah_rel($dir, $f);
+        $isBlade = substr($f, -10) === '.blade.php';
+        $isPhp = substr($f, -4) === '.php';
+        $src = (string) file_get_contents($f);
+
+        if ($isPhp && !$isBlade) {
+            [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+            $linted++;
+            if ($c !== 0) {
+                $errors++;
+                dah_say('  [FAIL] syntax: ' . $rel);
+                dah_say('         ' . str_replace("\n", "\n         ", $out));
+            }
+        }
+
+        if ($isBlade) {
+            foreach ($bladePairs as $open => $close) {
+                $o = preg_match_all('/@' . $open . '\s*\(/', $src);
+                $cl = preg_match_all('/@' . $close . '\b/', $src);
+                if ($o !== $cl) {
+                    $errors++;
+                    dah_say('  [FAIL] blade: ' . $rel . ' has ' . $o . ' @' . $open . ' but ' . $cl . ' @' . $close);
+                }
+            }
+        }
+
+        if ($isPhp) {
+            if (preg_match_all('/\broute\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $routeRefs[$n] = $routeRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/\bview\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/@(?:extends|include|includeIf)\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+        }
+    }
+    dah_ok('php -l run on ' . $linted . ' generated PHP files.');
+
+    /* Views referenced must exist */
+    $missingViews = 0;
+    foreach ($viewRefs as $name => $where) {
+        $file = $dir . DS . 'resources' . DS . 'views' . DS . str_replace('.', DS, $name) . '.blade.php';
+        if (!is_file($file)) {
+            $missingViews++;
+            $errors++;
+            dah_say('  [FAIL] view "' . $name . '" (used in ' . $where . ') does not exist.');
+        }
+    }
+    dah_ok(count($viewRefs) . ' view references checked, ' . $missingViews . ' missing.');
+
+    /* Routes */
+    [$c, $out] = dah_capture($php . ' artisan route:list --json', $dir);
+    $rows = null;
+    if ($c === 0) {
+        $start = strpos($out, '[');
+        $rows = json_decode($start === false ? $out : substr($out, $start), true);
+    }
+    if (!is_array($rows)) {
+        $errors++;
+        dah_say('  [FAIL] php artisan route:list did not work. Output:');
+        dah_say('         ' . str_replace("\n", "\n         ", substr($out, 0, 1500)));
+    } else {
+        $names = [];
+        $seen = [];
+        $dups = 0;
+        foreach ($rows as $r) {
+            if (!empty($r['name'])) {
+                $names[(string) $r['name']] = true;
+            }
+            foreach (explode('|', (string) ($r['method'] ?? '')) as $method) {
+                if ($method === 'HEAD' || $method === '') {
+                    continue;
+                }
+                $key = $method . ' /' . ltrim((string) ($r['uri'] ?? ''), '/');
+                if (isset($seen[$key])) {
+                    $dups++;
+                    $errors++;
+                    dah_say('  [FAIL] duplicate path: ' . $key);
+                }
+                $seen[$key] = true;
+            }
+        }
+        ksort($names);
+        dah_ok(count($rows) . ' routes registered, ' . count($names) . ' named, ' . $dups . ' duplicate paths.');
+        dah_say('  Route names:');
+        foreach (array_keys($names) as $n) {
+            dah_say('    ' . $n);
+        }
+        $missingRoutes = 0;
+        foreach ($routeRefs as $n => $where) {
+            if (substr((string) $n, -1) === '.') {
+                continue; /* the name is finished in code: not checkable here */
+            }
+            if (!isset($names[$n])) {
+                $missingRoutes++;
+                $errors++;
+                dah_say('  [FAIL] route name "' . $n . '" (used in ' . $where . ') is not defined.');
+            }
+        }
+        dah_ok(count($routeRefs) . ' route-name references checked, ' . $missingRoutes . ' undefined.');
+    }
+
+    dah_say();
+    if ($errors === 0) {
+        dah_say('  CHECK RESULT: PASS (no problems found)');
+        return 0;
+    }
+    dah_say('  CHECK RESULT: FAIL (' . $errors . ' problem(s) above). Paste this screen to me.');
+    return 1;
+}
+
+
+/* ====================================================================== */
+
+/* ====================================================================== */
+/* PART 1 of 3 - (Dahiinn P6.S2) services, controllers, registers */
+/* ====================================================================== */
+
+function dah_files_code(): void
+{
+    dah_put('database/migrations/2026_11_22_100100_create_dahiinn_network_tables.php', <<<'ST_EOF'
+<?php
+
+// Dahiinn P6.S2 - tables of Network & Referrals: payments, wallet, payouts, tasks and points.
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (!Schema::hasColumn('hotel_accounts', 'referral_code')) {
+            Schema::table('hotel_accounts', function (Blueprint $t) {
+                $t->string('referral_code', 20)->nullable()->unique();
+            });
+        }
+        if (!Schema::hasColumn('partner_networks', 'invite_code')) {
+            Schema::table('partner_networks', function (Blueprint $t) {
+                $t->string('invite_code', 20)->nullable()->unique();
+            });
+        }
+
+        if (!Schema::hasTable('subscription_payments')) {
+            Schema::create('subscription_payments', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id')->index();
+                $t->unsignedBigInteger('amount_minor');
+                $t->char('currency_code', 3);
+                $t->date('paid_on');
+                $t->string('reference', 60)->nullable()->unique();
+                $t->string('note', 190)->nullable();
+                $t->uuid('recorded_by')->nullable();
+                $t->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('wallet_entries')) {
+            Schema::create('wallet_entries', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->string('owner_type', 10);                 // account | network
+                $t->uuid('owner_id');
+                $t->string('kind', 20);                       // referral | network | payout | adjustment
+                $t->bigInteger('amount_minor');               // signed: credits are positive, payouts negative
+                $t->char('currency_code', 3);
+                $t->uuid('source_account_id')->nullable();
+                $t->uuid('payment_id')->nullable();
+                $t->string('note', 190)->nullable();
+                $t->uuid('created_by')->nullable();
+                $t->timestamp('created_at')->nullable();
+                $t->index(['owner_type', 'owner_id']);
+                $t->unique(['payment_id', 'owner_type', 'owner_id', 'kind'], 'wallet_one_credit_per_payment');
+            });
+        }
+
+        if (!Schema::hasTable('payout_requests')) {
+            Schema::create('payout_requests', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->string('owner_type', 10);
+                $t->uuid('owner_id');
+                $t->unsignedBigInteger('amount_minor');
+                $t->char('currency_code', 3);
+                $t->string('method', 190);
+                $t->string('status', 12)->default('requested'); // requested | paid | rejected | cancelled
+                $t->uuid('requested_by')->nullable();
+                $t->timestamp('requested_at')->nullable();
+                $t->uuid('decided_by')->nullable();
+                $t->timestamp('decided_at')->nullable();
+                $t->string('decision_note', 190)->nullable();
+                $t->uuid('entry_id')->nullable();
+                $t->index(['owner_type', 'owner_id']);
+                $t->index('status');
+            });
+        }
+
+        if (!Schema::hasTable('network_tasks')) {
+            Schema::create('network_tasks', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->string('code', 40)->unique();
+                $t->string('title', 150);
+                $t->string('description', 300)->nullable();
+                $t->unsignedInteger('points')->default(0);
+                $t->boolean('is_active')->default(true);
+                $t->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('task_awards')) {
+            Schema::create('task_awards', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('task_id')->index();
+                $t->uuid('hotel_account_id')->index();
+                $t->unsignedInteger('points');
+                $t->date('awarded_on');
+                $t->string('note', 190)->nullable();
+                $t->uuid('awarded_by')->nullable();
+                $t->timestamps();
+                $t->unique(['task_id', 'hotel_account_id']);
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        foreach (['task_awards', 'network_tasks', 'payout_requests', 'wallet_entries', 'subscription_payments'] as $table) {
+            Schema::dropIfExists($table);
+        }
+    }
+};
+ST_EOF, 'Database: new tables for payments, wallet, payout requests, tasks and points; referral and invitation codes');
+
+    dah_put('app/Services/NetworkService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Support\Money;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Network & Referrals (sub-phase 6.2).
+ *  - Referral: a hotel account has a code. A hotel registered through it has referred_by_account_id; the referrer earns the platform's
+ *    referral percent (default 20%) of every subscription payment of that hotel.
+ *  - Network: a Network Admin's hotels have partner_network_id; he earns the network percent (default 1%) of their payments.
+ *  - Payments are recorded by the Platform Owner (the real payment flow of 6.3 will call recordPayment). One payment is credited once.
+ *  - Wallet: a ledger per owner (account or network) and currency. Balance = the sum of its entries. A payout request reserves its amount;
+ *    "paid" writes the negative entry.
+ *  - Tasks and points: the Platform Owner defines tasks and awards them to hotels. Points are only a score.
+ * Every read and write names the owner explicitly (plain DB queries): nobody can read another account's wallet.
+ */
+class NetworkService
+{
+    public function fail(string $message): never
+    {
+        throw new \InvalidArgumentException($message);
+    }
+
+    private function now(): string
+    {
+        return now()->utc()->format('Y-m-d H:i:s');
+    }
+
+    private function percentBp(string $key, $default): int
+    {
+        $v = app(SettingsResolver::class)->get($key, $default);
+        return max(0, min(10000, (int) round(((float) $v) * 100)));
+    }
+
+    public function referralPercent(): string
+    {
+        return rtrim(rtrim(number_format($this->percentBp('referral.percent', 20) / 100, 2, '.', ''), '0'), '.');
+    }
+
+    public function networkPercent(): string
+    {
+        return rtrim(rtrim(number_format($this->percentBp('network.earning_percent', 1) / 100, 2, '.', ''), '0'), '.');
+    }
+
+    /* ============================== accounts and codes ============================== */
+
+    public function account(?string $id): ?object
+    {
+        return $id ? DB::table('hotel_accounts')->whereNull('deleted_at')->where('id', $id)->first() : null;
+    }
+
+    public function network(?string $id): ?object
+    {
+        return $id ? DB::table('partner_networks')->whereNull('deleted_at')->where('id', $id)->first() : null;
+    }
+
+    private function newCode(string $table, string $column, string $prefix): string
+    {
+        for ($i = 0; $i < 20; $i++) {
+            $code = $prefix . strtoupper(Str::random(8));
+            if (!DB::table($table)->where($column, $code)->exists()) {
+                return $code;
+            }
+        }
+        $this->fail('A code could not be made. Try again.');
+    }
+
+    public function referralCode(string $accountId): string
+    {
+        $a = $this->account($accountId);
+        if (!$a) {
+            $this->fail('This hotel account does not exist.');
+        }
+        if (!empty($a->referral_code)) {
+            return (string) $a->referral_code;
+        }
+        $code = $this->newCode('hotel_accounts', 'referral_code', 'DH');
+        DB::table('hotel_accounts')->where('id', $accountId)->update(['referral_code' => $code]);
+        return $code;
+    }
+
+    public function inviteCode(string $networkId): string
+    {
+        $n = $this->network($networkId);
+        if (!$n) {
+            $this->fail('This network does not exist.');
+        }
+        if (!empty($n->invite_code)) {
+            return (string) $n->invite_code;
+        }
+        $code = $this->newCode('partner_networks', 'invite_code', 'NW');
+        DB::table('partner_networks')->where('id', $networkId)->update(['invite_code' => $code]);
+        return $code;
+    }
+
+    public function link(string $code, string $param = 'ref'): string
+    {
+        return rtrim((string) url('/register'), '/') . '?' . $param . '=' . $code;
+    }
+
+    /** Is a payment already recorded for this hotel? Then its referrer and network are locked. */
+    private function hasPayments(string $accountId): bool
+    {
+        return DB::table('subscription_payments')->where('hotel_account_id', $accountId)->exists();
+    }
+
+    /** The Platform Owner links a hotel to the referrer whose code was used at registration (blank code removes the link). */
+    public function setReferrer(string $accountId, ?string $code): void
+    {
+        $a = $this->account($accountId);
+        if (!$a) {
+            $this->fail('This hotel account does not exist.');
+        }
+        if ($this->hasPayments($accountId)) {
+            $this->fail('This hotel already has a payment recorded: its referrer cannot be changed.');
+        }
+        $code = strtoupper(trim((string) $code));
+        if ($code === '') {
+            DB::table('hotel_accounts')->where('id', $accountId)->update(['referred_by_account_id' => null]);
+            return;
+        }
+        $r = DB::table('hotel_accounts')->whereNull('deleted_at')->where('referral_code', $code)->first();
+        if (!$r) {
+            $this->fail('No hotel has the referral code ' . $code . '.');
+        }
+        if ((string) $r->id === $accountId) {
+            $this->fail('A hotel cannot refer itself.');
+        }
+        $walk = $r;
+        for ($i = 0; $i < 20 && $walk; $i++) {
+            if ((string) ($walk->referred_by_account_id ?? '') === $accountId) {
+                $this->fail('This would make a circle: that hotel was itself referred by this one.');
+            }
+            $walk = $this->account($walk->referred_by_account_id ?? null);
+        }
+        DB::table('hotel_accounts')->where('id', $accountId)->update(['referred_by_account_id' => (string) $r->id]);
+    }
+
+    public function setNetwork(string $accountId, ?string $code): void
+    {
+        $a = $this->account($accountId);
+        if (!$a) {
+            $this->fail('This hotel account does not exist.');
+        }
+        if ($this->hasPayments($accountId)) {
+            $this->fail('This hotel already has a payment recorded: its network cannot be changed.');
+        }
+        $code = strtoupper(trim((string) $code));
+        if ($code === '') {
+            DB::table('hotel_accounts')->where('id', $accountId)->update(['partner_network_id' => null]);
+            return;
+        }
+        $n = DB::table('partner_networks')->whereNull('deleted_at')->where('invite_code', $code)->first();
+        if (!$n) {
+            $this->fail('No network has the invitation code ' . $code . '.');
+        }
+        DB::table('hotel_accounts')->where('id', $accountId)->update(['partner_network_id' => (string) $n->id]);
+    }
+
+    /* ============================== payments and earnings ============================== */
+
+    /**
+     * Records a paid subscription payment of a hotel and credits the referrer and the Network Admin. One payment is credited once.
+     * @return array{payment:string,referral:int,network:int}
+     */
+    public function recordPayment(string $accountId, string $amount, string $currency, string $paidOn, ?string $reference, ?string $note, ?string $by = null): array
+    {
+        $a = $this->account($accountId);
+        if (!$a) {
+            $this->fail('Choose the hotel.');
+        }
+        $currency = strtoupper(trim($currency));
+        if (!preg_match('/^[A-Z]{3}$/', $currency)) {
+            $this->fail('Write the currency as 3 letters, like USD.');
+        }
+        try {
+            $minor = Money::toMinor($amount, $currency);
+        } catch (\InvalidArgumentException $e) {
+            $this->fail('Write the amount like 120.00.');
+        }
+        if ($minor <= 0) {
+            $this->fail('The amount must be above zero.');
+        }
+        $d = \DateTimeImmutable::createFromFormat('Y-m-d', $paidOn);
+        if (!$d || $d->format('Y-m-d') !== $paidOn) {
+            $this->fail('Write the date as year-month-day.');
+        }
+        if ($paidOn > now()->utc()->addDay()->format('Y-m-d')) {
+            $this->fail('A payment cannot be dated in the future.');
+        }
+        $reference = trim((string) $reference);
+        if ($reference !== '' && DB::table('subscription_payments')->where('reference', $reference)->exists()) {
+            $this->fail('A payment with this reference is already recorded.');
+        }
+
+        return DB::transaction(function () use ($a, $accountId, $minor, $currency, $paidOn, $reference, $note, $by) {
+            $pid = (string) Str::uuid();
+            DB::table('subscription_payments')->insert([
+                'id' => $pid, 'hotel_account_id' => $accountId, 'amount_minor' => $minor, 'currency_code' => $currency, 'paid_on' => $paidOn,
+                'reference' => $reference !== '' ? $reference : null, 'note' => mb_substr(trim((string) $note), 0, 190) ?: null,
+                'recorded_by' => $by, 'created_at' => $this->now(), 'updated_at' => $this->now(),
+            ]);
+            $out = ['payment' => $pid, 'referral' => 0, 'network' => 0];
+
+            $ref = $this->account($a->referred_by_account_id ?? null);
+            $bp = $this->percentBp('referral.percent', 20);
+            $amt = intdiv($minor * $bp, 10000);
+            if ($ref && $amt > 0) {
+                $this->credit('account', (string) $ref->id, 'referral', $amt, $currency, $accountId, $pid, 'Referral reward: ' . $a->name, $by);
+                $out['referral'] = $amt;
+            }
+
+            $net = $this->network($a->partner_network_id ?? null);
+            $bp = $this->percentBp('network.earning_percent', 1);
+            $amt = intdiv($minor * $bp, 10000);
+            if ($net && ($net->status ?? 'active') === 'active' && $amt > 0) {
+                $this->credit('network', (string) $net->id, 'network', $amt, $currency, $accountId, $pid, 'Network earning: ' . $a->name, $by);
+                $out['network'] = $amt;
+            }
+            return $out;
+        });
+    }
+
+    private function credit(string $type, string $ownerId, string $kind, int $minor, string $currency, ?string $source, ?string $paymentId, string $note, ?string $by): void
+    {
+        DB::table('wallet_entries')->insert([
+            'id' => (string) Str::uuid(), 'owner_type' => $type, 'owner_id' => $ownerId, 'kind' => $kind, 'amount_minor' => $minor,
+            'currency_code' => $currency, 'source_account_id' => $source, 'payment_id' => $paymentId,
+            'note' => mb_substr($note, 0, 190), 'created_by' => $by, 'created_at' => $this->now(),
+        ]);
+    }
+
+    /** Payments of the hotels a referrer referred, or of the hotels of a network: one row per hotel with the earning. */
+    public function hotelsOf(string $type, string $ownerId): array
+    {
+        $q = DB::table('hotel_accounts as h')->leftJoin('plans as p', 'p.id', '=', 'h.plan_id')->whereNull('h.deleted_at');
+        $q = $type === 'account' ? $q->where('h.referred_by_account_id', $ownerId) : $q->where('h.partner_network_id', $ownerId);
+        $kind = $type === 'account' ? 'referral' : 'network';
+        $rows = [];
+        foreach ($q->orderBy('h.name')->get(['h.id', 'h.name', 'h.status', 'h.created_at', 'p.name as plan']) as $h) {
+            $paid = [];
+            foreach (DB::table('subscription_payments')->where('hotel_account_id', $h->id)->get() as $p) {
+                $paid[$p->currency_code] = ($paid[$p->currency_code] ?? 0) + (int) $p->amount_minor;
+            }
+            $earned = [];
+            foreach (DB::table('wallet_entries')->where('owner_type', $type)->where('owner_id', $ownerId)->where('kind', $kind)->where('source_account_id', $h->id)->get() as $e) {
+                $earned[$e->currency_code] = ($earned[$e->currency_code] ?? 0) + (int) $e->amount_minor;
+            }
+            $rows[] = ['id' => (string) $h->id, 'name' => (string) $h->name, 'status' => (string) $h->status, 'plan' => (string) ($h->plan ?? ''), 'since' => (string) $h->created_at, 'paid' => $paid, 'earned' => $earned];
+        }
+        return $rows;
+    }
+
+    /* ============================== wallet and payouts ============================== */
+
+    /** @return array<string,int> currency => balance */
+    public function balances(string $type, string $ownerId): array
+    {
+        $out = [];
+        foreach (DB::table('wallet_entries')->where('owner_type', $type)->where('owner_id', $ownerId)->get(['currency_code', 'amount_minor']) as $e) {
+            $out[$e->currency_code] = ($out[$e->currency_code] ?? 0) + (int) $e->amount_minor;
+        }
+        ksort($out);
+        return $out;
+    }
+
+    public function balance(string $type, string $ownerId, string $currency): int
+    {
+        return $this->balances($type, $ownerId)[strtoupper($currency)] ?? 0;
+    }
+
+    public function reserved(string $type, string $ownerId, string $currency): int
+    {
+        return (int) DB::table('payout_requests')->where('owner_type', $type)->where('owner_id', $ownerId)->where('currency_code', strtoupper($currency))->where('status', 'requested')->sum('amount_minor');
+    }
+
+    public function available(string $type, string $ownerId, string $currency): int
+    {
+        return $this->balance($type, $ownerId, $currency) - $this->reserved($type, $ownerId, $currency);
+    }
+
+    public function ledger(string $type, string $ownerId, int $limit = 100): array
+    {
+        return DB::table('wallet_entries')->where('owner_type', $type)->where('owner_id', $ownerId)->orderByDesc('created_at')->orderByDesc('id')->limit($limit)->get()->all();
+    }
+
+    public function requestPayout(string $type, string $ownerId, string $amount, string $currency, ?string $method, ?string $by): string
+    {
+        $currency = strtoupper(trim($currency));
+        if (!preg_match('/^[A-Z]{3}$/', $currency)) {
+            $this->fail('Write the currency as 3 letters, like USD.');
+        }
+        try {
+            $minor = Money::toMinor($amount, $currency);
+        } catch (\InvalidArgumentException $e) {
+            $this->fail('Write the amount like 50.00.');
+        }
+        if ($minor <= 0) {
+            $this->fail('The amount must be above zero.');
+        }
+        $method = trim((string) $method);
+        if ($method === '') {
+            $this->fail('Write where the money should be sent (bank account or other details).');
+        }
+        if (mb_strlen($method) > 190) {
+            $this->fail('The payment details can have at most 190 characters.');
+        }
+        $avail = $this->available($type, $ownerId, $currency);
+        if ($minor > $avail) {
+            $this->fail('You can ask for at most ' . Money::format(max(0, $avail), $currency) . ' now (balance minus requests that wait).');
+        }
+        $id = (string) Str::uuid();
+        DB::table('payout_requests')->insert([
+            'id' => $id, 'owner_type' => $type, 'owner_id' => $ownerId, 'amount_minor' => $minor, 'currency_code' => $currency,
+            'method' => $method, 'status' => 'requested', 'requested_by' => $by, 'requested_at' => $this->now(),
+        ]);
+        return $id;
+    }
+
+    public function payoutOf(string $id): ?object
+    {
+        return DB::table('payout_requests')->where('id', $id)->first();
+    }
+
+    public function payoutCancel(string $id, string $type, string $ownerId, ?string $by): void
+    {
+        $p = $this->payoutOf($id);
+        if (!$p || $p->owner_type !== $type || (string) $p->owner_id !== $ownerId) {
+            $this->fail('This request was not found.');
+        }
+        if ($p->status !== 'requested') {
+            $this->fail('Only a request that waits can be cancelled.');
+        }
+        DB::table('payout_requests')->where('id', $id)->update(['status' => 'cancelled', 'decided_by' => $by, 'decided_at' => $this->now(), 'decision_note' => 'Cancelled by the requester']);
+    }
+
+    public function payoutPay(string $id, ?string $note, ?string $by): void
+    {
+        DB::transaction(function () use ($id, $note, $by) {
+            $p = DB::table('payout_requests')->where('id', $id)->lockForUpdate()->first();
+            if (!$p) {
+                $this->fail('This request was not found.');
+            }
+            if ($p->status !== 'requested') {
+                $this->fail('This request is already ' . $p->status . '.');
+            }
+            if ($this->balance($p->owner_type, (string) $p->owner_id, (string) $p->currency_code) < (int) $p->amount_minor) {
+                $this->fail('The balance is lower than the request: it cannot be paid.');
+            }
+            $eid = (string) Str::uuid();
+            DB::table('wallet_entries')->insert([
+                'id' => $eid, 'owner_type' => $p->owner_type, 'owner_id' => $p->owner_id, 'kind' => 'payout', 'amount_minor' => -((int) $p->amount_minor),
+                'currency_code' => $p->currency_code, 'source_account_id' => null, 'payment_id' => null,
+                'note' => mb_substr('Payout paid' . (trim((string) $note) !== '' ? ': ' . trim((string) $note) : ''), 0, 190), 'created_by' => $by, 'created_at' => $this->now(),
+            ]);
+            DB::table('payout_requests')->where('id', $id)->update(['status' => 'paid', 'decided_by' => $by, 'decided_at' => $this->now(), 'decision_note' => mb_substr(trim((string) $note), 0, 190) ?: null, 'entry_id' => $eid]);
+        });
+    }
+
+    public function payoutReject(string $id, ?string $reason, ?string $by): void
+    {
+        $p = $this->payoutOf($id);
+        if (!$p) {
+            $this->fail('This request was not found.');
+        }
+        if ($p->status !== 'requested') {
+            $this->fail('This request is already ' . $p->status . '.');
+        }
+        if (trim((string) $reason) === '') {
+            $this->fail('Write the reason for rejecting.');
+        }
+        DB::table('payout_requests')->where('id', $id)->update(['status' => 'rejected', 'decided_by' => $by, 'decided_at' => $this->now(), 'decision_note' => mb_substr(trim((string) $reason), 0, 190)]);
+    }
+
+    public function payoutsOf(string $type, string $ownerId): array
+    {
+        return DB::table('payout_requests')->where('owner_type', $type)->where('owner_id', $ownerId)->orderByDesc('requested_at')->get()->all();
+    }
+
+    /* ============================== tasks and points ============================== */
+
+    public function taskSave(string $code, string $title, string $points, ?string $description): string
+    {
+        $code = strtolower(trim($code));
+        if (!preg_match('/^[a-z0-9_]{3,40}$/', $code)) {
+            $this->fail('The task code has 3 to 40 small letters, digits or _.');
+        }
+        if (trim($title) === '' || mb_strlen(trim($title)) > 150) {
+            $this->fail('Write the task title (up to 150 characters).');
+        }
+        if (!ctype_digit(trim($points)) || (int) $points < 1 || (int) $points > 100000) {
+            $this->fail('Write the points from 1 to 100000.');
+        }
+        if (DB::table('network_tasks')->where('code', $code)->exists()) {
+            $this->fail('A task with this code exists already.');
+        }
+        $id = (string) Str::uuid();
+        DB::table('network_tasks')->insert(['id' => $id, 'code' => $code, 'title' => trim($title), 'description' => mb_substr(trim((string) $description), 0, 300) ?: null, 'points' => (int) $points, 'is_active' => 1, 'created_at' => $this->now(), 'updated_at' => $this->now()]);
+        return $id;
+    }
+
+    public function taskToggle(string $id): void
+    {
+        $t = DB::table('network_tasks')->where('id', $id)->first();
+        if (!$t) {
+            $this->fail('This task was not found.');
+        }
+        DB::table('network_tasks')->where('id', $id)->update(['is_active' => $t->is_active ? 0 : 1, 'updated_at' => $this->now()]);
+    }
+
+    public function taskAward(string $taskId, string $accountId, ?string $note, ?string $by): void
+    {
+        $t = DB::table('network_tasks')->where('id', $taskId)->first();
+        if (!$t) {
+            $this->fail('Choose the task.');
+        }
+        if (!$t->is_active) {
+            $this->fail('This task is switched off.');
+        }
+        if (!$this->account($accountId)) {
+            $this->fail('Choose the hotel.');
+        }
+        if (DB::table('task_awards')->where('task_id', $taskId)->where('hotel_account_id', $accountId)->exists()) {
+            $this->fail('This hotel already has the points of this task.');
+        }
+        DB::table('task_awards')->insert(['id' => (string) Str::uuid(), 'task_id' => $taskId, 'hotel_account_id' => $accountId, 'points' => (int) $t->points, 'awarded_on' => now()->utc()->format('Y-m-d'), 'note' => mb_substr(trim((string) $note), 0, 190) ?: null, 'awarded_by' => $by, 'created_at' => $this->now(), 'updated_at' => $this->now()]);
+    }
+
+    public function points(string $accountId): int
+    {
+        return (int) DB::table('task_awards')->where('hotel_account_id', $accountId)->sum('points');
+    }
+
+    /** All active tasks with the day this hotel got them, if it did. */
+    public function tasksFor(string $accountId): array
+    {
+        $awards = DB::table('task_awards')->where('hotel_account_id', $accountId)->get()->keyBy('task_id');
+        $out = [];
+        foreach (DB::table('network_tasks')->where('is_active', 1)->orderByDesc('points')->orderBy('title')->get() as $t) {
+            $out[] = ['title' => (string) $t->title, 'description' => (string) ($t->description ?? ''), 'points' => (int) $t->points, 'done_on' => isset($awards[$t->id]) ? (string) $awards[$t->id]->awarded_on : ''];
+        }
+        return $out;
+    }
+
+    /* ============================== dashboard ============================== */
+
+    /** @return array{hotels:int,points:int,pending:int,balance:string} */
+    public function facts(string $type, string $ownerId): array
+    {
+        $bal = [];
+        foreach ($this->balances($type, $ownerId) as $c => $m) {
+            $bal[] = Money::format($m, $c);
+        }
+        return [
+            'hotels' => count($this->hotelsOf($type, $ownerId)),
+            'points' => $type === 'account' ? $this->points($ownerId) : 0,
+            'pending' => (int) DB::table('payout_requests')->where('owner_type', $type)->where('owner_id', $ownerId)->where('status', 'requested')->count(),
+            'balance' => $bal === [] ? '0.00' : implode(', ', $bal),
+        ];
+    }
+}
+ST_EOF, 'Service: the rules of referrals, subscription payments, wallet, payouts, tasks and points');
+
+    dah_put('app/Http/Controllers/NetworkController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\FeatureService;
+use App\Services\NetworkService;
+use App\Services\PermissionService;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * Pages of Network & Referrals for a hotel owner (his own link, hotels, earnings, wallet, payouts, points)
+ * and for a Network Admin (his network's hotels, earnings, wallet, payouts). Every query names the owner.
+ */
+class NetworkController extends Controller
+{
+    public function __construct(private NetworkService $svc)
+    {
+    }
+
+    /** @return array{0:string,1:string} [type, owner id] */
+    private function viewer(): array
+    {
+        $u = Auth::user();
+        $acc = app(TenantContext::class)->accountId();
+        if ($acc !== null) {
+            return ['account', (string) $acc];
+        }
+        if (($u->scope ?? '') === 'network' && !empty($u->partner_network_id)) {
+            return ['network', (string) $u->partner_network_id];
+        }
+        abort(403, 'Open a hotel workspace first.');
+    }
+
+    private function gate(string $feature, string $action): array
+    {
+        $u = Auth::user();
+        [$type, $id] = $this->viewer();
+        if ($type === 'account') {
+            if (app(FeatureService::class)->denial($u, 'network', 'network.' . $feature) !== null) {
+                abort(403, 'This section is switched off in Settings, not in the plan, or not allowed for your role.');
+            }
+            if (!app(PermissionService::class)->can($u, 'mod_network', $action)) {
+                abort(403, 'You do not have permission for this action.');
+            }
+        }
+        return [$type, $id];
+    }
+
+    private function name(string $type, string $id): string
+    {
+        $o = $type === 'account' ? $this->svc->account($id) : $this->svc->network($id);
+        return (string) ($o->name ?? '');
+    }
+
+    public function links()
+    {
+        [$type, $id] = $this->gate('invitation_links', 'view');
+        $code = $type === 'account' ? $this->svc->referralCode($id) : $this->svc->inviteCode($id);
+        return view('network.links', [
+            'type' => $type, 'owner' => $this->name($type, $id), 'code' => $code,
+            'link' => $this->svc->link($code, $type === 'account' ? 'ref' : 'net'),
+            'percent' => $type === 'account' ? $this->svc->referralPercent() : $this->svc->networkPercent(),
+            'count' => count($this->svc->hotelsOf($type, $id)),
+        ]);
+    }
+
+    public function tasks()
+    {
+        [$type, $id] = $this->gate('tasks_points', 'view');
+        if ($type !== 'account') {
+            return redirect()->route('network.links')->with('warn', 'Tasks and points are for hotels, not for a Network Admin.');
+        }
+        return view('network.tasks', ['tasks' => $this->svc->tasksFor($id), 'points' => $this->svc->points($id), 'owner' => $this->name($type, $id)]);
+    }
+
+    public function hotels()
+    {
+        [$type, $id] = $this->gate('my_hotels', 'view');
+        return view('network.hotels', ['type' => $type, 'rows' => $this->svc->hotelsOf($type, $id), 'owner' => $this->name($type, $id)]);
+    }
+
+    public function earnings()
+    {
+        [$type, $id] = $this->gate('network_earnings', 'view');
+        $kind = $type === 'account' ? 'referral' : 'network';
+        $entries = array_values(array_filter($this->svc->ledger($type, $id, 200), fn ($e) => $e->kind === $kind));
+        return view('network.earnings', ['type' => $type, 'rows' => $this->svc->hotelsOf($type, $id), 'entries' => $entries, 'percent' => $type === 'account' ? $this->svc->referralPercent() : $this->svc->networkPercent()]);
+    }
+
+    public function wallet()
+    {
+        [$type, $id] = $this->gate('wallet', 'view');
+        $bal = [];
+        foreach ($this->svc->balances($type, $id) as $cur => $minor) {
+            $bal[$cur] = ['balance' => $minor, 'reserved' => $this->svc->reserved($type, $id, $cur), 'available' => $this->svc->available($type, $id, $cur)];
+        }
+        return view('network.wallet', ['type' => $type, 'bal' => $bal, 'entries' => $this->svc->ledger($type, $id, 100)]);
+    }
+
+    public function payouts()
+    {
+        [$type, $id] = $this->gate('payouts', 'view');
+        return view('network.payouts', ['balances' => $this->svc->balances($type, $id), 'rows' => $this->svc->payoutsOf($type, $id), 'svc' => $this->svc, 'type' => $type, 'id' => $id]);
+    }
+
+    public function payoutRequest(Request $r)
+    {
+        [$type, $id] = $this->gate('payouts', 'add');
+        $in = $r->validate(['amount' => 'required|string|max:20', 'currency' => 'required|string|max:3', 'method' => 'required|string|max:190']);
+        try {
+            $this->svc->requestPayout($type, $id, $in['amount'], $in['currency'], $in['method'], (string) Auth::id());
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->route('network.payouts')->with('warn', $e->getMessage())->withInput();
+        }
+        return redirect()->route('network.payouts')->with('ok', 'The payout request is sent. The platform owner will pay it or answer.');
+    }
+
+    public function payoutCancel(string $id)
+    {
+        [$type, $owner] = $this->gate('payouts', 'edit');
+        try {
+            $this->svc->payoutCancel($id, $type, $owner, (string) Auth::id());
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->route('network.payouts')->with('warn', $e->getMessage());
+        }
+        return redirect()->route('network.payouts')->with('ok', 'The request is cancelled.');
+    }
+}
+ST_EOF, 'Controller: Network & Referrals pages for a hotel owner and a Network Admin');
+
+    dah_put('app/Http/Controllers/Platform/NetworkController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers\Platform;
+
+use App\Http\Controllers\Controller;
+use App\Services\NetworkService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+/** Platform Owner screens of Network & Referrals: payments, referrers, payouts, tasks. */
+class NetworkController extends Controller
+{
+    public function __construct(private NetworkService $svc)
+    {
+    }
+
+    private function accounts()
+    {
+        return DB::table('hotel_accounts')->whereNull('deleted_at')->orderBy('name')->get(['id', 'name', 'status', 'referral_code', 'referred_by_account_id', 'partner_network_id']);
+    }
+
+    private function names(string $table): array
+    {
+        return DB::table($table)->pluck('name', 'id')->all();
+    }
+
+    private function run(callable $fn, string $route, string $ok, array $params = [])
+    {
+        try {
+            $fn();
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->route($route, $params)->with('warn', $e->getMessage())->withInput();
+        }
+        return redirect()->route($route, $params)->with('ok', $ok);
+    }
+
+    public function payments()
+    {
+        $rows = DB::table('subscription_payments')->orderByDesc('paid_on')->orderByDesc('created_at')->limit(100)->get();
+        return view('platform.network.payments', ['rows' => $rows, 'accounts' => $this->accounts(), 'names' => $this->names('hotel_accounts'), 'referral' => $this->svc->referralPercent(), 'network' => $this->svc->networkPercent()]);
+    }
+
+    public function paymentStore(Request $r)
+    {
+        $in = $r->validate(['account' => 'required|string|max:40', 'amount' => 'required|string|max:20', 'currency' => 'required|string|max:3', 'paid_on' => 'required|string|max:10', 'reference' => 'nullable|string|max:60', 'note' => 'nullable|string|max:190']);
+        return $this->run(function () use ($in) {
+            $this->svc->recordPayment($in['account'], $in['amount'], $in['currency'], $in['paid_on'], $in['reference'] ?? null, $in['note'] ?? null, (string) Auth::id());
+        }, 'platform.network.payments', 'The payment is recorded and the earnings are credited.');
+    }
+
+    public function referrals()
+    {
+        $rows = $this->accounts();
+        foreach ($rows as $a) {
+            $a->code = $this->svc->referralCode((string) $a->id);
+        }
+        return view('platform.network.referrals', ['rows' => $rows, 'names' => $this->names('hotel_accounts'), 'networks' => $this->names('partner_networks')]);
+    }
+
+    public function referralSet(Request $r, string $id)
+    {
+        $in = $r->validate(['referrer_code' => 'nullable|string|max:20', 'network_code' => 'nullable|string|max:20']);
+        return $this->run(function () use ($id, $in) {
+            $this->svc->setReferrer($id, $in['referrer_code'] ?? '');
+            $this->svc->setNetwork($id, $in['network_code'] ?? '');
+        }, 'platform.network.referrals', 'Saved.');
+    }
+
+    public function payouts()
+    {
+        $rows = DB::table('payout_requests')->orderByRaw("status = 'requested' desc")->orderByDesc('requested_at')->limit(100)->get();
+        return view('platform.network.payouts', ['rows' => $rows, 'accounts' => $this->names('hotel_accounts'), 'networks' => $this->names('partner_networks'), 'svc' => $this->svc]);
+    }
+
+    public function payoutDo(Request $r, string $id, string $do)
+    {
+        $in = $r->validate(['note' => 'nullable|string|max:190']);
+        return $this->run(function () use ($id, $do, $in) {
+            $do === 'pay' ? $this->svc->payoutPay($id, $in['note'] ?? null, (string) Auth::id()) : $this->svc->payoutReject($id, $in['note'] ?? null, (string) Auth::id());
+        }, 'platform.network.payouts', $do === 'pay' ? 'Marked as paid: the wallet is debited.' : 'The request is rejected.');
+    }
+
+    public function tasks()
+    {
+        return view('platform.network.tasks', [
+            'tasks' => DB::table('network_tasks')->orderByDesc('is_active')->orderBy('title')->get(),
+            'awards' => DB::table('task_awards as a')->join('network_tasks as t', 't.id', '=', 'a.task_id')->join('hotel_accounts as h', 'h.id', '=', 'a.hotel_account_id')->orderByDesc('a.created_at')->limit(50)->get(['t.title as task', 'h.name as hotel', 'a.points', 'a.awarded_on']),
+            'accounts' => $this->accounts(),
+        ]);
+    }
+
+    public function taskStore(Request $r)
+    {
+        $in = $r->validate(['code' => 'required|string|max:40', 'title' => 'required|string|max:150', 'points' => 'required|string|max:6', 'description' => 'nullable|string|max:300']);
+        return $this->run(fn () => $this->svc->taskSave($in['code'], $in['title'], $in['points'], $in['description'] ?? null), 'platform.network.tasks', 'The task is saved.');
+    }
+
+    public function taskToggle(string $id)
+    {
+        return $this->run(fn () => $this->svc->taskToggle($id), 'platform.network.tasks', 'Done.');
+    }
+
+    public function taskAward(Request $r)
+    {
+        $in = $r->validate(['task' => 'required|string|max:40', 'account' => 'required|string|max:40', 'note' => 'nullable|string|max:190']);
+        return $this->run(fn () => $this->svc->taskAward($in['task'], $in['account'], $in['note'] ?? null, (string) Auth::id()), 'platform.network.tasks', 'The points are awarded.');
+    }
+}
+ST_EOF, 'Controller: Platform Owner pages (payments, referrers, payouts, tasks)');
+
+    dah_put('app/Http/Controllers/ModuleController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\HotelAccount;
+use App\Models\Property;
+use App\Models\Record;
+use App\Services\FeatureService;
+use App\Services\FormatService;
+use App\Support\Modules;
+use App\Support\T;
+use App\Support\TenantContext;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * The dashboard page of every Home tile and a page for every sub-feature. Access is checked by the dahiinn.module middleware.
+ * Until the real screens of a module arrive (the sub-phase is named on the page) its sub-features open an honest placeholder:
+ * nothing on these pages is invented data.
+ */
+class ModuleController extends Controller
+{
+    /** Where a sub-feature that is not built yet is planned, when that differs from its module. */
+    private const PHASE_OVERRIDE = [
+        'chain.regions_clusters' => '7.4',
+        'chain.transfers_stock_staff' => '3.2',
+        'chain.chain_dashboard' => '7.4',
+        'chain.property_comparison' => '7.4',
+    ];
+
+    public function show(string $module)
+    {
+        $meta = Modules::all()[$module];
+        if (isset($meta['direct'])) {
+            return redirect()->route($meta['direct']);
+        }
+
+        $user = Auth::user();
+        $ctx = app(TenantContext::class);
+        $state = app(FeatureService::class)->forContext()['modules'][$module] ?? null;
+        $keys = !empty($meta['admin']) ? Modules::featureKeys($module) : ($state['keys'] ?? []);
+        $labels = Modules::features($module);
+
+        $features = [];
+        foreach ($keys as $k) {
+            $slug = substr($k, strlen($module) + 1);
+            $features[] = [
+                'label' => $labels[$k],
+                'url' => isset(Modules::BUILT[$k]) ? route(Modules::BUILT[$k]) : route('module.feature', ['module' => $module, 'feature' => $slug]),
+                'built' => isset(Modules::BUILT[$k]),
+                'phase' => self::PHASE_OVERRIDE[$k] ?? $meta['phase'],
+            ];
+        }
+
+        // The only real numbers on a dashboard in 1.3 are the ones that already exist.
+        $facts = [];
+        if ($module === 'chain') {
+            $facts['Properties you can see'] = (string) Property::query()->count();
+        }
+        if ($module === 'rooms') {
+            $count = fn (string $reg) => Record::query()->where('register', $reg)->count();
+            $facts['Room types'] = (string) $count('room_types');
+            $facts['Rooms'] = (string) $count('rooms');
+            $facts['Rooms out of order or service'] = (string) Record::query()->where('register', 'rooms')->whereIn('data->status', ['out_of_order', 'out_of_service'])->count();
+            $facts['Rate plans'] = (string) $count('rate_plans');
+        }
+        if ($module === 'guests') {
+            $g = fn () => Record::query()->where('register', 'guests');
+            $facts['Guests'] = (string) $g()->count();
+            $facts['VIP guests'] = (string) $g()->where('data->guest_status', 'vip')->count();
+            $facts['Blacklisted guests'] = (string) $g()->where('data->guest_status', 'blacklisted')->count();
+            $facts['Corporate accounts'] = (string) Record::query()->where('register', 'corporate_accounts')->count();
+            $ratings = Record::query()->where('register', 'feedback')->get(['data'])->map(fn ($r) => (float) ($r->data['rating'] ?? 0))->filter(fn ($x) => $x > 0);
+            $facts['Average rating'] = $ratings->count() ? number_format($ratings->avg(), 1) . ' / 5 (' . $ratings->count() . ' reviews)' : '-';
+        }
+        if ($module === 'reservations') {
+            $res = fn () => Record::query()->where('register', 'reservations');
+            $today = now()->utc()->format('Y-m-d');
+            $facts['Active reservations'] = (string) $res()->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_out', '>', $today)->count();
+            $facts['Arriving today'] = (string) $res()->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_in', $today)->count();
+            $facts['Tentative bookings'] = (string) $res()->where('data->status', 'tentative')->count();
+            $facts['Waiting list'] = (string) Record::query()->where('register', 'waitlist')->where('data->status', 'waiting')->count();
+        }
+        if ($module === 'kitchen') {
+            $kf = app(\App\Services\KitchenService::class)->facts();
+            $facts['Open orders'] = (string) $kf['open'];
+            $facts['Dishes in the kitchen'] = (string) $kf['kitchen'];
+            $facts['Dishes on the menu'] = (string) Record::query()->where('register', 'menu_items')->count();
+            $facts['Tables'] = (string) Record::query()->where('register', 'rest_tables')->count();
+        }
+        if ($module === 'accounting') {
+            $af = app(\App\Services\AccountingService::class)->facts(auth()->user());
+            $facts['Accounts'] = (string) $af['accounts'];
+            $facts['Vouchers this month'] = (string) $af['vouchers'];
+            $facts['Cash and bank'] = \App\Support\Money::format($af['cash'], app(\App\Services\RecordService::class)->currency());
+            $facts['Books closed through'] = $af['closed'] ?? 'not closed';
+        }
+        if ($module === 'hr') {
+            $hf = app(\App\Services\HrService::class)->facts(auth()->user());
+            $facts['Open advertisements'] = (string) $hf['open_ads'];
+            $facts['New applications'] = (string) $hf['new_applications'];
+            $facts['Interviews coming'] = (string) $hf['interviews'];
+            $facts['Offers open'] = (string) $hf['offers'];
+            $facts['Active staff'] = (string) $hf['staff'];
+            $pf = app(\App\Services\HrPeopleService::class)->facts(auth()->user());
+            $facts['Leave to decide'] = (string) $pf['pending_leave'];
+            $facts['Absent today'] = (string) $pf['absent_today'];
+            $facts['Trainings planned'] = (string) $pf['planned_training'];
+            $facts['Open disciplinary cases'] = (string) $pf['open_cases'];
+            $facts['Exits in progress'] = (string) $pf['exits'];
+        }
+        if ($module === 'security') {
+            $sf = app(\App\Services\SecurityService::class)->facts(auth()->user());
+            $facts['Visitors inside'] = (string) $sf['visitors_in'];
+            $facts['Visitors expected today'] = (string) $sf['visitors_expected'];
+            $facts['Open incidents'] = (string) $sf['incidents_open'];
+            $facts['High severity open'] = (string) $sf['incidents_high'];
+            $facts['Patrols today'] = (string) $sf['patrols_today'];
+            $facts['Keys out or lost'] = (string) $sf['keys_out'];
+            $facts['Inside restricted areas'] = (string) $sf['inside'];
+        }
+        if ($module === 'marketing') {
+            $kf = app(\App\Services\MarketingService::class)->facts(auth()->user());
+            $facts['Draft campaigns'] = (string) $kf['draft'];
+            $facts['Scheduled campaigns'] = (string) $kf['scheduled'];
+            $facts['Campaigns sent'] = (string) $kf['sent'];
+            $facts['Promotions running'] = (string) $kf['promos'];
+            $facts['Posts scheduled'] = (string) $kf['posts'];
+            $facts['Active segments'] = (string) $kf['segments'];
+        }
+        if ($module === 'messages') {
+            $xf = app(\App\Services\MessagesService::class)->facts(auth()->user());
+            $facts['Unread chat messages'] = (string) $xf['chat'];
+            $facts['Calls today'] = (string) $xf['calls_today'];
+            $facts['Follow-ups needed'] = (string) $xf['follow_ups'];
+            $facts['Draft notices'] = (string) $xf['drafts'];
+            $facts['Documents waiting'] = (string) $xf['docs'];
+            $facts['Reminders due'] = (string) $xf['reminders'];
+        }
+        if ($module === 'network') {
+            $nu = auth()->user();
+            $nacc = app(\App\Support\TenantContext::class)->accountId();
+            $nown = $nacc !== null ? ['account', (string) $nacc] : ((($nu->scope ?? '') === 'network' && !empty($nu->partner_network_id)) ? ['network', (string) $nu->partner_network_id] : null);
+            if ($nown !== null) {
+                $nf = app(\App\Services\NetworkService::class)->facts($nown[0], $nown[1]);
+                $facts['Hotels brought in'] = (string) $nf['hotels'];
+                $facts['Wallet balance'] = (string) $nf['balance'];
+                $facts['Payout requests waiting'] = (string) $nf['pending'];
+                if ($nown[0] === 'account') {
+                    $facts['Points'] = (string) $nf['points'];
+                }
+            }
+        }
+        if ($module === 'maintenance') {
+            $mf = app(\App\Services\MaintenanceService::class)->facts(auth()->user());
+            $facts['Open work orders'] = (string) $mf['open'];
+            $facts['Urgent'] = (string) $mf['urgent'];
+            $facts['Overdue'] = (string) $mf['overdue'];
+            $facts['Routine jobs due'] = (string) $mf['due_pm'];
+            $facts['Warranties ending (60 days)'] = (string) $mf['warranty'];
+            $facts['Assets under repair'] = (string) $mf['under_repair'];
+        }
+        if ($module === 'transport') {
+            $tf = app(\App\Services\TransportService::class)->facts(auth()->user());
+            $facts['Trips today'] = (string) $tf['trips_today'];
+            $facts['Trips not finished'] = (string) $tf['trips_open'];
+            $facts['Vehicles available'] = (string) $tf['vehicles'];
+            $facts['Airport pickups today'] = (string) $tf['pickups_today'];
+            $facts['Papers ending in 30 days'] = (string) $tf['expiring'];
+        }
+        if ($module === 'banquets') {
+            $bf = app(\App\Services\BanquetService::class)->facts(auth()->user());
+            $facts['Coming events'] = (string) $bf['upcoming'];
+            $facts['Open enquiries'] = (string) $bf['enquiries'];
+            $facts['Halls'] = (string) $bf['halls'];
+        }
+        if ($module === 'purchasing') {
+            $pu = app(\App\Services\PurchasingService::class);
+            $pay = $pu->payables(auth()->user());
+            $facts['Suppliers'] = (string) Record::query()->where('register', 'suppliers')->count();
+            $facts['Waiting for approval'] = (string) (Record::query()->where('register', 'purchase_requests')->where('data->status', 'open')->count()
+                + Record::query()->where('register', 'purchase_orders')->where('data->status', 'submitted')->count());
+            $facts['Orders to receive'] = (string) Record::query()->where('register', 'purchase_orders')->whereIn('data->status', ['approved', 'partial'])->count();
+            $facts['Owed to suppliers'] = \App\Support\Money::format($pay['owed'], app(\App\Services\RecordService::class)->currency());
+            $facts['Bills past due'] = (string) $pay['overdue'];
+        }
+        if ($module === 'inventory') {
+            $sv = app(\App\Services\StockService::class);
+            $facts['Items'] = (string) Record::query()->where('register', 'inv_items')->count();
+            $facts['Stores'] = (string) Record::query()->where('register', 'inv_stores')->count();
+            $facts['Items to reorder'] = (string) count($sv->alerts());
+            $facts['Batches expired or expiring in 30 days'] = (string) count($sv->expiring(30));
+        }
+        if ($module === 'housekeeping') {
+            $hk = app(\App\Services\HousekeepingService::class);
+            $c = $hk->board()['counts'];
+            $facts['Dirty rooms'] = (string) $c['dirty'];
+            $facts['Clean or inspected'] = (string) ($c['clean'] + $c['inspected']);
+            $facts['Out of order or service'] = (string) ($c['out_of_order'] + $c['out_of_service']);
+            $facts['Open tasks'] = (string) Record::query()->where('register', 'hk_tasks')->whereIn('data->status', ['open', 'in_progress'])->count();
+            $facts['Linen items below par'] = (string) $hk->belowPar();
+        }
+        if ($module === 'billing') {
+            $bill = app(\App\Services\BillingService::class);
+            $open = Record::query()->where('register', 'folios')->where('data->status', 'open')->limit(300)->get();
+            $facts['Open folios'] = (string) $open->count();
+            $facts['Owed on open folios'] = $bill->money((int) $open->sum(fn ($f) => $bill->totals($f)['due']));
+            $facts['Deposits held'] = (string) Record::query()->where('register', 'deposits')->where('data->status', 'held')->count();
+            $facts['Invoices'] = (string) Record::query()->where('register', 'invoices')->count();
+        }
+        if ($module === 'front_desk') {
+            $res = fn () => Record::query()->where('register', 'reservations');
+            $today = app(\App\Services\FrontDeskService::class)->today($user);
+            $facts['Arriving today'] = (string) $res()->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_in', '<=', $today)->count();
+            $facts['Leaving today'] = (string) $res()->where('data->status', 'checked_in')->where('data->check_out', '<=', $today)->count();
+            $facts['Guests in-house (rooms)'] = (string) $res()->where('data->status', 'checked_in')->count();
+            $facts['Last night audit'] = (string) (Record::query()->where('register', 'night_audits')->max('data->day') ?: '-');
+        }
+        if ($module === 'profile' && $ctx->accountId()) {
+            $a = HotelAccount::query()->with('plan')->find($ctx->accountId());
+            if ($a) {
+                $fmt = app(FormatService::class);
+                $facts['Hotel or chain'] = (string) $a->name;
+                $facts['Type'] = $a->account_type === 'chain' ? 'Chain / group' : 'Independent hotel';
+                $facts['Plan'] = $a->plan ? (string) $a->plan->name : '-';
+                $facts['Trial ends'] = $a->trial_ends_at ? $fmt->date($a->trial_ends_at, $user) : '-';
+                $facts['Web address'] = (string) ($a->slug ?? '-');
+            }
+        }
+
+        return view('modules.show', [
+            'module' => $module,
+            'title' => T::module($module),
+            'phase' => $meta['phase'],
+            'features' => $features,
+            'facts' => $facts,
+        ]);
+    }
+
+    public function feature(string $module, string $feature)
+    {
+        $fkey = $module . '.' . $feature;
+        if (isset(Modules::BUILT[$fkey])) {
+            return redirect()->route(Modules::BUILT[$fkey]);
+        }
+        $meta = Modules::all()[$module];
+
+        return view('modules.feature', [
+            'module' => $module,
+            'moduleTitle' => T::module($module),
+            'label' => Modules::features($module)[$fkey],
+            'phase' => self::PHASE_OVERRIDE[$fkey] ?? $meta['phase'],
+        ]);
+    }
+}
+ST_EOF, 'Controller: the Network dashboard shows real counts');
+
+    dah_ok('5 code files written.');
+}
+
+/* ===================== END OF PART 1 of 3 - continue with part 2 ===================== */

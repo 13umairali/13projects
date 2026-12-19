@@ -1,0 +1,19 @@
+Dahiinn P3.S5 ID-0003 LOCKED R2 - manifest of generated files
+Version 3.5, written (UTC) 2026-11-07 04:25:35
+ID-0001  Dahiinn_P3_S5_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: Returns to Suppliers added; Tip on orders
+ID-0005  app/Services/PurchasingService.php  -  Service: returns to suppliers
+ID-0006  app/Services/KitchenService.php  -  Service: tips on orders, tips in the food cost report
+ID-0007  app/Services/OperationsService.php  -  Service: operations overview figures
+ID-0008  app/Http/Controllers/PurchasingController.php  -  Controller: returns to suppliers
+ID-0009  app/Http/Controllers/KitchenController.php  -  Controller: tip when settling an order
+ID-0010  app/Http/Controllers/OperationsController.php  -  Controller: operations overview
+ID-0011  resources/views/operations/overview.blade.php  -  Page: operations overview
+ID-0012  resources/views/purchasing/_order.blade.php  -  Partial: order lines with returns
+ID-0013  resources/views/kitchen/order.blade.php  -  Page: one order (tip)
+ID-0014  resources/views/kitchen/food_cost.blade.php  -  Page: food cost report (tips)
+ID-0015  routes/web.php  -  Routes (3.5 adds returns and the operations overview)
+ID-0016  app/Console/Commands/DahiinnSelftest.php  -  Self-test (3.5 adds groups 40 and 41)
+
+13 generated files.

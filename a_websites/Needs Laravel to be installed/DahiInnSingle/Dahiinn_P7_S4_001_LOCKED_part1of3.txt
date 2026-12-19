@@ -1,0 +1,1599 @@
+<?php
+/**
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ * Dahiinn P7.S4 ID-0001 LOCKED R2
+ *
+ * DAHIINN - Hotel Management SaaS
+ * Installer for Phase 7, Sub-phase 7.4 (Reports & Analytics: Occupancy/ADR/RevPAR, Revenue by Department, Daily/Monthly Flash, Pickup & Pace, Cost Reports, Receivables/Payables Ageing, Export Centre).
+ * An UPGRADE of sub-phase 7.3. No new database table: the reports only read the data that is already there.
+ * Locked file name : Dahiinn_P7_S4_001_LOCKED.php   (assembled from 3 numbered parts)
+ * Revision         : R1
+ *
+ * Run it from the Laragon Terminal, inside C:\\Laragon\\www\\DahiInn :
+ *     php Dahiinn_P7_S4_001_LOCKED.php
+ *
+ * PART MAP (the three parts are joined in order into ONE php file):
+ *   part 1 : header, options, helpers, version markers, file writer (with automatic backup), --check,
+ *            then the code: reports service, controller, pages
+ *   part 2 : the pages (Blade views), routes, catalogue
+ *   part 3 : self-test (groups 74 and 75), main program flow, final report
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    echo "Please run this file from a terminal:  php Dahiinn_P7_S4_001_LOCKED.php\n";
+    exit(1);
+}
+
+date_default_timezone_set('UTC');
+
+const DS = DIRECTORY_SEPARATOR;
+const DAH_PRODUCT = 'Dahiinn';
+const DAH_PHASE = 7;
+const DAH_SUB = 4;
+const DAH_VERSION = '7.4';
+const DAH_REVISION = 'R2';
+const DAH_INSTALLER_FILE = 'Dahiinn_P7_S4_001_LOCKED.php';
+const DAH_TAG = 'Dahiinn P7.S4';
+const DAH_MANIFEST_FILE = 'Dahiinn_P7_S4_003_LOCKED.txt';
+
+/* Shared state: options, counter for locked file IDs, list of generated files (for the manifest). */
+$GLOBALS['DAH'] = [
+    'opt' => [],
+    'counter' => 3,      // ID-0001 is this installer, ID-0003 the manifest; generated files start at ID-0004
+    'manifest' => [],
+    'backup' => [],      // files of an earlier sub-phase that were replaced (copied first)
+    'backup_dir' => null,
+];
+
+/* ------------------------------------------------------------------ */
+/* Small output helpers                                                */
+/* ------------------------------------------------------------------ */
+
+function dah_say(string $m = ''): void
+{
+    echo $m . PHP_EOL;
+}
+
+function dah_ok(string $m): void
+{
+    dah_say('  [ OK ] ' . $m);
+}
+
+function dah_warn(string $m): void
+{
+    dah_say('  [WARN] ' . $m);
+}
+
+function dah_info(string $m): void
+{
+    dah_say('         ' . $m);
+}
+
+function dah_head(string $m): void
+{
+    dah_say();
+    dah_say('== ' . $m . ' ==');
+}
+
+function dah_fail(string $m, int $code = 1): never
+{
+    dah_say('  [FAIL] ' . $m);
+    dah_say();
+    dah_say('Nothing was damaged. Fix the point above, then run the same command again');
+    dah_say('(this installer is safe to re-run). If you are stuck, paste this screen to me.');
+    exit($code);
+}
+
+function dah_is_windows(): bool
+{
+    return DIRECTORY_SEPARATOR === '\\';
+}
+
+function dah_opt(string $key)
+{
+    return $GLOBALS['DAH']['opt'][$key] ?? null;
+}
+
+function dah_dir(): string
+{
+    return (string) $GLOBALS['DAH']['opt']['dir'];
+}
+
+function dah_q(string $s): string
+{
+    return '"' . str_replace('"', '\\"', $s) . '"';
+}
+
+function dah_rel(string $base, string $path): string
+{
+    $base = rtrim($base, '\\/') . DS;
+    return (strpos($path, $base) === 0) ? substr($path, strlen($base)) : $path;
+}
+
+
+function dah_usage(): void
+{
+    dah_say('Dahiinn installer - Phase ' . DAH_PHASE . ', Sub-phase ' . DAH_SUB . ' (version ' . DAH_VERSION . ', ' . DAH_REVISION . ')');
+    dah_say();
+    dah_say('Usage:  php ' . DAH_INSTALLER_FILE . ' [options]');
+    dah_say('This installer UPGRADES a project that already runs sub-phase 7.3.');
+    dah_say();
+    dah_say('  --dir=PATH            project folder (default C:\\Laragon\\www\\DahiInn)');
+    dah_say('  --db-name=NAME        database name (default: read from the project .env, else Dahiinn_v1)');
+    dah_say('  --db-host=HOST        MySQL host (default: from .env, else 127.0.0.1)');
+    dah_say('  --db-port=PORT        MySQL port (default: from .env, else 3306)');
+    dah_say('  --db-user=USER        MySQL user (default: from .env, else root)');
+    dah_say('  --db-pass=PASSWORD    MySQL password (default: from .env, else empty)');
+    dah_say('  --random-passwords    random passwords for demo accounts that are created now');
+    dah_say('  --no-demo             do not create missing demo data');
+    dah_say('  --files-only          write the application files only (no database, no migrations)');
+    dah_say('  --check               do not install: run php -l on every generated PHP file, list route names,');
+    dah_say('                        view references and duplicate paths');
+    dah_say('  --help                show this text');
+}
+
+/* Reads KEY=VALUE pairs from the project .env (only what the installer needs). */
+function dah_read_env(string $dir): array
+{
+    $file = $dir . DS . '.env';
+    $out = [];
+    if (!is_file($file)) {
+        return $out;
+    }
+    foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) {
+            continue;
+        }
+        [$k, $v] = explode('=', $line, 2);
+        $v = trim($v);
+        if (strlen($v) >= 2 && ($v[0] === '"' || $v[0] === "'") && substr($v, -1) === $v[0]) {
+            $v = substr($v, 1, -1);
+        }
+        $out[trim($k)] = $v;
+    }
+    return $out;
+}
+
+function dah_parse_args(array $argv): array
+{
+    $defaultDir = dah_is_windows() ? 'C:\\Laragon\\www\\DahiInn' : (getcwd() . DS . 'DahiInn');
+    $o = [
+        'dir' => $defaultDir,
+        'db-name' => '',
+        'db-host' => '',
+        'db-port' => '',
+        'db-user' => '',
+        'db-pass' => null,
+        'random-passwords' => false,
+        'no-demo' => false,
+        'files-only' => false,
+        'check' => false,
+        'help' => false,
+    ];
+
+    $count = count($argv);
+    for ($i = 1; $i < $count; $i++) {
+        $a = (string) $argv[$i];
+        if (strpos($a, '--') !== 0) {
+            dah_fail('Unknown argument "' . $a . '". Options start with two dashes. Run with --help to see them.');
+        }
+        $a = substr($a, 2);
+        $v = null;
+        if (strpos($a, '=') !== false) {
+            [$k, $v] = explode('=', $a, 2);
+        } else {
+            $k = $a;
+        }
+        if (!array_key_exists($k, $o)) {
+            dah_fail('Unknown option --' . $k . '. Run with --help to see the list.');
+        }
+        if (is_bool($o[$k])) {
+            $o[$k] = true;
+        } else {
+            if ($v === null) {
+                $i++;
+                $v = isset($argv[$i]) ? (string) $argv[$i] : '';
+            }
+            $o[$k] = $v;
+        }
+    }
+
+    $dir = (string) $o['dir'];
+    if (dah_is_windows()) {
+        $dir = str_replace('/', '\\', $dir);
+    }
+    $o['dir'] = rtrim($dir, '\\/');
+    if ($o['dir'] === '') {
+        dah_fail('The project folder (--dir) must not be empty.');
+    }
+
+    // Database settings: what you typed wins, then the project .env, then the Laragon defaults.
+    $env = dah_read_env($o['dir']);
+    $o['db-name'] = $o['db-name'] !== '' ? $o['db-name'] : ($env['DB_DATABASE'] ?? 'Dahiinn_v1');
+    $o['db-host'] = $o['db-host'] !== '' ? $o['db-host'] : ($env['DB_HOST'] ?? '127.0.0.1');
+    $o['db-port'] = $o['db-port'] !== '' ? $o['db-port'] : ($env['DB_PORT'] ?? '3306');
+    $o['db-user'] = $o['db-user'] !== '' ? $o['db-user'] : ($env['DB_USERNAME'] ?? 'root');
+    $o['db-pass'] = $o['db-pass'] !== null ? $o['db-pass'] : ($env['DB_PASSWORD'] ?? '');
+    return $o;
+}
+
+/* Stops unless this folder is a Dahiinn project at version 7.3 or newer. */
+function dah_require_project(string $dir): void
+{
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_fail('There is no Laravel project in ' . $dir . '. This installer upgrades sub-phase 7.3: run Dahiinn_P7_S3_001_LOCKED.php first.');
+    }
+    $m = dah_marker_read($dir);
+    $v = $m['version'] ?? null;
+    if ($v === null) {
+        dah_fail('The project in ' . $dir . ' has no Dahiinn version marker (storage/app/Dahiinn_version.json). Run Dahiinn_P1_S1_001_LOCKED.php first.');
+    }
+    if (version_compare((string) $v, '7.3', '<')) {
+        dah_fail('The project is at version ' . $v . '. This installer needs sub-phase 7.3 (run Dahiinn_P7_S3_001_LOCKED.php first).');
+    }
+    dah_ok('Project found: Dahiinn version ' . $v . ' in ' . $dir);
+}
+
+/* Stops the run if the project already holds a NEWER sub-phase than this installer. */
+function dah_guard_version(string $dir, ?PDO $pdo): void
+{
+    $fileV = dah_marker_read($dir)['version'] ?? null;
+    $dbV = $pdo ? dah_db_marker_read($pdo) : null;
+
+    foreach (['storage/app/Dahiinn_version.json' => $fileV, 'database table dahiinn_meta' => $dbV] as $where => $v) {
+        if ($v !== null && version_compare((string) $v, DAH_VERSION, '>')) {
+            dah_fail('This project is already at Dahiinn version ' . $v . ' (recorded in ' . $where . '). '
+                . 'This installer is version ' . DAH_VERSION . ' and must not run over a newer one. '
+                . 'Use the installer of the newest sub-phase you have.');
+        }
+    }
+    if ($fileV !== null && version_compare((string) $fileV, DAH_VERSION, '=')) {
+        dah_ok('The project is already at version ' . DAH_VERSION . '; the files are refreshed (nothing is lost).');
+    } else {
+        dah_ok('Upgrading from version ' . ($fileV ?? $dbV ?? 'unknown') . ' to ' . DAH_VERSION . '.');
+    }
+}
+
+/* Copies a file that is about to be replaced into storage/app/Dahiinn_backup_<date>/ (once per run and file). */
+function dah_backup(string $path, string $rel): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+    if ($GLOBALS['DAH']['backup_dir'] === null) {
+        $GLOBALS['DAH']['backup_dir'] = dah_dir() . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_backup_P7_S4_' . gmdate('Ymd_His');
+    }
+    $to = $GLOBALS['DAH']['backup_dir'] . DS . str_replace('/', DS, $rel);
+    if (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0777, true) && !is_dir(dirname($to))) {
+        dah_fail('Could not create the backup folder ' . dirname($to));
+    }
+    if (!@copy($path, $to)) {
+        dah_fail('Could not back up ' . $rel . '. Nothing was changed.');
+    }
+    $GLOBALS['DAH']['backup'][] = $rel;
+}
+
+/* ------------------------------------------------------------------ */
+/* Writing application files (with locked IDs, backup and manifest)     */
+/* ------------------------------------------------------------------ */
+
+/* Writes one application file. Adds the locked ID header comment and records the file for the manifest. */
+function dah_put(string $rel, string $content, string $purpose = ''): string
+{
+    $id = sprintf('ID-%04d', ++$GLOBALS['DAH']['counter']);
+    $tag = DAH_TAG . ' ' . $id . ' LOCKED ' . DAH_REVISION;
+    $name = basename($rel);
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+
+    if (substr($name, -10) === '.blade.php') {
+        $content = '{{-- ' . $tag . ' --}}' . "\n" . $content;
+    } elseif ($ext === 'php') {
+        if (strpos($content, '<?php') === 0) {
+            $nl = strpos($content, "\n");
+            $content = ($nl === false)
+                ? $content . "\n// " . $tag . "\n"
+                : substr($content, 0, $nl + 1) . '// ' . $tag . "\n" . substr($content, $nl + 1);
+        }
+    } elseif ($ext === 'css' || $ext === 'js') {
+        $content = '/* ' . $tag . ' */' . "\n" . $content;
+    }
+
+    if ($content === '' || substr($content, -1) !== "\n") {
+        $content .= "\n";
+    }
+
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    $folder = dirname($path);
+    if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
+        dah_fail('Could not create folder ' . $folder);
+    }
+    if (is_file($path)) {
+        $old = (string) file_get_contents($path);
+        // Same text apart from the locked ID line: nothing to back up.
+        $strip = fn (string $t) => preg_replace('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED R\d+/', '', $t);
+        if ($strip($old) !== $strip($content)) {
+            dah_backup($path, $rel);
+        }
+    }
+    if (file_put_contents($path, $content) === false) {
+        dah_fail('Could not write ' . $path);
+    }
+
+    $GLOBALS['DAH']['manifest'][] = ['id' => $id, 'path' => $rel, 'purpose' => $purpose];
+    return $id;
+}
+
+/* ------------------------------------------------------------------ */
+/* Running other programs and PC checks                                 */
+/* ------------------------------------------------------------------ */
+
+function dah_exec(string $cmd, ?string $cwd = null): int
+{
+    $p = @proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return 127;
+    }
+    return proc_close($p);
+}
+
+function dah_capture(string $cmd, ?string $cwd = null): array
+{
+    $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return [127, 'could not start: ' . $cmd];
+    }
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $code = proc_close($p);
+    return [$code, trim((string) $out)];
+}
+
+function dah_required_extensions(): array
+{
+    return [
+        'mbstring', 'openssl', 'pdo_mysql', 'fileinfo', 'curl', 'zip', 'gd', 'intl', 'bcmath',
+        'xmlreader', 'xmlwriter', 'simplexml', 'zlib', 'iconv',
+        'ctype', 'tokenizer', 'json', 'dom', 'libxml',
+    ];
+}
+
+function dah_check_environment(): void
+{
+    dah_head('Checking your PC');
+
+    if (!function_exists('proc_open')) {
+        dah_fail('The PHP function proc_open is disabled in php.ini (disable_functions). The installer needs it to run Composer.');
+    }
+
+    if (version_compare(PHP_VERSION, '8.2.0', '<')) {
+        dah_fail('PHP ' . PHP_VERSION . ' is too old. Dahiinn needs PHP 8.2 or newer. In Laragon: right-click the Laragon window > PHP > choose a newer version, then open a NEW Laragon Terminal.');
+    }
+    dah_ok('PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')');
+
+    $missing = [];
+    foreach (dah_required_extensions() as $ext) {
+        if (!extension_loaded($ext)) {
+            $missing[] = $ext;
+        }
+    }
+    if ($missing) {
+        dah_say('  [FAIL] These PHP extensions are not enabled: ' . implode(', ', $missing));
+        dah_say();
+        dah_say('  How to enable them in Laragon (no file editing needed):');
+        dah_say('    1. Right-click the Laragon window (or click the menu button).');
+        dah_say('    2. Choose  PHP  >  Extensions.');
+        dah_say('    3. Click each missing name above so that it gets a tick.');
+        dah_say('    4. Laragon restarts its services by itself. Close this terminal,');
+        dah_say('       open a NEW Laragon Terminal, go to the folder again and re-run the installer.');
+        $ini = php_ini_loaded_file();
+        if ($ini) {
+            dah_say('  (Your active php.ini is: ' . $ini . ')');
+        }
+        exit(1);
+    }
+    dah_ok('All ' . count(dah_required_extensions()) . ' required PHP extensions are enabled.');
+
+    putenv('COMPOSER_MEMORY_LIMIT=-1');
+    putenv('COMPOSER_NO_INTERACTION=1');
+    putenv('COMPOSER_ALLOW_SUPERUSER=1');
+}
+
+function dah_db_connect(array $o, ?string $db = null): PDO
+{
+    $dsn = 'mysql:host=' . $o['db-host'] . ';port=' . $o['db-port'] . ($db !== null ? ';dbname=' . $db : '') . ';charset=utf8mb4';
+    return new PDO($dsn, (string) $o['db-user'], (string) $o['db-pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Version markers (file + database)                                    */
+/* ------------------------------------------------------------------ */
+
+function dah_marker_path(string $dir): string
+{
+    return $dir . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_version.json';
+}
+
+function dah_marker_read(string $dir): ?array
+{
+    $p = dah_marker_path($dir);
+    if (!is_file($p)) {
+        return null;
+    }
+    $j = json_decode((string) file_get_contents($p), true);
+    return is_array($j) ? $j : null;
+}
+
+function dah_marker_write(string $dir): void
+{
+    $p = dah_marker_path($dir);
+    if (!is_dir(dirname($p))) {
+        @mkdir(dirname($p), 0777, true);
+    }
+    $old = dah_marker_read($dir);
+    $data = [
+        'product' => DAH_PRODUCT,
+        'version' => DAH_VERSION,
+        'phase' => DAH_PHASE,
+        'subphase' => DAH_SUB,
+        'revision' => DAH_REVISION,
+        'installer' => DAH_INSTALLER_FILE,
+        'first_installed_utc' => $old['first_installed_utc'] ?? gmdate('c'),
+        'installed_at_utc' => gmdate('c'),
+    ];
+    file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+}
+
+function dah_db_marker_table(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS dahiinn_meta ('
+        . 'meta_key VARCHAR(100) NOT NULL PRIMARY KEY, '
+        . 'meta_value TEXT NULL, '
+        . 'updated_at DATETIME NULL'
+        . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function dah_db_marker_read(PDO $pdo): ?string
+{
+    try {
+        $st = $pdo->prepare('SELECT meta_value FROM dahiinn_meta WHERE meta_key = ?');
+        $st->execute(['version']);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string) $v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+function dah_db_marker_write(PDO $pdo): void
+{
+    dah_db_marker_table($pdo);
+    $st = $pdo->prepare(
+        'INSERT INTO dahiinn_meta (meta_key, meta_value, updated_at) VALUES (?, ?, UTC_TIMESTAMP()) '
+        . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = UTC_TIMESTAMP()'
+    );
+    $st->execute(['version', DAH_VERSION]);
+}
+
+/* ------------------------------------------------------------------ */
+/* --check : php -l on every generated PHP file, routes, views          */
+/* ------------------------------------------------------------------ */
+
+function dah_collect_generated(string $dir): array
+{
+    $found = [];
+    foreach (['app', 'routes', 'database', 'resources', 'config', 'bootstrap', 'public'] as $top) {
+        $base = $dir . DS . $top;
+        if (!is_dir($base)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            if (!in_array(strtolower($f->getExtension()), ['php', 'js', 'css'], true)) {
+                continue;
+            }
+            $fh = @fopen($f->getPathname(), 'rb');
+            if (!$fh) {
+                continue;
+            }
+            $head = (string) fread($fh, 400);
+            fclose($fh);
+            if (preg_match('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED/', $head) === 1) {
+                $found[] = $f->getPathname();
+            }
+        }
+    }
+    sort($found);
+    return $found;
+}
+
+function dah_run_check(string $dir): int
+{
+    dah_head('Check: PHP syntax, route names, view references, duplicate paths');
+
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_warn('No Laravel project found in ' . $dir . ' yet. Run the installer once (without --check) first.');
+        return 1;
+    }
+
+    $errors = 0;
+    $files = dah_collect_generated($dir);
+    dah_say('  Generated files found: ' . count($files));
+
+    $php = dah_q(PHP_BINARY);
+    $linted = 0;
+    $routeRefs = [];
+    $viewRefs = [];
+    $bladePairs = ['if' => 'endif', 'foreach' => 'endforeach', 'forelse' => 'endforelse', 'isset' => 'endisset'];
+
+    foreach ($files as $f) {
+        $rel = dah_rel($dir, $f);
+        $isBlade = substr($f, -10) === '.blade.php';
+        $isPhp = substr($f, -4) === '.php';
+        $src = (string) file_get_contents($f);
+
+        if ($isPhp && !$isBlade) {
+            [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+            $linted++;
+            if ($c !== 0) {
+                $errors++;
+                dah_say('  [FAIL] syntax: ' . $rel);
+                dah_say('         ' . str_replace("\n", "\n         ", $out));
+            }
+        }
+
+        if ($isBlade) {
+            foreach ($bladePairs as $open => $close) {
+                $o = preg_match_all('/@' . $open . '\s*\(/', $src);
+                $cl = preg_match_all('/@' . $close . '\b/', $src);
+                if ($o !== $cl) {
+                    $errors++;
+                    dah_say('  [FAIL] blade: ' . $rel . ' has ' . $o . ' @' . $open . ' but ' . $cl . ' @' . $close);
+                }
+            }
+        }
+
+        if ($isPhp) {
+            if (preg_match_all('/\broute\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $routeRefs[$n] = $routeRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/\bview\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/@(?:extends|include|includeIf)\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+        }
+    }
+    dah_ok('php -l run on ' . $linted . ' generated PHP files.');
+
+    /* Views referenced must exist */
+    $missingViews = 0;
+    foreach ($viewRefs as $name => $where) {
+        $file = $dir . DS . 'resources' . DS . 'views' . DS . str_replace('.', DS, $name) . '.blade.php';
+        if (!is_file($file)) {
+            $missingViews++;
+            $errors++;
+            dah_say('  [FAIL] view "' . $name . '" (used in ' . $where . ') does not exist.');
+        }
+    }
+    dah_ok(count($viewRefs) . ' view references checked, ' . $missingViews . ' missing.');
+
+    /* Routes */
+    [$c, $out] = dah_capture($php . ' artisan route:list --json', $dir);
+    $rows = null;
+    if ($c === 0) {
+        $start = strpos($out, '[');
+        $rows = json_decode($start === false ? $out : substr($out, $start), true);
+    }
+    if (!is_array($rows)) {
+        $errors++;
+        dah_say('  [FAIL] php artisan route:list did not work. Output:');
+        dah_say('         ' . str_replace("\n", "\n         ", substr($out, 0, 1500)));
+    } else {
+        $names = [];
+        $seen = [];
+        $dups = 0;
+        foreach ($rows as $r) {
+            if (!empty($r['name'])) {
+                $names[(string) $r['name']] = true;
+            }
+            foreach (explode('|', (string) ($r['method'] ?? '')) as $method) {
+                if ($method === 'HEAD' || $method === '') {
+                    continue;
+                }
+                $key = $method . ' /' . ltrim((string) ($r['uri'] ?? ''), '/');
+                if (isset($seen[$key])) {
+                    $dups++;
+                    $errors++;
+                    dah_say('  [FAIL] duplicate path: ' . $key);
+                }
+                $seen[$key] = true;
+            }
+        }
+        ksort($names);
+        dah_ok(count($rows) . ' routes registered, ' . count($names) . ' named, ' . $dups . ' duplicate paths.');
+        dah_say('  Route names:');
+        foreach (array_keys($names) as $n) {
+            dah_say('    ' . $n);
+        }
+        $missingRoutes = 0;
+        foreach ($routeRefs as $n => $where) {
+            if (substr((string) $n, -1) === '.') {
+                continue; /* the name is finished in code: not checkable here */
+            }
+            if (!isset($names[$n])) {
+                $missingRoutes++;
+                $errors++;
+                dah_say('  [FAIL] route name "' . $n . '" (used in ' . $where . ') is not defined.');
+            }
+        }
+        dah_ok(count($routeRefs) . ' route-name references checked, ' . $missingRoutes . ' undefined.');
+    }
+
+    dah_say();
+    if ($errors === 0) {
+        dah_say('  CHECK RESULT: PASS (no problems found)');
+        return 0;
+    }
+    dah_say('  CHECK RESULT: FAIL (' . $errors . ' problem(s) above). Paste this screen to me.');
+    return 1;
+}
+
+
+/* ====================================================================== */
+
+/* ====================================================================== */
+/* PART 1 of 3 - (Dahiinn P7.S4) services, controllers, registers */
+/* ====================================================================== */
+
+function dah_files_code(): void
+{
+    dah_put('app/Services/ReportsService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Record;
+use App\Support\Money;
+
+/**
+ * Reports & Analytics (sub-phase 7.4). Every report reads the data already in the system and writes nothing.
+ * A report is an array: title, note, params (which date boxes it uses), summary (label, value, type) and tables (title, cols (name, type), rows, optional total row).
+ * Types: text, int, money (minor units), pct (whole percent). The same array is shown on a page and written as CSV.
+ *
+ * Rules used everywhere:
+ *  - Room nights sold are counted for reservations that are confirmed, checked in or checked out (cancelled, no-show and tentative are not sold).
+ *  - Revenue of a reservation is its total divided over its nights; a left-over cent goes to the first nights, so the nights add up exactly.
+ *  - The number of rooms is today's number of sellable rooms (history of room counts is not kept).
+ */
+class ReportsService
+{
+    public const MAX_DAYS = 366;
+    public const SOLD = ['confirmed', 'checked_in', 'checked_out'];
+    public const BOOKED = ['tentative', 'confirmed', 'checked_in'];
+    public const REPORTS = [
+        'occupancy' => ['Occupancy, ADR and RevPAR', 'occupancy_adr_revpar', ['from', 'to']],
+        'departments' => ['Revenue by department', 'revenue_by_department', ['from', 'to']],
+        'flash' => ['Daily and monthly flash', 'daily_monthly_flash', ['day']],
+        'pace' => ['Pickup and pace', 'pickup_pace', ['asof']],
+        'costs' => ['Cost report', 'cost_reports', ['from', 'to']],
+        'ageing' => ['Receivables and payables ageing', 'receivables_payables_ageing', ['asof']],
+    ];
+    public const DEPARTMENTS = ['room' => 'Rooms', 'food' => 'Food and beverage', 'minibar' => 'Minibar', 'laundry' => 'Laundry', 'phone' => 'Phone', 'transport' => 'Transport', 'tax' => 'Taxes', 'adjustment' => 'Adjustments', 'other' => 'Other'];
+
+    private function fail(string $message): never
+    {
+        throw new \InvalidArgumentException($message);
+    }
+
+    private function pid(): string
+    {
+        return app(ReservationService::class)->propertyFor();
+    }
+
+    private function isDate(string $d): bool
+    {
+        $x = \DateTimeImmutable::createFromFormat('Y-m-d', $d);
+        return $x !== false && $x->format('Y-m-d') === $d;
+    }
+
+    private function range(string $from, string $to): void
+    {
+        if (!$this->isDate($from) || !$this->isDate($to)) {
+            $this->fail('Write the dates as year-month-day.');
+        }
+        if ($to < $from) {
+            $this->fail('The last date must not be before the first date.');
+        }
+        if ((int) ((strtotime($to) - strtotime($from)) / 86400) + 1 > self::MAX_DAYS) {
+            $this->fail('A report can cover up to ' . self::MAX_DAYS . ' days.');
+        }
+    }
+
+    private function day(string $d): void
+    {
+        if (!$this->isDate($d)) {
+            $this->fail('Write the date as year-month-day.');
+        }
+    }
+
+    private function add(string $d, int $n): string
+    {
+        return (new \DateTimeImmutable($d))->modify(($n >= 0 ? '+' : '') . $n . ' days')->format('Y-m-d');
+    }
+
+    private function nights(string $in, string $out): int
+    {
+        return max(1, (int) round((strtotime($out) - strtotime($in)) / 86400));
+    }
+
+    private function pct(int $a, int $b): int
+    {
+        return $b > 0 ? (int) round($a * 100 / $b) : 0;
+    }
+
+    private function rooms(): int
+    {
+        $n = 0;
+        foreach (app(InventoryService::class)->forProperty($this->pid())->counts() as $c) {
+            $n += (int) $c['total'];
+        }
+        return $n;
+    }
+
+    /** date => [sold rooms, revenue minor] for the days between $from and $to, from reservations with one of $statuses. */
+    private function nightsMap(string $from, string $to, array $statuses): array
+    {
+        $map = [];
+        for ($d = $from; $d <= $to; $d = $this->add($d, 1)) {
+            $map[$d] = [0, 0];
+        }
+        $rows = Record::query()->where('register', 'reservations')->where('property_id', $this->pid())->whereIn('data->status', $statuses)
+            ->where('data->check_in', '<=', $to)->where('data->check_out', '>', $from)->get(['data']);
+        foreach ($rows as $r) {
+            $in = (string) $r->data['check_in'];
+            $out = (string) $r->data['check_out'];
+            $n = $this->nights($in, $out);
+            $total = (int) ($r->data['total'] ?? 0);
+            $base = intdiv($total, $n);
+            $rest = $total - $base * $n;
+            for ($i = 0; $i < $n; $i++) {
+                $d = $this->add($in, $i);
+                if (isset($map[$d])) {
+                    $map[$d][0]++;
+                    $map[$d][1] += $base + ($i < $rest ? 1 : 0);
+                }
+            }
+        }
+        return $map;
+    }
+
+    /* ============================== occupancy, ADR, RevPAR ============================== */
+
+    public function occupancy(string $from, string $to): array
+    {
+        $this->range($from, $to);
+        $rooms = $this->rooms();
+        $map = $this->nightsMap($from, $to, self::SOLD);
+        $daily = [];
+        $months = [];
+        $sold = 0;
+        $rev = 0;
+        $avail = 0;
+        foreach ($map as $d => [$s, $r]) {
+            $daily[] = [$d, $rooms, $s, $this->pct($s, $rooms), $s ? intdiv($r + intdiv($s, 2), $s) : 0, $rooms ? intdiv($r + intdiv($rooms, 2), $rooms) : 0, $r];
+            $m = substr($d, 0, 7);
+            $months[$m] ??= [0, 0, 0];
+            $months[$m][0] += $s;
+            $months[$m][1] += $rooms;
+            $months[$m][2] += $r;
+            $sold += $s;
+            $avail += $rooms;
+            $rev += $r;
+        }
+        $mrows = [];
+        foreach ($months as $m => [$s, $a, $r]) {
+            $mrows[] = [$m, $a, $s, $this->pct($s, $a), $s ? intdiv($r + intdiv($s, 2), $s) : 0, $a ? intdiv($r + intdiv($a, 2), $a) : 0, $r];
+        }
+        $cols = [['Rooms', 'int'], ['Sold', 'int'], ['Occupancy', 'pct'], ['ADR', 'money'], ['RevPAR', 'money'], ['Room revenue', 'money']];
+        return [
+            'title' => 'Occupancy, ADR and RevPAR', 'params' => ['from', 'to'],
+            'note' => 'Sold = confirmed, checked-in and checked-out reservations. ADR = room revenue / rooms sold. RevPAR = room revenue / rooms available. Rooms are today\'s sellable rooms.',
+            'summary' => [['Room nights sold', $sold, 'int'], ['Room nights available', $avail, 'int'], ['Occupancy', $this->pct($sold, $avail), 'pct'],
+                ['ADR', $sold ? intdiv($rev + intdiv($sold, 2), $sold) : 0, 'money'], ['RevPAR', $avail ? intdiv($rev + intdiv($avail, 2), $avail) : 0, 'money'], ['Room revenue', $rev, 'money']],
+            'tables' => [
+                ['title' => 'By month', 'cols' => array_merge([['Month', 'text']], [['Room nights available', 'int']], array_slice($cols, 1)), 'rows' => $mrows],
+                ['title' => 'By day', 'cols' => array_merge([['Date', 'text']], $cols), 'rows' => $daily],
+            ],
+        ];
+    }
+
+    /* ============================== revenue by department ============================== */
+
+    public function departments(string $from, string $to): array
+    {
+        $this->range($from, $to);
+        $pid = $this->pid();
+        $by = [];
+        $cnt = [];
+        foreach (Record::query()->where('register', 'folio_charges')->where('property_id', $pid)->whereBetween('data->date', [$from, $to])->get(['data']) as $c) {
+            if (!empty($c->data['voided'])) {
+                continue;
+            }
+            $k = (string) ($c->data['category'] ?? 'other');
+            $by[$k] = ($by[$k] ?? 0) + (int) $c->data['amount'];
+            $cnt[$k] = ($cnt[$k] ?? 0) + 1;
+        }
+        $spa = 0;
+        $spaN = 0;
+        foreach (Record::query()->where('register', 'spa_bookings')->where('property_id', $pid)->where('data->status', 'done')->whereBetween('data->day', [$from, $to])->get(['data']) as $b) {
+            $spa += (int) ($b->data['price'] ?? 0);
+            $spaN++;
+        }
+        $total = array_sum($by) + $spa;
+        $rows = [];
+        foreach (self::DEPARTMENTS as $k => $label) {
+            if (isset($by[$k])) {
+                $rows[] = [$label, $cnt[$k], $by[$k], $this->pct($by[$k], $total)];
+            }
+        }
+        if ($spaN > 0) {
+            $rows[] = ['Spa treatments done (not posted to folios)', $spaN, $spa, $this->pct($spa, $total)];
+        }
+        $pay = [];
+        foreach (Record::query()->where('register', 'payments')->where('property_id', $pid)->whereBetween('data->date', [$from, $to])->get(['data']) as $p) {
+            $k = (string) ($p->data['method'] ?? 'other');
+            $pay[$k] = ($pay[$k] ?? 0) + (($p->data['kind'] ?? 'payment') === 'refund' ? -1 : 1) * (int) $p->data['amount'];
+        }
+        ksort($pay);
+        $prow = [];
+        foreach ($pay as $k => $v) {
+            $prow[] = [ucfirst($k), $v];
+        }
+        return [
+            'title' => 'Revenue by department', 'params' => ['from', 'to'],
+            'note' => 'Charges posted to guest folios in the period, by category, not counting voided charges, plus spa treatments marked done. Payments are shown by method, refunds taken off.',
+            'summary' => [['Total revenue', $total, 'money'], ['Taxes inside the total', $by['tax'] ?? 0, 'money'], ['Payments received', array_sum($pay), 'money']],
+            'tables' => [
+                ['title' => 'Revenue', 'cols' => [['Department', 'text'], ['Charges', 'int'], ['Amount', 'money'], ['Share', 'pct']], 'rows' => $rows],
+                ['title' => 'Payments received', 'cols' => [['Method', 'text'], ['Amount', 'money']], 'rows' => $prow],
+            ],
+        ];
+    }
+
+    /* ============================== daily and monthly flash ============================== */
+
+    public function flash(string $day): array
+    {
+        $this->day($day);
+        $first = substr($day, 0, 8) . '01';
+        $pid = $this->pid();
+        $rooms = $this->rooms();
+        $map = $this->nightsMap($first, $day, self::SOLD);
+        $tS = $map[$day][0];
+        $tR = $map[$day][1];
+        $mS = array_sum(array_column($map, 0));
+        $mR = array_sum(array_column($map, 1));
+        $mDays = count($map);
+        $res = fn () => Record::query()->where('register', 'reservations')->where('property_id', $pid);
+        $arr = $res()->whereIn('data->status', self::SOLD)->where('data->check_in', $day)->count();
+        $dep = $res()->where('data->status', 'checked_out')->where('data->check_out', $day)->count();
+        $house = $res()->whereIn('data->status', ['checked_in', 'checked_out'])->where('data->check_in', '<=', $day)->where('data->check_out', '>', $day)->count();
+        $ns = $res()->where('data->status', 'no_show')->where('data->check_in', $day)->count();
+        $can = $res()->where('data->status', 'cancelled')->where('data->cancelled_on', $day)->count();
+        $mArr = $res()->whereIn('data->status', self::SOLD)->whereBetween('data->check_in', [$first, $day])->count();
+        $mDep = $res()->where('data->status', 'checked_out')->whereBetween('data->check_out', [$first, $day])->count();
+        $mNs = $res()->where('data->status', 'no_show')->whereBetween('data->check_in', [$first, $day])->count();
+        $mCan = $res()->where('data->status', 'cancelled')->whereBetween('data->cancelled_on', [$first, $day])->count();
+        $chg = fn (string $a, string $b) => (int) Record::query()->where('register', 'folio_charges')->where('property_id', $pid)->whereBetween('data->date', [$a, $b])->get(['data'])->filter(fn ($c) => empty($c->data['voided']))->sum(fn ($c) => (int) $c->data['amount']);
+        $pay = fn (string $a, string $b) => (int) Record::query()->where('register', 'payments')->where('property_id', $pid)->whereBetween('data->date', [$a, $b])->get(['data'])->sum(fn ($p) => (($p->data['kind'] ?? 'payment') === 'refund' ? -1 : 1) * (int) $p->data['amount']);
+        $adr = fn (int $r, int $s) => $s ? intdiv($r + intdiv($s, 2), $s) : 0;
+        $rows = [
+            ['Rooms sold', $tS, $mS, 'int'],
+            ['Occupancy', $this->pct($tS, $rooms), $this->pct($mS, $rooms * $mDays), 'pct'],
+            ['ADR', $adr($tR, $tS), $adr($mR, $mS), 'money'],
+            ['RevPAR', $rooms ? $adr($tR, $rooms) : 0, $rooms ? $adr($mR, $rooms * $mDays) : 0, 'money'],
+            ['Room revenue', $tR, $mR, 'money'],
+            ['All charges posted to folios', $chg($day, $day), $chg($first, $day), 'money'],
+            ['Payments received', $pay($day, $day), $pay($first, $day), 'money'],
+            ['Arrivals', $arr, $mArr, 'int'],
+            ['Departures', $dep, $mDep, 'int'],
+            ['No-shows', $ns, $mNs, 'int'],
+            ['Cancellations', $can, $mCan, 'int'],
+            ['Guests in house tonight (reservations)', $house, null, 'int'],
+        ];
+        return [
+            'title' => 'Flash report for ' . $day, 'params' => ['day'],
+            'note' => 'Today = the day chosen. Month to date = from the 1st of that month to the day chosen. Rooms are today\'s sellable rooms.',
+            'summary' => [['Occupancy', $this->pct($tS, $rooms), 'pct'], ['Room revenue', $tR, 'money'], ['Arrivals', $arr, 'int'], ['Departures', $dep, 'int']],
+            'tables' => [['title' => 'Day and month to date', 'cols' => [['Measure', 'text'], ['Day', 'mixed'], ['Month to date', 'mixed']], 'rows' => $rows, 'typed' => true]],
+        ];
+    }
+
+    /* ============================== pickup and pace ============================== */
+
+    public function pace(string $asof): array
+    {
+        $this->day($asof);
+        $rooms = $this->rooms();
+        $pid = $this->pid();
+        $end = (new \DateTimeImmutable($asof))->modify('first day of +12 months')->format('Y-m-d');
+        $map = $this->nightsMap($asof, $this->add($end, -1), self::BOOKED);
+        $months = [];
+        foreach ($map as $d => [$s, $r]) {
+            $m = substr($d, 0, 7);
+            $months[$m] ??= [0, 0, 0];
+            $months[$m][0] += $s;
+            $months[$m][1] += $rooms;
+            $months[$m][2] += $r;
+        }
+        $mrows = [];
+        foreach ($months as $m => [$s, $a, $r]) {
+            $mrows[] = [$m, $s, $a, $this->pct($s, $a), $s ? intdiv($r + intdiv($s, 2), $s) : 0, $r];
+        }
+        $from = $this->add($asof, -29);
+        $pick = [];
+        for ($d = $from; $d <= $asof; $d = $this->add($d, 1)) {
+            $pick[$d] = [0, 0, 0, 0];
+        }
+        foreach (Record::query()->where('register', 'reservations')->where('property_id', $pid)->whereBetween('created_at', [$from . ' 00:00:00', $asof . ' 23:59:59'])->get(['data', 'created_at']) as $r) {
+            $d = substr((string) $r->created_at, 0, 10);
+            if (!isset($pick[$d])) {
+                continue;
+            }
+            $pick[$d][0]++;
+            $pick[$d][1] += $this->nights((string) $r->data['check_in'], (string) $r->data['check_out']);
+            $pick[$d][2] += (int) ($r->data['total'] ?? 0);
+            if (($r->data['status'] ?? '') === 'cancelled') {
+                $pick[$d][3]++;
+            }
+        }
+        $prow = [];
+        foreach ($pick as $d => $v) {
+            $prow[] = [$d, $v[0], $v[1], $v[2], $v[3]];
+        }
+        $b = array_sum(array_column($mrows, 1));
+        return [
+            'title' => 'Pickup and pace from ' . $asof, 'params' => ['asof'],
+            'note' => 'Pace = room nights on the books (tentative, confirmed, checked in) for each coming month. Pickup = reservations created on each of the last 30 days. There is no history of last year, so there is no comparison with last year.',
+            'summary' => [['Room nights on the books, next 12 months', $b, 'int'], ['New reservations, last 30 days', array_sum(array_column($prow, 1)), 'int'], ['Value of new reservations', array_sum(array_column($prow, 3)), 'money']],
+            'tables' => [
+                ['title' => 'Pace: coming months', 'cols' => [['Month', 'text'], ['Room nights on books', 'int'], ['Room nights available', 'int'], ['Occupancy', 'pct'], ['ADR', 'money'], ['Revenue on books', 'money']], 'rows' => $mrows],
+                ['title' => 'Pickup: reservations created', 'cols' => [['Created on', 'text'], ['Reservations', 'int'], ['Room nights', 'int'], ['Value', 'money'], ['Since cancelled', 'int']], 'rows' => $prow],
+            ],
+        ];
+    }
+
+    /* ============================== costs ============================== */
+
+    public function costs(string $from, string $to): array
+    {
+        $this->range($from, $to);
+        $pid = $this->pid();
+        $rec = app(RecordService::class);
+        $sup = [];
+        foreach (Record::query()->where('register', 'supplier_bills')->where('property_id', $pid)->whereBetween('data->bill_date', [$from, $to])->get(['data']) as $b) {
+            $k = (string) ($b->data['supplier'] ?? '');
+            $sup[$k] ??= [0, 0, 0];
+            $sup[$k][0]++;
+            $sup[$k][1] += (int) $b->data['amount'];
+            $sup[$k][2] += (int) ($b->data['paid'] ?? 0);
+        }
+        $srows = [];
+        foreach ($sup as $k => [$n, $a, $p]) {
+            $srows[] = [$rec->titleOf('suppliers', $k) ?: '(no supplier)', $n, $a, $p, $a - $p];
+        }
+        usort($srows, fn ($x, $y) => $y[2] <=> $x[2]);
+        $wo = [];
+        foreach (Record::query()->where('register', 'work_orders')->where('property_id', $pid)->where('data->status', 'completed')->whereBetween('data->completed_on', [$from, $to])->get(['data']) as $w) {
+            $k = (string) ($w->data['category'] ?? 'general');
+            $wo[$k] ??= [0, 0];
+            $wo[$k][0]++;
+            $wo[$k][1] += (int) ($w->data['cost'] ?? 0);
+        }
+        ksort($wo);
+        $wrows = [];
+        foreach ($wo as $k => [$n, $c]) {
+            $wrows[] = [ucfirst($k), $n, $c];
+        }
+        $billed = array_sum(array_column($srows, 2));
+        $maint = array_sum(array_column($wrows, 2));
+        return [
+            'title' => 'Cost report', 'params' => ['from', 'to'],
+            'note' => 'Supplier bills by bill date, and completed maintenance work orders by completion date. Payroll and other expenses are in Accounting (Profit and Loss).',
+            'summary' => [['Supplier bills', $billed, 'money'], ['Still to pay on these bills', array_sum(array_column($srows, 4)), 'money'], ['Maintenance work done', $maint, 'money'], ['Total of the two', $billed + $maint, 'money']],
+            'tables' => [
+                ['title' => 'Supplier bills by supplier', 'cols' => [['Supplier', 'text'], ['Bills', 'int'], ['Billed', 'money'], ['Paid', 'money'], ['Outstanding', 'money']], 'rows' => $srows],
+                ['title' => 'Maintenance cost by trade', 'cols' => [['Trade', 'text'], ['Work orders', 'int'], ['Cost', 'money']], 'rows' => $wrows],
+            ],
+        ];
+    }
+
+    /* ============================== receivables and payables ageing ============================== */
+
+    public const BUCKETS = ['Not yet due or 0-30 days', '31-60 days', '61-90 days', 'Over 90 days'];
+
+    private function bucket(int $days): int
+    {
+        return $days <= 30 ? 0 : ($days <= 60 ? 1 : ($days <= 90 ? 2 : 3));
+    }
+
+    public function ageing(string $asof): array
+    {
+        $this->day($asof);
+        $pid = $this->pid();
+        $rec = app(RecordService::class);
+        $charges = [];
+        $oldest = [];
+        foreach (Record::query()->where('register', 'folio_charges')->where('property_id', $pid)->get(['data']) as $c) {
+            if (!empty($c->data['voided'])) {
+                continue;
+            }
+            $f = (string) $c->data['folio'];
+            $charges[$f] = ($charges[$f] ?? 0) + (int) $c->data['amount'];
+            $d = (string) ($c->data['date'] ?? '');
+            if ($d !== '' && (!isset($oldest[$f]) || $d < $oldest[$f])) {
+                $oldest[$f] = $d;
+            }
+        }
+        $paid = [];
+        foreach (Record::query()->where('register', 'payments')->where('property_id', $pid)->get(['data']) as $p) {
+            $f = (string) $p->data['folio'];
+            $paid[$f] = ($paid[$f] ?? 0) + (($p->data['kind'] ?? 'payment') === 'refund' ? -1 : 1) * (int) $p->data['amount'];
+        }
+        $rb = array_fill(0, 4, [0, 0]);
+        $rrows = [];
+        foreach (Record::query()->where('register', 'folios')->where('property_id', $pid)->get(['id', 'data']) as $f) {
+            $id = (string) $f->id;
+            $due = ($charges[$id] ?? 0) - ($paid[$id] ?? 0);
+            if ($due <= 0) {
+                continue;
+            }
+            $since = $oldest[$id] ?? $asof;
+            $age = max(0, (int) round((strtotime($asof) - strtotime($since)) / 86400));
+            $b = $this->bucket($age);
+            $rb[$b][0]++;
+            $rb[$b][1] += $due;
+            $rrows[] = [(string) ($f->data['number'] ?? ''), (string) ($f->data['guest_name'] ?? ''), (string) ($f->data['status'] ?? ''), $since, $age, $due];
+        }
+        usort($rrows, fn ($x, $y) => $y[4] <=> $x[4]);
+        $pb = array_fill(0, 4, [0, 0]);
+        $prows = [];
+        foreach (Record::query()->where('register', 'supplier_bills')->where('property_id', $pid)->get(['data']) as $b) {
+            $due = (int) $b->data['amount'] - (int) ($b->data['paid'] ?? 0);
+            if ($due <= 0) {
+                continue;
+            }
+            $dueOn = (string) (($b->data['due_date'] ?? '') !== '' ? $b->data['due_date'] : $b->data['bill_date']);
+            $late = max(0, (int) round((strtotime($asof) - strtotime($dueOn)) / 86400));
+            $k = $this->bucket($late);
+            $pb[$k][0]++;
+            $pb[$k][1] += $due;
+            $prows[] = [$rec->titleOf('suppliers', $b->data['supplier'] ?? '') ?: '(no supplier)', (string) $b->data['bill_number'], $dueOn, $late, $due];
+        }
+        usort($prows, fn ($x, $y) => $y[3] <=> $x[3]);
+        $mk = fn (array $b) => array_map(fn ($i) => [self::BUCKETS[$i], $b[$i][0], $b[$i][1]], array_keys($b));
+        return [
+            'title' => 'Receivables and payables ageing as of ' . $asof, 'params' => ['asof'],
+            'note' => 'Receivables = guest folios with money still owed now (charges not voided, less payments). Their age counts from the oldest charge. Payables = supplier bills not fully paid; their age counts days past the due date (bill date when there is no due date). Folio balances are as they are today, not as on the date chosen.',
+            'summary' => [['Owed by guests', array_sum(array_column($rb, 1)), 'money'], ['Owed to suppliers', array_sum(array_column($pb, 1)), 'money'], ['Open folios', array_sum(array_column($rb, 0)), 'int'], ['Open supplier bills', array_sum(array_column($pb, 0)), 'int']],
+            'tables' => [
+                ['title' => 'Receivables by age', 'cols' => [['Age', 'text'], ['Folios', 'int'], ['Amount', 'money']], 'rows' => $mk($rb)],
+                ['title' => 'Folios with a balance', 'cols' => [['Folio', 'text'], ['Guest', 'text'], ['Status', 'text'], ['Oldest charge', 'text'], ['Days', 'int'], ['Balance', 'money']], 'rows' => array_slice($rrows, 0, 200)],
+                ['title' => 'Payables by age', 'cols' => [['Age', 'text'], ['Bills', 'int'], ['Amount', 'money']], 'rows' => $mk($pb)],
+                ['title' => 'Supplier bills not fully paid', 'cols' => [['Supplier', 'text'], ['Bill', 'text'], ['Due on', 'text'], ['Days late', 'int'], ['Outstanding', 'money']], 'rows' => array_slice($prows, 0, 200)],
+            ],
+        ];
+    }
+
+    /* ============================== dispatcher, CSV, facts ============================== */
+
+    public function run(string $report, array $p): array
+    {
+        $today = now()->utc()->format('Y-m-d');
+        return match ($report) {
+            'occupancy' => $this->occupancy($p['from'] ?? $this->add($today, -29), $p['to'] ?? $today),
+            'departments' => $this->departments($p['from'] ?? $this->add($today, -29), $p['to'] ?? $today),
+            'flash' => $this->flash($p['day'] ?? $today),
+            'pace' => $this->pace($p['asof'] ?? $today),
+            'costs' => $this->costs($p['from'] ?? $this->add($today, -29), $p['to'] ?? $today),
+            'ageing' => $this->ageing($p['asof'] ?? $today),
+            default => $this->fail('Choose one of the reports.'),
+        };
+    }
+
+    /** One cell as text: money as a plain decimal, percent with the sign. */
+    public static function plain($v, string $type, string $cur): string
+    {
+        if ($v === null) {
+            return '';
+        }
+        return match ($type) {
+            'money' => (string) Money::fromMinor((int) $v, $cur),
+            'pct' => (string) (int) $v . '%',
+            'int' => (string) (int) $v,
+            default => (string) $v,
+        };
+    }
+
+    /** The whole report as rows of cells for a CSV file. */
+    public function csvRows(array $rep): array
+    {
+        $cur = app(RecordService::class)->currency();
+        $out = [[$rep['title']], []];
+        foreach ($rep['summary'] as [$l, $v, $t]) {
+            $out[] = [$l, self::plain($v, $t, $cur)];
+        }
+        foreach ($rep['tables'] as $t) {
+            $out[] = [];
+            $out[] = [$t['title']];
+            $out[] = array_column($t['cols'], 0);
+            foreach ($t['rows'] as $row) {
+                $line = [];
+                foreach ($t['cols'] as $i => [$n, $type]) {
+                    $type = !empty($t['typed']) && $i > 0 ? $row[3] : $type;
+                    $line[] = self::plain($row[$i], $type, $cur);
+                }
+                $out[] = $line;
+            }
+        }
+        return $out;
+    }
+
+    public function facts(): array
+    {
+        try {
+            $today = now()->utc()->format('Y-m-d');
+            $o = $this->occupancy($today, $today);
+            return ['occupancy' => (int) $o['summary'][2][1], 'revenue' => (int) $o['summary'][5][1], 'cur' => app(RecordService::class)->currency()];
+        } catch (\Throwable $e) {
+            return ['occupancy' => null, 'revenue' => null, 'cur' => app(RecordService::class)->currency()];
+        }
+    }
+}
+ST_EOF, 'Service: all report calculations and the CSV rows (reads data, writes nothing)');
+
+    dah_put('app/Http/Controllers/ReportsController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\AuditService;
+use App\Services\FeatureService;
+use App\Services\FrontDeskService;
+use App\Services\PermissionService;
+use App\Services\ReportsService;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** Pages of Reports & Analytics (sub-phase 7.4): every report as a page and as a CSV file, and the Export Centre. */
+class ReportsController extends Controller
+{
+    public function __construct(private ReportsService $svc)
+    {
+    }
+
+    private function gate(string $feature, string $action): void
+    {
+        $user = Auth::user();
+        if (app(FeatureService::class)->denial($user, 'reports', 'reports.' . $feature) !== null) {
+            abort(403, 'This section is switched off in Settings, not in the plan, or not allowed for your role.');
+        }
+        if (!app(PermissionService::class)->can($user, 'mod_reports', $action)) {
+            abort(403, 'You do not have permission for this action.');
+        }
+    }
+
+    /** The date boxes a report uses, from the address (blank = the report's own default). */
+    private function params(Request $r, string $report): array
+    {
+        $p = [];
+        foreach (ReportsService::REPORTS[$report][2] as $k) {
+            $v = trim((string) $r->query($k, ''));
+            if ($v !== '') {
+                $p[$k] = $v;
+            }
+        }
+        return $p;
+    }
+
+    private function load(Request $r, string $report): array
+    {
+        $p = $this->params($r, $report);
+        try {
+            return [$this->svc->run($report, $p), null, $p];
+        } catch (\InvalidArgumentException $e) {
+            return [null, $e->getMessage(), $p];
+        }
+    }
+
+    public function show(Request $r, string $report)
+    {
+        abort_unless(isset(ReportsService::REPORTS[$report]), 404);
+        $this->gate(ReportsService::REPORTS[$report][1], 'view');
+        [$rep, $error, $p] = $this->load($r, $report);
+        $today = now()->utc()->format('Y-m-d');
+        return view('reports.show', ['report' => $report, 'label' => ReportsService::REPORTS[$report][0], 'rep' => $rep, 'error' => $error, 'uses' => ReportsService::REPORTS[$report][2],
+            'p' => $p + ['from' => now()->utc()->modify('-29 days')->format('Y-m-d'), 'to' => $today, 'day' => $today, 'asof' => $today], 'cur' => app(\App\Services\RecordService::class)->currency()]);
+    }
+
+    public function csv(Request $r, string $report)
+    {
+        abort_unless(isset(ReportsService::REPORTS[$report]), 404);
+        $this->gate('export_centre', 'view');
+        [$rep, $error] = $this->load($r, $report);
+        if ($rep === null) {
+            return redirect()->route('reports.export')->with('warn', $error);
+        }
+        $rows = $this->svc->csvRows($rep);
+        app(AuditService::class)->log('report.exported', null, ['report' => $report, 'rows' => count($rows)], app(TenantContext::class)->accountId(), app(TenantContext::class)->propertyId());
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            foreach ($rows as $row) {
+                fputcsv($out, array_map([RecordController::class, 'safeCell'], $row), ',', '"', '\\');
+            }
+            fclose($out);
+        }, 'dahiinn_' . $report . '_' . now()->utc()->format('Ymd') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function export(Request $r)
+    {
+        $this->gate('export_centre', 'view');
+        $today = app(FrontDeskService::class)->today(Auth::user());
+        return view('reports.export', ['list' => ReportsService::REPORTS, 'from' => (string) $r->query('from', now()->utc()->modify('-29 days')->format('Y-m-d')), 'to' => (string) $r->query('to', $today), 'day' => $today]);
+    }
+}
+ST_EOF, 'Controller: report pages, CSV download and the Export Centre');
+
+    dah_put('app/Http/Controllers/ModuleController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\HotelAccount;
+use App\Models\Property;
+use App\Models\Record;
+use App\Services\FeatureService;
+use App\Services\FormatService;
+use App\Support\Modules;
+use App\Support\T;
+use App\Support\TenantContext;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * The dashboard page of every Home tile and a page for every sub-feature. Access is checked by the dahiinn.module middleware.
+ * Until the real screens of a module arrive (the sub-phase is named on the page) its sub-features open an honest placeholder:
+ * nothing on these pages is invented data.
+ */
+class ModuleController extends Controller
+{
+    /** Where a sub-feature that is not built yet is planned, when that differs from its module. */
+    private const PHASE_OVERRIDE = [
+        'chain.regions_clusters' => '7.5',
+        'chain.transfers_stock_staff' => '7.5',
+        'chain.chain_dashboard' => '7.5',
+        'chain.property_comparison' => '7.5',
+    ];
+
+    public function show(string $module)
+    {
+        $meta = Modules::all()[$module];
+        if (isset($meta['direct'])) {
+            return redirect()->route($meta['direct']);
+        }
+
+        $user = Auth::user();
+        $ctx = app(TenantContext::class);
+        $state = app(FeatureService::class)->forContext()['modules'][$module] ?? null;
+        $keys = !empty($meta['admin']) ? Modules::featureKeys($module) : ($state['keys'] ?? []);
+        $labels = Modules::features($module);
+
+        $features = [];
+        foreach ($keys as $k) {
+            $slug = substr($k, strlen($module) + 1);
+            $features[] = [
+                'label' => $labels[$k],
+                'url' => isset(Modules::BUILT[$k]) ? route(Modules::BUILT[$k]) : route('module.feature', ['module' => $module, 'feature' => $slug]),
+                'built' => isset(Modules::BUILT[$k]),
+                'phase' => self::PHASE_OVERRIDE[$k] ?? $meta['phase'],
+            ];
+        }
+
+        // The only real numbers on a dashboard in 1.3 are the ones that already exist.
+        $facts = [];
+        if ($module === 'chain') {
+            $facts['Properties you can see'] = (string) Property::query()->count();
+        }
+        if ($module === 'rooms') {
+            $count = fn (string $reg) => Record::query()->where('register', $reg)->count();
+            $facts['Room types'] = (string) $count('room_types');
+            $facts['Rooms'] = (string) $count('rooms');
+            $facts['Rooms out of order or service'] = (string) Record::query()->where('register', 'rooms')->whereIn('data->status', ['out_of_order', 'out_of_service'])->count();
+            $facts['Rate plans'] = (string) $count('rate_plans');
+        }
+        if ($module === 'guests') {
+            $g = fn () => Record::query()->where('register', 'guests');
+            $facts['Guests'] = (string) $g()->count();
+            $facts['VIP guests'] = (string) $g()->where('data->guest_status', 'vip')->count();
+            $facts['Blacklisted guests'] = (string) $g()->where('data->guest_status', 'blacklisted')->count();
+            $facts['Corporate accounts'] = (string) Record::query()->where('register', 'corporate_accounts')->count();
+            $ratings = Record::query()->where('register', 'feedback')->get(['data'])->map(fn ($r) => (float) ($r->data['rating'] ?? 0))->filter(fn ($x) => $x > 0);
+            $facts['Average rating'] = $ratings->count() ? number_format($ratings->avg(), 1) . ' / 5 (' . $ratings->count() . ' reviews)' : '-';
+        }
+        if ($module === 'reservations') {
+            $res = fn () => Record::query()->where('register', 'reservations');
+            $today = now()->utc()->format('Y-m-d');
+            $facts['Active reservations'] = (string) $res()->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_out', '>', $today)->count();
+            $facts['Arriving today'] = (string) $res()->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_in', $today)->count();
+            $facts['Tentative bookings'] = (string) $res()->where('data->status', 'tentative')->count();
+            $facts['Waiting list'] = (string) Record::query()->where('register', 'waitlist')->where('data->status', 'waiting')->count();
+        }
+        if ($module === 'kitchen') {
+            $kf = app(\App\Services\KitchenService::class)->facts();
+            $facts['Open orders'] = (string) $kf['open'];
+            $facts['Dishes in the kitchen'] = (string) $kf['kitchen'];
+            $facts['Dishes on the menu'] = (string) Record::query()->where('register', 'menu_items')->count();
+            $facts['Tables'] = (string) Record::query()->where('register', 'rest_tables')->count();
+        }
+        if ($module === 'accounting') {
+            $af = app(\App\Services\AccountingService::class)->facts(auth()->user());
+            $facts['Accounts'] = (string) $af['accounts'];
+            $facts['Vouchers this month'] = (string) $af['vouchers'];
+            $facts['Cash and bank'] = \App\Support\Money::format($af['cash'], app(\App\Services\RecordService::class)->currency());
+            $facts['Books closed through'] = $af['closed'] ?? 'not closed';
+        }
+        if ($module === 'hr') {
+            $hf = app(\App\Services\HrService::class)->facts(auth()->user());
+            $facts['Open advertisements'] = (string) $hf['open_ads'];
+            $facts['New applications'] = (string) $hf['new_applications'];
+            $facts['Interviews coming'] = (string) $hf['interviews'];
+            $facts['Offers open'] = (string) $hf['offers'];
+            $facts['Active staff'] = (string) $hf['staff'];
+            $pf = app(\App\Services\HrPeopleService::class)->facts(auth()->user());
+            $facts['Leave to decide'] = (string) $pf['pending_leave'];
+            $facts['Absent today'] = (string) $pf['absent_today'];
+            $facts['Trainings planned'] = (string) $pf['planned_training'];
+            $facts['Open disciplinary cases'] = (string) $pf['open_cases'];
+            $facts['Exits in progress'] = (string) $pf['exits'];
+        }
+        if ($module === 'security') {
+            $sf = app(\App\Services\SecurityService::class)->facts(auth()->user());
+            $facts['Visitors inside'] = (string) $sf['visitors_in'];
+            $facts['Visitors expected today'] = (string) $sf['visitors_expected'];
+            $facts['Open incidents'] = (string) $sf['incidents_open'];
+            $facts['High severity open'] = (string) $sf['incidents_high'];
+            $facts['Patrols today'] = (string) $sf['patrols_today'];
+            $facts['Keys out or lost'] = (string) $sf['keys_out'];
+            $facts['Inside restricted areas'] = (string) $sf['inside'];
+        }
+        if ($module === 'marketing') {
+            $kf = app(\App\Services\MarketingService::class)->facts(auth()->user());
+            $facts['Draft campaigns'] = (string) $kf['draft'];
+            $facts['Scheduled campaigns'] = (string) $kf['scheduled'];
+            $facts['Campaigns sent'] = (string) $kf['sent'];
+            $facts['Promotions running'] = (string) $kf['promos'];
+            $facts['Posts scheduled'] = (string) $kf['posts'];
+            $facts['Active segments'] = (string) $kf['segments'];
+        }
+        if ($module === 'messages') {
+            $xf = app(\App\Services\MessagesService::class)->facts(auth()->user());
+            $facts['Unread chat messages'] = (string) $xf['chat'];
+            $facts['Calls today'] = (string) $xf['calls_today'];
+            $facts['Follow-ups needed'] = (string) $xf['follow_ups'];
+            $facts['Draft notices'] = (string) $xf['drafts'];
+            $facts['Documents waiting'] = (string) $xf['docs'];
+            $facts['Reminders due'] = (string) $xf['reminders'];
+        }
+        if ($module === 'network') {
+            $nu = auth()->user();
+            $nacc = app(\App\Support\TenantContext::class)->accountId();
+            $nown = $nacc !== null ? ['account', (string) $nacc] : ((($nu->scope ?? '') === 'network' && !empty($nu->partner_network_id)) ? ['network', (string) $nu->partner_network_id] : null);
+            if ($nown !== null) {
+                $nf = app(\App\Services\NetworkService::class)->facts($nown[0], $nown[1]);
+                $facts['Hotels brought in'] = (string) $nf['hotels'];
+                $facts['Wallet balance'] = (string) $nf['balance'];
+                $facts['Payout requests waiting'] = (string) $nf['pending'];
+                if ($nown[0] === 'account') {
+                    $facts['Points'] = (string) $nf['points'];
+                }
+            }
+        }
+        if ($module === 'reports') {
+            $rf = app(\App\Services\ReportsService::class)->facts();
+            $facts['Occupancy today'] = $rf['occupancy'] === null ? '-' : $rf['occupancy'] . '%';
+            $facts['Room revenue today'] = $rf['revenue'] === null ? '-' : \App\Support\Money::format($rf['revenue'], $rf['cur']);
+            $facts['Reports'] = '6 and the Export Centre';
+        }
+        if ($module === 'standards') {
+            $sf = app(\App\Services\StandardsService::class)->facts();
+            $facts['Standards on'] = (string) $sf['standards'];
+            $facts['Checklists on'] = (string) $sf['checklists'];
+            $facts['Inspections, last 30 days'] = (string) $sf['runs'];
+            $facts['Average score'] = $sf['average'] === null ? '-' : $sf['average'] . '%';
+            $facts['Jobs timed today'] = (string) $sf['timers'];
+        }
+        if ($module === 'spa') {
+            $pf = app(\App\Services\SpaService::class)->facts(app(\App\Services\FrontDeskService::class)->today(auth()->user()));
+            $facts['Services on'] = (string) $pf['services'];
+            $facts['Therapists on'] = (string) $pf['therapists'];
+            $facts['Bookings today'] = (string) $pf['today'];
+            $facts['Booked value today'] = \App\Support\Money::format($pf['value'], app(\App\Services\RecordService::class)->currency());
+        }
+        if ($module === 'revenue') {
+            $rf = app(\App\Services\RevenueService::class)->facts();
+            $facts['Occupancy today'] = $rf['occupancy'] . '%';
+            $facts['Rate rules on'] = (string) $rf['rules'];
+            $facts['Restrictions on'] = (string) $rf['restrictions'];
+            $facts['Overbooking rules on'] = (string) $rf['overbooking'];
+            $facts['Competitor rates ahead'] = (string) $rf['competitor'];
+        }
+        if ($module === 'channel') {
+            $cf = app(\App\Services\ChannelService::class)->facts(auth()->user());
+            $facts['Active channels'] = (string) $cf['active'];
+            $facts['Paused channels'] = (string) $cf['paused'];
+            $facts['Room mappings'] = (string) $cf['maps'];
+            $facts['Bookings waiting'] = (string) $cf['waiting'];
+            $facts['Bookings that failed'] = (string) $cf['failed'];
+            $facts['Pushes not sent yet'] = (string) $cf['prepared'];
+        }
+        if ($module === 'subscription') {
+            $sacc = app(\App\Support\TenantContext::class)->accountId();
+            if ($sacc !== null) {
+                $sf = app(\App\Services\SubscriptionService::class)->facts((string) $sacc);
+                $facts['Plan'] = (string) $sf['plan'];
+                $facts['Status'] = (string) $sf['state'];
+                $facts['Days left'] = (string) $sf['days'];
+                $facts['Open invoice'] = (string) $sf['open'];
+                $facts['Ways of paying'] = (string) $sf['methods'];
+            }
+        }
+        if ($module === 'maintenance') {
+            $mf = app(\App\Services\MaintenanceService::class)->facts(auth()->user());
+            $facts['Open work orders'] = (string) $mf['open'];
+            $facts['Urgent'] = (string) $mf['urgent'];
+            $facts['Overdue'] = (string) $mf['overdue'];
+            $facts['Routine jobs due'] = (string) $mf['due_pm'];
+            $facts['Warranties ending (60 days)'] = (string) $mf['warranty'];
+            $facts['Assets under repair'] = (string) $mf['under_repair'];
+        }
+        if ($module === 'transport') {
+            $tf = app(\App\Services\TransportService::class)->facts(auth()->user());
+            $facts['Trips today'] = (string) $tf['trips_today'];
+            $facts['Trips not finished'] = (string) $tf['trips_open'];
+            $facts['Vehicles available'] = (string) $tf['vehicles'];
+            $facts['Airport pickups today'] = (string) $tf['pickups_today'];
+            $facts['Papers ending in 30 days'] = (string) $tf['expiring'];
+        }
+        if ($module === 'banquets') {
+            $bf = app(\App\Services\BanquetService::class)->facts(auth()->user());
+            $facts['Coming events'] = (string) $bf['upcoming'];
+            $facts['Open enquiries'] = (string) $bf['enquiries'];
+            $facts['Halls'] = (string) $bf['halls'];
+        }
+        if ($module === 'purchasing') {
+            $pu = app(\App\Services\PurchasingService::class);
+            $pay = $pu->payables(auth()->user());
+            $facts['Suppliers'] = (string) Record::query()->where('register', 'suppliers')->count();
+            $facts['Waiting for approval'] = (string) (Record::query()->where('register', 'purchase_requests')->where('data->status', 'open')->count()
+                + Record::query()->where('register', 'purchase_orders')->where('data->status', 'submitted')->count());
+            $facts['Orders to receive'] = (string) Record::query()->where('register', 'purchase_orders')->whereIn('data->status', ['approved', 'partial'])->count();
+            $facts['Owed to suppliers'] = \App\Support\Money::format($pay['owed'], app(\App\Services\RecordService::class)->currency());
+            $facts['Bills past due'] = (string) $pay['overdue'];
+        }
+        if ($module === 'inventory') {
+            $sv = app(\App\Services\StockService::class);
+            $facts['Items'] = (string) Record::query()->where('register', 'inv_items')->count();
+            $facts['Stores'] = (string) Record::query()->where('register', 'inv_stores')->count();
+            $facts['Items to reorder'] = (string) count($sv->alerts());
+            $facts['Batches expired or expiring in 30 days'] = (string) count($sv->expiring(30));
+        }
+        if ($module === 'housekeeping') {
+            $hk = app(\App\Services\HousekeepingService::class);
+            $c = $hk->board()['counts'];
+            $facts['Dirty rooms'] = (string) $c['dirty'];
+            $facts['Clean or inspected'] = (string) ($c['clean'] + $c['inspected']);
+            $facts['Out of order or service'] = (string) ($c['out_of_order'] + $c['out_of_service']);
+            $facts['Open tasks'] = (string) Record::query()->where('register', 'hk_tasks')->whereIn('data->status', ['open', 'in_progress'])->count();
+            $facts['Linen items below par'] = (string) $hk->belowPar();
+        }
+        if ($module === 'billing') {
+            $bill = app(\App\Services\BillingService::class);
+            $open = Record::query()->where('register', 'folios')->where('data->status', 'open')->limit(300)->get();
+            $facts['Open folios'] = (string) $open->count();
+            $facts['Owed on open folios'] = $bill->money((int) $open->sum(fn ($f) => $bill->totals($f)['due']));
+            $facts['Deposits held'] = (string) Record::query()->where('register', 'deposits')->where('data->status', 'held')->count();
+            $facts['Invoices'] = (string) Record::query()->where('register', 'invoices')->count();
+        }
+        if ($module === 'front_desk') {
+            $res = fn () => Record::query()->where('register', 'reservations');
+            $today = app(\App\Services\FrontDeskService::class)->today($user);
+            $facts['Arriving today'] = (string) $res()->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_in', '<=', $today)->count();
+            $facts['Leaving today'] = (string) $res()->where('data->status', 'checked_in')->where('data->check_out', '<=', $today)->count();
+            $facts['Guests in-house (rooms)'] = (string) $res()->where('data->status', 'checked_in')->count();
+            $facts['Last night audit'] = (string) (Record::query()->where('register', 'night_audits')->max('data->day') ?: '-');
+        }
+        if ($module === 'profile' && $ctx->accountId()) {
+            $a = HotelAccount::query()->with('plan')->find($ctx->accountId());
+            if ($a) {
+                $fmt = app(FormatService::class);
+                $facts['Hotel or chain'] = (string) $a->name;
+                $facts['Type'] = $a->account_type === 'chain' ? 'Chain / group' : 'Independent hotel';
+                $facts['Plan'] = $a->plan ? (string) $a->plan->name : '-';
+                $facts['Trial ends'] = $a->trial_ends_at ? $fmt->date($a->trial_ends_at, $user) : '-';
+                $facts['Web address'] = (string) ($a->slug ?? '-');
+            }
+        }
+
+        return view('modules.show', [
+            'module' => $module,
+            'title' => T::module($module),
+            'phase' => $meta['phase'],
+            'features' => $features,
+            'facts' => $facts,
+        ]);
+    }
+
+    public function feature(string $module, string $feature)
+    {
+        $fkey = $module . '.' . $feature;
+        if (isset(Modules::BUILT[$fkey])) {
+            return redirect()->route(Modules::BUILT[$fkey]);
+        }
+        $meta = Modules::all()[$module];
+
+        return view('modules.feature', [
+            'module' => $module,
+            'moduleTitle' => T::module($module),
+            'label' => Modules::features($module)[$fkey],
+            'phase' => self::PHASE_OVERRIDE[$fkey] ?? $meta['phase'],
+        ]);
+    }
+}
+ST_EOF, 'Controller: the Reports dashboard shows real figures; the four unbuilt Chain features are now planned for 7.5');
+
+    dah_ok('3 code files written.');
+}
+
+/* ===================== END OF PART 1 of 3 - continue with part 2 ===================== */

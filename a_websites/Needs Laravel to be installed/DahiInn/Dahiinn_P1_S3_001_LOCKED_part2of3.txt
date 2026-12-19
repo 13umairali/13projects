@@ -1,0 +1,1830 @@
+
+/* ====================================================================== */
+/* PART 2 of 3 - (Dahiinn P1.S3) controllers, routes, pages, CSS, JavaScript */
+/* ====================================================================== */
+
+function dah_files_web_php(): void
+{
+    dah_head('Writing controllers and routes');
+
+    dah_put('app/Http/Controllers/HomeController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\HotelAccount;
+use App\Models\Property;
+use App\Services\FeatureService;
+use App\Services\PlanLimitService;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** The signed-in start page: the grid of module tiles (6 columns, alphabetical in the person's language) and the property switcher. */
+class HomeController extends Controller
+{
+    public function index()
+    {
+        $user = Auth::user();
+        $ctx = app(TenantContext::class);
+
+        if ($user->isPlatformOwner() && !$ctx->isWorkspace()) {
+            return redirect()->route('platform.dashboard');
+        }
+
+        $account = $ctx->accountId() ? HotelAccount::query()->with('plan')->find($ctx->accountId()) : null;
+        $properties = Property::query()->orderBy('name')->get();
+
+        $usage = null;
+        $limits = null;
+        if ($account) {
+            $svc = app(PlanLimitService::class);
+            $usage = $svc->usage((string) $account->id);
+            $limits = $svc->limits((string) $account->id);
+        }
+
+        // Only sections that are ticked in Settings, allowed by the plan and allowed for this role are built at all,
+        // so the grid has no holes: the other tiles simply move up. The same list feeds the side menu of the web view.
+        $tiles = \App\Support\Nav::tree($user);
+
+        return view('app.home', compact('account', 'properties', 'usage', 'limits', 'tiles'));
+    }
+
+    /** Property switcher. The choice is checked against the allowed properties and kept in the session. */
+    public function switchProperty(Request $request)
+    {
+        $value = (string) $request->input('property', 'all');
+        if ($value === '') {
+            $value = 'all';
+        }
+
+        $ctx = app(TenantContext::class);
+        if (!$ctx->switchProperty($value)) {
+            abort(403, 'You cannot use that property.');
+        }
+
+        $request->session()->put('dahiinn.property', $value);
+        return back();
+    }
+}
+ST_EOF, 'Controller: Home grid of tiles (alphabetical, no gaps) and property switcher');
+
+    dah_put('app/Http/Controllers/ModuleController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\HotelAccount;
+use App\Models\Property;
+use App\Services\FeatureService;
+use App\Services\FormatService;
+use App\Support\Modules;
+use App\Support\T;
+use App\Support\TenantContext;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * The dashboard page of every Home tile and a page for every sub-feature. Access is checked by the dahiinn.module middleware.
+ * Until the real screens of a module arrive (the sub-phase is named on the page) its sub-features open an honest placeholder:
+ * nothing on these pages is invented data.
+ */
+class ModuleController extends Controller
+{
+    /** Where a sub-feature that is not built yet is planned, when that differs from its module. */
+    private const PHASE_OVERRIDE = [
+        'chain.regions_clusters' => '7.4',
+        'chain.transfers_stock_staff' => '3.2',
+        'chain.chain_dashboard' => '7.4',
+        'chain.property_comparison' => '7.4',
+    ];
+
+    public function show(string $module)
+    {
+        $meta = Modules::all()[$module];
+        if (isset($meta['direct'])) {
+            return redirect()->route($meta['direct']);
+        }
+
+        $user = Auth::user();
+        $ctx = app(TenantContext::class);
+        $state = app(FeatureService::class)->forContext()['modules'][$module] ?? null;
+        $keys = !empty($meta['admin']) ? Modules::featureKeys($module) : ($state['keys'] ?? []);
+        $labels = Modules::features($module);
+
+        $features = [];
+        foreach ($keys as $k) {
+            $slug = substr($k, strlen($module) + 1);
+            $features[] = [
+                'label' => $labels[$k],
+                'url' => isset(Modules::BUILT[$k]) ? route(Modules::BUILT[$k]) : route('module.feature', ['module' => $module, 'feature' => $slug]),
+                'built' => isset(Modules::BUILT[$k]),
+                'phase' => self::PHASE_OVERRIDE[$k] ?? $meta['phase'],
+            ];
+        }
+
+        // The only real numbers on a dashboard in 1.3 are the ones that already exist.
+        $facts = [];
+        if ($module === 'chain') {
+            $facts['Properties you can see'] = (string) Property::query()->count();
+        }
+        if ($module === 'profile' && $ctx->accountId()) {
+            $a = HotelAccount::query()->with('plan')->find($ctx->accountId());
+            if ($a) {
+                $fmt = app(FormatService::class);
+                $facts['Hotel or chain'] = (string) $a->name;
+                $facts['Type'] = $a->account_type === 'chain' ? 'Chain / group' : 'Independent hotel';
+                $facts['Plan'] = $a->plan ? (string) $a->plan->name : '-';
+                $facts['Trial ends'] = $a->trial_ends_at ? $fmt->date($a->trial_ends_at, $user) : '-';
+                $facts['Web address'] = (string) ($a->slug ?? '-');
+            }
+        }
+
+        return view('modules.show', [
+            'module' => $module,
+            'title' => T::module($module),
+            'phase' => $meta['phase'],
+            'features' => $features,
+            'facts' => $facts,
+        ]);
+    }
+
+    public function feature(string $module, string $feature)
+    {
+        $fkey = $module . '.' . $feature;
+        if (isset(Modules::BUILT[$fkey])) {
+            return redirect()->route(Modules::BUILT[$fkey]);
+        }
+        $meta = Modules::all()[$module];
+
+        return view('modules.feature', [
+            'module' => $module,
+            'moduleTitle' => T::module($module),
+            'label' => Modules::features($module)[$fkey],
+            'phase' => self::PHASE_OVERRIDE[$fkey] ?? $meta['phase'],
+        ]);
+    }
+}
+ST_EOF, 'Controller: module dashboards and sub-feature pages');
+
+    dah_put('app/Http/Controllers/HotelSettingsController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Language;
+use App\Models\Property;
+use App\Services\AuditService;
+use App\Services\FeatureService;
+use App\Services\OptionService;
+use App\Services\PermissionService;
+use App\Support\Modules;
+use App\Support\Presets;
+use App\Support\SettingOptions;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use RuntimeException;
+
+/**
+ * The Settings page of a hotel or chain: the feature tree (module -> sub-features), presets, system options,
+ * inheritance chain -> property and head-office locks. (The platform's own settings are in the platform console.)
+ * Who may look (view), change (edit) and lock (approve) is decided by the "settings" permission and its reach.
+ */
+class HotelSettingsController extends Controller
+{
+    /** The scopes this person may look at or change: 'account' (the whole chain) and/or single properties. */
+    private function choices(bool $forEdit): array
+    {
+        $user = Auth::user();
+        $perm = app(PermissionService::class);
+        $ctx = app(TenantContext::class);
+        $action = $forEdit ? 'edit' : 'view';
+        $out = [];
+
+        $props = $ctx->runCombined(fn () => Property::query()->orderBy('name')->get(['id', 'name', 'city', 'region_id'])->all());
+        $allowedIds = $perm->propertyIds($user, 'settings', $action);
+
+        $level = $perm->level($user, 'settings', $action);
+        if ($level === 'all' && in_array($user->scope, ['platform', 'account'], true)) {
+            $out['account'] = ['label' => 'The whole chain (every property inherits this)', 'region' => null, 'property' => null];
+        }
+        foreach ($props as $p) {
+            if (in_array((string) $p->id, $allowedIds, true)) {
+                $out[(string) $p->id] = ['label' => 'Property: ' . $p->name . ($p->city ? ' - ' . $p->city : ''), 'region' => $p->region_id ? (string) $p->region_id : null, 'property' => (string) $p->id];
+            }
+        }
+        return $out;
+    }
+
+    public function index(Request $request)
+    {
+        $user = Auth::user();
+        $perm = app(PermissionService::class);
+        $ctx = app(TenantContext::class);
+        $accountId = $perm->accountOf($user);
+        abort_if($accountId === null, 403, 'Settings belong to a hotel or chain. Open a hotel workspace first.');
+
+        $canEdit = $perm->can($user, 'settings', 'edit');
+        $choices = $this->choices($canEdit);
+        if (!$choices && $canEdit) {
+            $canEdit = false;
+            $choices = $this->choices(false);
+        }
+        abort_if(!$choices, 403, 'No property is assigned to you.');
+
+        $scopeValue = (string) $request->query('scope', '');
+        if (!isset($choices[$scopeValue])) {
+            $pid = $ctx->propertyId();
+            $scopeValue = ($pid !== null && isset($choices[$pid]) && !isset($choices['account'])) ? $pid : (string) array_key_first($choices);
+        }
+        $c = $choices[$scopeValue];
+        $isAccount = $scopeValue === 'account';
+
+        $features = app(FeatureService::class)->effective($accountId, $c['region'], $c['property']);
+        $options = app(OptionService::class)->effective($accountId, $c['region'], $c['property']);
+        $info = app(FeatureService::class)->accountInfo($accountId);
+        $mayLock = $canEdit && $isAccount && $perm->can($user, 'settings', 'approve') && in_array($user->scope, ['platform', 'account'], true);
+
+        $grouped = [];
+        foreach (SettingOptions::all() as $name => $o) {
+            $grouped[$o['group']][$name] = $o;
+        }
+
+        return view('settings.index', [
+            'choices' => $choices,
+            'scopeValue' => $scopeValue,
+            'isAccount' => $isAccount,
+            'canEdit' => $canEdit,
+            'mayLock' => $mayLock,
+            'tree' => Modules::tree(),
+            'state' => $features['modules'],
+            'preset' => $features['preset'],
+            'presets' => Presets::LABELS,
+            'groups' => $grouped,
+            'options' => $options,
+            'info' => $info,
+            'languages' => Language::query()->where('is_enabled', true)->orderBy('sort_order')->get(['code', 'name', 'native_name']),
+            'timezones' => \DateTimeZone::listIdentifiers(),
+        ]);
+    }
+
+    public function update(Request $request, AuditService $audit)
+    {
+        $user = Auth::user();
+        $perm = app(PermissionService::class);
+        $accountId = $perm->accountOf($user);
+        abort_if($accountId === null, 403);
+
+        $choices = $this->choices(true);
+        $scopeValue = (string) $request->input('scope', '');
+        abort_unless(isset($choices[$scopeValue]), 403, 'You may not change the settings of that place.');
+
+        $c = $choices[$scopeValue];
+        $scope = $scopeValue === 'account' ? 'account' : 'property';
+        $ids = ['account' => $accountId, 'region' => $c['region'], 'property' => $c['property']];
+        $mayLock = $scope === 'account' && $perm->can($user, 'settings', 'approve') && in_array($user->scope, ['platform', 'account'], true);
+
+        $features = app(FeatureService::class);
+        $options = app(OptionService::class);
+        $action = (string) $request->input('action', 'save');
+        $log = ['scope' => $scope];
+        $message = 'Settings were saved.';
+        $skipped = [];
+
+        try {
+            if ($action === 'default' || $action === 'preset') {
+                $preset = $action === 'preset' ? (string) $request->input('preset', '') : $features->effective($accountId, $c['region'], $scope === 'property' ? $c['property'] : null)['preset'];
+                if (!Presets::exists($preset)) {
+                    return back()->withErrors(['preset' => 'Choose one of the hotel types.'])->withInput();
+                }
+                $r = $features->applyPreset($scope, $ids, $preset, $mayLock);
+                $skipped = $r['skipped'];
+                $log += ['preset' => $preset, 'modules_changed' => $r['changed']];
+                $message = 'The feature tree now follows "' . Presets::LABELS[$preset] . '".';
+            } else {
+                $f = $features->save($scope, $ids, (array) $request->input('f', []), (array) $request->input('lock', []), $mayLock);
+                $o = $options->save($scope, $ids, (array) $request->input('o', []), (array) $request->input('olock', []), $mayLock);
+                $skipped = $f['skipped'];
+                $log += ['modules_changed' => $f['changed'], 'options_changed' => $o['changed']];
+                if ($o['invalid']) {
+                    $message .= ' These options were not valid and were left as they were: ' . implode(', ', array_map(fn ($n) => SettingOptions::all()[$n]['label'], $o['invalid'])) . '.';
+                }
+                if ($o['skipped']) {
+                    $skipped = array_merge($skipped, array_map(fn ($n) => 'option ' . $n, $o['skipped']));
+                }
+            }
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['settings' => $e->getMessage()]);
+        }
+
+        FeatureService::flush();
+        OptionService::flush();
+        if ($log['scope'] && (!empty($log['modules_changed']) || !empty($log['options_changed']) || isset($log['preset']))) {
+            $audit->log('settings.updated', null, $log, $accountId, $c['property']);
+        }
+
+        $redirect = redirect()->route('settings.index', ['scope' => $scopeValue])->with('ok', $message);
+        if ($skipped) {
+            $redirect->with('warn', 'Some items are locked by head office and were not changed.');
+        }
+        return $redirect;
+    }
+}
+ST_EOF, 'Controller: Settings page (tree, hotel type, options, locks)');
+
+    dah_put('app/Http/Controllers/AssistantController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Language;
+use App\Services\AssistantService;
+use App\Services\FeatureService;
+use App\Services\OptionService;
+use App\Support\T;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** The floating help assistant. Switchable in Settings (and by plan); the question is cleaned before it leaves the server. */
+class AssistantController extends Controller
+{
+    public function ask(Request $request, AssistantService $assistant)
+    {
+        $ctx = app(TenantContext::class);
+        $on = $ctx->accountId() !== null
+            && app(OptionService::class)->on('ai_assistant')
+            && app(FeatureService::class)->accountInfo($ctx->accountId())['ai'];
+        if (!$on) {
+            return response()->json(['answer' => 'The help assistant is switched off for your hotel.', 'links' => [], 'source' => 'off'], 403);
+        }
+
+        $d = $request->validate(['question' => ['required', 'string', 'min:2', 'max:600']]);
+        $language = (string) (Language::query()->where('code', T::locale())->value('name') ?: 'English');
+
+        return response()->json($assistant->ask(Auth::user(), $d['question'], $language));
+    }
+}
+ST_EOF, 'Controller: help assistant endpoint');
+
+    dah_put('app/Http/Controllers/MyAccountController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Language;
+use App\Services\AuditService;
+use App\Services\IdentityService;
+use App\Services\LoginHistoryService;
+use App\Support\PasswordPolicy;
+use App\Support\Roles;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
+
+/**
+ * The Account page: every signed-in person manages his own profile and password here and nowhere else
+ * (nobody manages himself through the people screens).
+ */
+class MyAccountController extends Controller
+{
+    public function show(LoginHistoryService $history)
+    {
+        $user = Auth::user();
+        return view('account.show', [
+            'user' => $user,
+            'roleLabel' => Roles::label((string) $user->role_key),
+            'languages' => Language::query()->where('is_enabled', true)->orderBy('sort_order')->get(['code', 'name', 'native_name']),
+            'timezones' => \DateTimeZone::listIdentifiers(),
+            'events' => $history->recentFor($user, 15),
+            'eventNames' => LoginHistoryService::EVENTS,
+        ]);
+    }
+
+    public function update(Request $request, AuditService $audit)
+    {
+        $user = Auth::user();
+        $d = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['nullable', 'email', 'max:190', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => ['nullable', 'string', 'max:40', Rule::unique('users', 'phone')->ignore($user->id)],
+            'locale' => ['nullable', 'exists:languages,code'],
+            'timezone' => ['nullable', 'timezone'],
+            'theme' => ['nullable', 'in:auto,light,dark'],
+        ]);
+
+        $user->forceFill([
+            'name' => trim($d['name']),
+            'email' => ($d['email'] ?? null) ?: null,
+            'phone' => ($d['phone'] ?? null) ?: null,
+            'locale' => ($d['locale'] ?? null) ?: $user->locale,
+            'timezone' => ($d['timezone'] ?? null) ?: $user->timezone,
+            'theme' => ($d['theme'] ?? null) ?: $user->theme,
+        ]);
+        $changed = array_keys($user->getDirty());
+        $user->save();
+
+        if ($changed) {
+            $audit->log('user.profile_updated', $user, ['changed' => $changed], $user->hotel_account_id, $user->home_property_id);
+        }
+        return redirect()->route('account.show')->with('ok', 'Your details were saved.');
+    }
+
+    /** The theme button in the header: saves the person's choice (light or dark) and returns to the same page. */
+    public function theme(Request $request)
+    {
+        $d = $request->validate(['theme' => ['required', 'in:auto,light,dark']]);
+        $user = Auth::user();
+        $user->forceFill(['theme' => $d['theme']])->save();
+        return back();
+    }
+
+    /** The look switch: "tiles" (tile view) or "sidebar" (web view with a left menu). Saved for the person, used on every page. */
+    public function layout(Request $request)
+    {
+        $d = $request->validate(['layout' => ['required', 'in:tiles,sidebar']]);
+        $user = Auth::user();
+        $user->forceFill(['layout' => $d['layout']])->save();
+        return back();
+    }
+
+    public function passwordForm()
+    {
+        $user = Auth::user();
+        return view('account.password', ['forced' => (bool) $user->must_change_password, 'hint' => PasswordPolicy::hint()]);
+    }
+
+    public function passwordUpdate(Request $request, IdentityService $identity)
+    {
+        $d = $request->validate([
+            'current_password' => ['required', 'string', 'max:200'],
+            'password' => ['required', 'string', 'max:100', 'confirmed'],
+        ]);
+
+        $identity->changeOwnPassword(Auth::user(), $d['current_password'], $d['password'], $request, $request->session()->getId());
+
+        return redirect()->route('home')->with('ok', 'Your password was changed. Your other sign-ins on other devices were ended.');
+    }
+}
+ST_EOF, 'Controller: My Account (adds theme) and Change Password');
+
+    dah_put('routes/web.php', <<<'ST_EOF'
+<?php
+
+use App\Http\Controllers\MyAccountController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\AssistantController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\HotelSettingsController;
+use App\Http\Controllers\ModuleController;
+use App\Http\Controllers\Platform\AccountController;
+use App\Http\Controllers\Platform\ActivityController;
+use App\Http\Controllers\Platform\DashboardController;
+use App\Http\Controllers\LoginHistoryController;
+use App\Http\Controllers\PermissionController;
+use App\Http\Controllers\Platform\PlanController;
+use App\Http\Controllers\Platform\SettingsController;
+use App\Http\Controllers\Platform\SignInController;
+use App\Http\Controllers\Platform\UserController;
+use App\Http\Controllers\PropertyController;
+use App\Http\Controllers\PublicController;
+use App\Http\Controllers\StructureController;
+use App\Http\Controllers\UserAccessController;
+use Illuminate\Support\Facades\Route;
+
+// Ids in the address are UUIDs.
+Route::pattern('id', '[0-9a-fA-F\-]{36}');
+
+// ---- Public: front page, registration availability check, sign in -------------------------------------------
+Route::get('/', [PublicController::class, 'home'])->name('public.home');
+Route::get('/register', [PublicController::class, 'registerForm'])->name('public.register');
+Route::post('/register/check', [PublicController::class, 'registerCheck'])->middleware('throttle:20,1')->name('public.register.check');
+
+Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
+
+// ---- Signed in: idle timeout, forced password change, tenant context, then the permission of each screen ---------
+Route::middleware(['auth', 'dahiinn.active', 'dahiinn.idle', 'dahiinn.context', 'dahiinn.locale', 'dahiinn.password'])->group(function () {
+    Route::get('/home', [HomeController::class, 'index'])->name('home');
+    Route::post('/switch-property', [HomeController::class, 'switchProperty'])->name('property.switch');
+
+    // Your own account: every signed-in person, no permission needed (nobody manages himself anywhere else).
+    Route::get('/account', [MyAccountController::class, 'show'])->name('account.show');
+    Route::put('/account', [MyAccountController::class, 'update'])->name('account.update');
+    Route::get('/account/password', [MyAccountController::class, 'passwordForm'])->name('account.password');
+    Route::put('/account/password', [MyAccountController::class, 'passwordUpdate'])->name('account.password.update');
+    Route::post('/account/theme', [MyAccountController::class, 'theme'])->name('account.theme');
+    Route::post('/account/layout', [MyAccountController::class, 'layout'])->name('account.layout');
+
+    // Help assistant (the switch, the plan and the cleaning of the question are checked inside)
+    Route::post('/assistant', [AssistantController::class, 'ask'])->middleware('throttle:20,1')->name('assistant.ask');
+
+    // Module dashboards and sub-feature pages: tile, plan, permission and Settings tree are checked by dahiinn.module
+    Route::get('/m/{module}', [ModuleController::class, 'show'])->where('module', '[a-z_]+')->middleware('dahiinn.module')->name('module.show');
+    Route::get('/m/{module}/{feature}', [ModuleController::class, 'feature'])->where(['module' => '[a-z_]+', 'feature' => '[a-z0-9_]+'])->middleware('dahiinn.module')->name('module.feature');
+
+    // Settings of the hotel or chain
+    Route::get('/settings', [HotelSettingsController::class, 'index'])->middleware('dahiinn.can:settings,view')->name('settings.index');
+    Route::put('/settings', [HotelSettingsController::class, 'update'])->middleware('dahiinn.can:settings,edit')->name('settings.update');
+
+    // Chain & Properties
+    Route::middleware('dahiinn.can:properties,view')->group(function () {
+        Route::get('/properties', [PropertyController::class, 'index'])->name('properties.index');
+    });
+    Route::middleware('dahiinn.can:properties,add')->group(function () {
+        Route::get('/properties/create', [PropertyController::class, 'create'])->name('properties.create');
+        Route::post('/properties', [PropertyController::class, 'store'])->name('properties.store');
+    });
+    Route::middleware('dahiinn.can:properties,edit')->group(function () {
+        Route::get('/properties/{property}/edit', [PropertyController::class, 'edit'])->name('properties.edit');
+        Route::put('/properties/{property}', [PropertyController::class, 'update'])->name('properties.update');
+        Route::post('/properties/{property}/structure/{type}', [StructureController::class, 'store'])
+            ->where('type', 'outlets|departments|stores')->name('structure.store');
+        Route::delete('/structure/{type}/{id}', [StructureController::class, 'destroy'])
+            ->where('type', 'outlets|departments|stores')->name('structure.destroy');
+    });
+    Route::post('/properties/{property}/status', [PropertyController::class, 'status'])->middleware('dahiinn.can:properties,approve')->name('properties.status');
+    Route::middleware('dahiinn.can:properties,delete')->group(function () {
+        Route::delete('/properties/{property}', [PropertyController::class, 'destroy'])->name('properties.destroy');
+        Route::post('/properties/{id}/restore', [PropertyController::class, 'restore'])->name('properties.restore');
+    });
+
+    // Users & Access
+    Route::get('/access/users', [UserAccessController::class, 'index'])->middleware('dahiinn.can:users,view')->name('access.users.index');
+    Route::middleware('dahiinn.can:users,add')->group(function () {
+        Route::get('/access/users/create', [UserAccessController::class, 'create'])->name('access.users.create');
+        Route::post('/access/users', [UserAccessController::class, 'store'])->name('access.users.store');
+    });
+    Route::middleware('dahiinn.can:users,edit')->group(function () {
+        Route::get('/access/users/{id}/edit', [UserAccessController::class, 'edit'])->name('access.users.edit');
+        Route::put('/access/users/{id}', [UserAccessController::class, 'update'])->name('access.users.update');
+        Route::post('/access/users/{id}/status', [UserAccessController::class, 'status'])->name('access.users.status');
+        Route::post('/access/users/{id}/reset-password', [UserAccessController::class, 'resetPassword'])->name('access.users.reset');
+        Route::get('/access/users/{id}/permissions', [PermissionController::class, 'user'])->name('access.users.permissions');
+        Route::put('/access/users/{id}/permissions', [PermissionController::class, 'updateUser'])->name('access.users.permissions.update');
+        Route::post('/access/users/{id}/permissions/reset', [PermissionController::class, 'resetUser'])->name('access.users.permissions.reset');
+    });
+    Route::middleware('dahiinn.can:users,delete')->group(function () {
+        Route::delete('/access/users/{id}', [UserAccessController::class, 'destroy'])->name('access.users.destroy');
+        Route::post('/access/users/{id}/restore', [UserAccessController::class, 'restore'])->name('access.users.restore');
+    });
+
+    // Roles & Permissions
+    Route::middleware('dahiinn.can:roles,view')->group(function () {
+        Route::get('/access/roles', [PermissionController::class, 'roles'])->name('access.roles.index');
+        Route::get('/access/roles/{role}', [PermissionController::class, 'role'])->where('role', '[a-z_]+')->name('access.roles.show');
+    });
+    Route::middleware('dahiinn.can:roles,edit')->group(function () {
+        Route::put('/access/roles/{role}', [PermissionController::class, 'updateRole'])->where('role', '[a-z_]+')->name('access.roles.update');
+        Route::post('/access/roles/{role}/reset', [PermissionController::class, 'resetRole'])->where('role', '[a-z_]+')->name('access.roles.reset');
+    });
+
+    // Sign-in history
+    Route::get('/access/history', [LoginHistoryController::class, 'index'])->middleware('dahiinn.can:login_history,view')->name('access.history.index');
+    Route::get('/access/history/export', [LoginHistoryController::class, 'export'])->middleware('dahiinn.can:login_history,export')->name('access.history.export');
+});
+
+// ---- Platform console: Platform Owner (Original) and (Staff) only ---------------------------------------------
+Route::middleware(['auth', 'dahiinn.active', 'dahiinn.idle', 'dahiinn.context', 'dahiinn.locale', 'dahiinn.password', 'dahiinn.platform'])
+    ->prefix('platform')->name('platform.')->group(function () {
+        Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+
+        Route::get('/accounts', [AccountController::class, 'index'])->name('accounts.index');
+        Route::get('/accounts/create', [AccountController::class, 'create'])->name('accounts.create');
+        Route::post('/accounts', [AccountController::class, 'store'])->name('accounts.store');
+        Route::get('/accounts/{id}', [AccountController::class, 'show'])->name('accounts.show');
+        Route::get('/accounts/{id}/edit', [AccountController::class, 'edit'])->name('accounts.edit');
+        Route::put('/accounts/{id}', [AccountController::class, 'update'])->name('accounts.update');
+        Route::post('/accounts/{id}/status', [AccountController::class, 'status'])->name('accounts.status');
+        Route::delete('/accounts/{id}', [AccountController::class, 'destroy'])->name('accounts.destroy');
+        Route::post('/accounts/{id}/restore', [AccountController::class, 'restore'])->name('accounts.restore');
+        Route::post('/accounts/{id}/workspace', [AccountController::class, 'workspace'])->name('accounts.workspace');
+        Route::post('/workspace/close', [AccountController::class, 'closeWorkspace'])->name('workspace.close');
+
+        Route::get('/plans', [PlanController::class, 'index'])->name('plans.index');
+        Route::get('/plans/create', [PlanController::class, 'create'])->name('plans.create');
+        Route::post('/plans', [PlanController::class, 'store'])->name('plans.store');
+        Route::get('/plans/{id}/edit', [PlanController::class, 'edit'])->name('plans.edit');
+        Route::put('/plans/{id}', [PlanController::class, 'update'])->name('plans.update');
+        Route::delete('/plans/{id}', [PlanController::class, 'destroy'])->name('plans.destroy');
+
+        Route::get('/users', [UserController::class, 'index'])->name('users.index');
+        Route::post('/users/{id}/status', [UserController::class, 'status'])->name('users.status');
+        Route::post('/users/{id}/reset-password', [UserController::class, 'reset'])->name('users.reset');
+        Route::delete('/users/{id}', [UserController::class, 'destroy'])->name('users.destroy');
+        Route::post('/users/{id}/restore', [UserController::class, 'restore'])->name('users.restore');
+
+        Route::get('/sign-ins', [SignInController::class, 'index'])->name('signins');
+
+        Route::get('/activity', [ActivityController::class, 'index'])->name('activity');
+        Route::post('/activity/verify', [ActivityController::class, 'verify'])->name('activity.verify');
+
+        Route::get('/settings', [SettingsController::class, 'edit'])->name('settings');
+        Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
+    });
+ST_EOF, 'Routes: adds Settings, module pages, assistant, theme');
+
+    dah_ok(count($GLOBALS['DAH']['manifest']) . ' files recorded so far.');
+}
+
+function dah_files_views(): void
+{
+    dah_head('Writing pages, CSS and JavaScript');
+
+    dah_put('public/css/dahiinn.css', <<<'ST_EOF'
+:root {
+    --bg: #eef3f8;
+    --card: #ffffff;
+    --text: #1b2433;
+    --muted: #667085;
+    --line: #dde3ee;
+    --brand: #0f6fd6;
+    --brand-2: #0a4fa0;
+    --brand-text: #ffffff;
+    --tile: #2a72a1;
+    --tile-hover: #215d86;
+    --tile-ink: #1f5f8f;
+    --grey-btn: #7f8c8d;
+    --ok: #12805c;
+    --ok-bg: #e3f6ee;
+    --warn: #a15c07;
+    --warn-bg: #fff3dc;
+    --danger: #c0262d;
+    --danger-bg: #fdeaea;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 4px 12px rgba(16, 24, 40, .05);
+    --radius: 12px;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, Tahoma, "Noto Sans", "Noto Sans Arabic", "Noto Naskh Arabic", "Noto Nastaliq Urdu", "Noto Sans Devanagari", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Gurmukhi", "Noto Sans Thai", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Microsoft YaHei", "Yu Gothic", "Malgun Gothic", "Nirmala UI", "Leelawadee UI", Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --bg: #0d1420;
+        --card: #151e2e;
+        --text: #e8edf6;
+        --muted: #93a0b5;
+        --line: #26324a;
+        --brand: #4a9bff;
+        --brand-2: #2f7fe0;
+        --brand-text: #08111f;
+        --tile-ink: #7dbcf0;
+        --ok: #4cd6a3;
+        --ok-bg: #123428;
+        --warn: #f3b562;
+        --warn-bg: #3a2c12;
+        --danger: #ff7b81;
+        --danger-bg: #3d1a1d;
+        --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+    }
+}
+
+:root[data-theme="dark"] {
+    --bg: #0d1420;
+    --card: #151e2e;
+    --text: #e8edf6;
+    --muted: #93a0b5;
+    --line: #26324a;
+    --brand: #4a9bff;
+    --brand-2: #2f7fe0;
+    --brand-text: #08111f;
+    --tile-ink: #7dbcf0;
+    --ok: #4cd6a3;
+    --ok-bg: #123428;
+    --warn: #f3b562;
+    --warn-bg: #3a2c12;
+    --danger: #ff7b81;
+    --danger-bg: #3d1a1d;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 15px; line-height: 1.5; }
+a { color: var(--brand); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1 { font-size: 1.6rem; margin: 0 0 .6rem; }
+h2 { font-size: 1.25rem; margin: 1.4rem 0 .6rem; }
+h3 { font-size: 1.05rem; margin: 0 0 .4rem; }
+p { margin: 0 0 .8rem; }
+code { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: .92em; }
+.muted { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.right { text-align: right; }
+.nowrap { white-space: nowrap; }
+
+/* ---- header (signed-in shell) ---- */
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 20px; background: var(--card); border-bottom: 1px solid var(--line); }
+.topbar-left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.brand { font-weight: 800; font-size: 1.2rem; color: var(--brand); letter-spacing: .2px; }
+.welcome { font-size: .95rem; }
+.topright { display: flex; align-items: center; gap: 6px; }
+.topright form { margin: 0; }
+.toplink { font: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; color: var(--text); cursor: pointer; }
+.toplink:hover { border-color: var(--brand); text-decoration: none; }
+.toplink.disabled { color: var(--muted); cursor: not-allowed; opacity: .6; }
+.switcher { margin: 0; }
+.switcher select { min-width: 220px; }
+.pagebar { display: flex; gap: 8px; padding: 10px 20px 0; max-width: 1280px; margin: 0 auto; }
+.banner { background: var(--warn-bg); color: var(--warn); padding: 8px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.banner form { margin: 0; }
+
+/* ---- layout ---- */
+.container { max-width: 1280px; margin: 0 auto; padding: 18px 20px 40px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; }
+.grid { display: grid; gap: 14px; }
+.grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stat { text-align: left; }
+.stat .num { font-size: 2rem; font-weight: 800; line-height: 1.1; }
+.stat .label { color: var(--muted); font-size: .9rem; }
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin: 0 0 14px; }
+.toolbar .grow { flex: 1; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.tabs a { padding: 8px 14px; border-radius: 8px 8px 0 0; color: var(--muted); }
+.tabs a.active { background: var(--card); color: var(--text); border: 1px solid var(--line); border-bottom-color: var(--card); margin-bottom: -1px; font-weight: 600; }
+
+/* ---- forms ---- */
+label { display: block; font-weight: 600; margin: 0 0 4px; font-size: .9rem; }
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=search], select, textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit;
+}
+textarea { min-height: 110px; resize: vertical; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+.field { margin-bottom: 12px; }
+.field .hint { color: var(--muted); font-size: .85rem; margin-top: 3px; }
+.form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+.form-grid .span-2 { grid-column: span 2; }
+.form-grid .span-3 { grid-column: 1 / -1; }
+.check { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+.check input { width: auto; }
+.inline { display: inline-flex; gap: 6px; align-items: center; margin: 0; flex-wrap: wrap; }
+.inline select, .inline input[type=text] { width: auto; padding: 5px 8px; }
+
+/* ---- buttons ---- */
+.btn { display: inline-block; font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; text-decoration: none; }
+.btn:hover { border-color: var(--brand); text-decoration: none; }
+.btn-primary { background: var(--brand); border-color: var(--brand); color: var(--brand-text); }
+.btn-primary:hover { background: var(--brand-2); border-color: var(--brand-2); }
+.btn-danger { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+.btn-ghost { background: transparent; }
+.btn-sm { padding: 4px 10px; font-size: .85rem; }
+.btn-lg { padding: 12px 22px; font-size: 1.05rem; }
+
+/* ---- tables ---- */
+.table-wrap { overflow-x: auto; }
+table.list { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+table.list th, table.list td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.list th { background: var(--bg); font-size: .82rem; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
+table.list tr:last-child td { border-bottom: 0; }
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; }
+
+/* ---- badges and messages ---- */
+.badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+.badge-active, .badge-verified, .badge-trial { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.badge-inactive, .badge-pending, .badge-grace { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+.badge-suspended, .badge-blocked, .badge-removed, .badge-expired { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
+.alert { padding: 10px 14px; border-radius: 10px; margin: 0 0 14px; }
+.alert ul { margin: 0; padding-left: 18px; }
+.alert-ok { background: var(--ok-bg); color: var(--ok); }
+.alert-error { background: var(--danger-bg); color: var(--danger); }
+.alert-warn { background: var(--warn-bg); color: var(--warn); }
+.pagination { display: flex; gap: 4px; list-style: none; padding: 0; margin: 14px 0 0; flex-wrap: wrap; }
+.pagination .page-link, .pagination span.page-link { display: block; padding: 5px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+.pagination .active .page-link { background: var(--brand); color: var(--brand-text); border-color: var(--brand); }
+.pagination .disabled .page-link { color: var(--muted); }
+
+/* ---- public pages ---- */
+.pub-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+.pub-nav { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.pub-footer { text-align: center; color: var(--muted); padding: 24px; font-size: .9rem; }
+.hero { text-align: center; padding: 56px 20px 30px; max-width: 880px; margin: 0 auto; }
+.hero h1 { font-size: 2.2rem; }
+.hero .lead { font-size: 1.15rem; color: var(--muted); }
+.section { max-width: 1180px; margin: 0 auto; padding: 10px 20px 30px; }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.plan .price { font-size: 1.5rem; font-weight: 800; margin: 4px 0 8px; }
+.plan ul.ticks { padding-left: 18px; margin: 0 0 14px; }
+.narrow { max-width: 460px; margin: 40px auto; padding: 0 20px; }
+.narrow-wide { max-width: 640px; margin: 30px auto; padding: 0 20px; }
+
+/* ---- small screens ---- */
+@media (max-width: 1000px) {
+    .plans, .grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid.cols-3, .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+    .plans, .grid.cols-2, .grid.cols-3, .grid.cols-4, .form-grid { grid-template-columns: 1fr; }
+    .form-grid .span-2 { grid-column: auto; }
+    .container, .topbar, .pagebar { padding-left: 14px; padding-right: 14px; }
+    .switcher select { min-width: 0; width: 100%; }
+    .hero h1 { font-size: 1.7rem; }
+}
+
+/* ---- sub-phase 1.2: tiles, matrix, secrets ---- */
+.grid.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tiles .tile { display: flex; flex-direction: column; gap: 6px; color: var(--text); min-height: 96px; }
+.tiles .tile:hover { border-color: var(--brand); text-decoration: none; }
+.center { text-align: center !important; }
+.small { font-size: .78rem; }
+table.matrix td, table.matrix th { vertical-align: middle; }
+table.matrix input[type=checkbox] { width: 18px; height: 18px; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 14px; }
+code.secret { font-size: 1.15rem; padding: 4px 10px; letter-spacing: .5px; user-select: all; }
+[hidden] { display: none !important; }
+@media (max-width: 1000px) { .grid.cols-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .grid.cols-5 { grid-template-columns: 1fr; } }
+
+/* ---- sub-phase 1.3: Home grid, module pages, Settings tree, theme, right-to-left, help assistant ---- */
+
+/* Home: exactly 6 equal, compact columns on a laptop, so the whole grid is visible without scrolling. Tiles that are not allowed are never built, so the rest move up and leave no hole.
+   One plain colour, writing only: no icons, no gradients, no lines. */
+.home-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; grid-auto-flow: row; }
+.home-tile { display: flex; align-items: center; justify-content: center; min-height: 62px; padding: 6px 10px; text-align: center; background: var(--tile); color: #fff; font-weight: 600; font-size: .9rem; line-height: 1.25; border-radius: 9px; text-decoration: none; transition: background .12s ease; }
+.home-tile:hover { background: var(--tile-hover); color: #fff; text-decoration: none; }
+.home-tile:focus-visible { outline: 3px solid var(--tile-ink); outline-offset: 2px; }
+.home-tile .name { overflow-wrap: anywhere; }
+@media (max-width: 1199px) { .home-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 999px) { .home-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 799px) { .home-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 599px) { .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .home-tile { min-height: 60px; font-size: .88rem; } }
+
+/* Heading of Home and the look switch (Tile view / Web view) */
+.home-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.home-head h1 { margin: 0; }
+.home-head.hero { max-width: none; margin: 0 0 20px; text-align: start; padding: 18px 22px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); border-inline-start: 5px solid var(--tile); }
+.home-head.hero h1 { font-size: 1.6rem; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; margin: 0; background: var(--bg); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); }
+.seg button { font: inherit; font-weight: 600; font-size: .88rem; padding: 6px 16px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+.seg button.on { background: var(--tile); color: #fff; }
+.seg button:not(.on):hover { color: var(--text); }
+
+/* Header buttons: solid blue, logout grey (as in the sample screen) */
+.brand { color: var(--tile-ink); }
+.toplink { background: var(--tile); border: 0; color: #fff; border-radius: 10px; padding: 9px 18px; font-weight: 600; }
+.toplink:hover { background: var(--tile-hover); color: #fff; text-decoration: none; }
+.toplink.logout { background: var(--grey-btn); }
+.toplink.logout:hover { background: #667477; }
+.topright { gap: 10px; }
+.navtoggle { display: none; border: 0; background: var(--tile); color: #fff; font-weight: 600; border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+
+/* TILE VIEW (whole site): the header, the Back/Home bar and the page sit in ONE white rounded panel on the soft blue page (as in the sample screen) */
+.layout-tiles .topbar { position: static; max-width: 1440px; margin: 18px auto 0; padding: 22px 26px 8px; border: 0; border-radius: 16px 16px 0 0; box-shadow: var(--shadow); }
+.layout-tiles .welcome { font-size: 1rem; }
+.layout-tiles .welcome strong a { font-size: 1.6rem; font-weight: 800; color: var(--tile-ink); }
+.layout-tiles .toplink { padding: 11px 20px; border-radius: 10px; font-size: .98rem; }
+.layout-tiles .pagebar { max-width: 1440px; margin: 0 auto; padding: 8px 26px 0; background: var(--card); box-shadow: var(--shadow); }
+.layout-tiles .container { max-width: 1440px; margin: 0 auto 40px; padding: 10px 26px 28px; background: var(--card); border-radius: 0 0 16px 16px; box-shadow: var(--shadow); }
+.layout-tiles .banner { max-width: 1440px; margin: 14px auto 0; border-radius: 10px; }
+
+/* WEB VIEW (whole site): full-width header, left menu, the page fills the rest */
+.layout-sidebar .topbar { position: sticky; top: 0; z-index: 40; border-radius: 0; box-shadow: 0 1px 0 var(--line); }
+.layout-sidebar .container { max-width: none; padding: 24px 32px 48px; }
+.layout-sidebar .pagebar { max-width: none; padding: 16px 32px 0; }
+.app-shell { display: grid; grid-template-columns: 276px minmax(0, 1fr); align-items: start; }
+.sidebar { position: sticky; top: var(--topbar-h, 58px); height: calc(100vh - var(--topbar-h, 58px)); overflow-y: auto; padding: 14px 12px 24px; background: var(--card); border-inline-end: 1px solid var(--line); }
+.sb-search { margin-bottom: 10px; }
+.sb-title { margin: 16px 10px 6px; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sb-link, .sb-group > summary { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; color: var(--text); text-decoration: none; cursor: pointer; list-style: none; }
+.sb-group > summary::-webkit-details-marker { display: none; }
+.sb-link:hover, .sb-group > summary:hover { background: var(--bg); text-decoration: none; }
+.sb-link.active, .sb-group.active > summary { background: var(--tile); color: #fff; font-weight: 700; }
+.sb-link .lbl, .sb-group .lbl { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .92rem; }
+.sb-group .cnt { font-size: .72rem; opacity: .75; }
+.sb-group > summary::after { content: ""; width: 7px; height: 7px; border-inline-end: 2px solid currentColor; border-block-end: 2px solid currentColor; opacity: .55; transform: rotate(45deg); transition: transform .15s; }
+.sb-group[open] > summary::after { transform: rotate(-135deg); }
+.sb-sub { display: flex; flex-direction: column; margin: 2px 0 8px 14px; margin-inline: 14px 0; padding-inline-start: 10px; border-inline-start: 2px solid var(--line); }
+.sb-sub a { padding: 5px 10px; border-radius: 6px; color: var(--muted); font-size: .88rem; text-decoration: none; }
+.sb-sub a:hover { color: var(--text); background: var(--bg); }
+.sb-sub a.active { color: var(--tile-ink); font-weight: 700; background: color-mix(in srgb, var(--tile) 12%, transparent); }
+.sb-sub .soon { display: inline-block; width: 6px; height: 6px; margin-inline-start: 6px; border-radius: 50%; background: var(--muted); opacity: .45; vertical-align: middle; }
+.layout-sidebar .content { min-width: 0; }
+
+/* Web view Home: directory of sections */
+.sec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.sec-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.sec-card h3 { margin: 0 0 6px; }
+.sec-card h3 a { color: var(--tile-ink); }
+.sec-card ul { list-style: none; margin: 0; padding: 0; }
+.sec-card li a { display: block; padding: 3px 0; color: var(--text); font-size: .92rem; }
+.sec-card li a:hover { color: var(--tile-ink); }
+.sec-card .more { display: inline-block; margin-top: 6px; font-size: .88rem; font-weight: 600; }
+.feature-table td:first-child { font-weight: 600; }
+
+@media (max-width: 899px) {
+    .navtoggle { display: inline-flex; }
+    .app-shell { grid-template-columns: minmax(0, 1fr); }
+    .sidebar { position: fixed; z-index: 60; top: var(--topbar-h, 58px); inset-inline-start: 0; width: 300px; max-width: 86vw; transform: translateX(-105%); transition: transform .2s ease; box-shadow: var(--shadow); }
+    [dir="rtl"] .sidebar { transform: translateX(105%); }
+    .nav-open .sidebar { transform: none; }
+    .layout-sidebar .container, .layout-sidebar .pagebar { padding-inline: 16px; }
+    .layout-tiles .topbar, .layout-tiles .pagebar, .layout-tiles .container { margin-inline: 10px; }
+}
+
+/* Module pages */
+.feature-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.feature-grid .feature { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; color: var(--text); }
+.feature-grid .feature:hover { text-decoration: none; border-color: var(--brand); }
+.btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+
+/* Settings: the feature tree in 4 columns (3 on smaller laptops, 2 and 1 on small screens) */
+.tree { column-count: 4; column-gap: 14px; }
+.tree-mod { break-inside: avoid; margin: 0 0 14px; padding: 12px 14px; display: inline-block; width: 100%; }
+.tree-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.tree-feats { display: flex; flex-direction: column; gap: 3px; padding-inline-start: 4px; }
+.tree-lock { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.opt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.savebar { position: sticky; bottom: 0; padding: 12px 0; margin-top: 16px; background: var(--bg); }
+@media (max-width: 1100px) { .tree { column-count: 3; } .opt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 800px) { .tree { column-count: 2; } }
+@media (max-width: 520px) { .tree { column-count: 1; } .opt-grid { grid-template-columns: 1fr; } }
+
+.theme-form { margin: 0; }
+
+/* Right-to-left (Arabic, Urdu, Persian, Pashto, Shahmukhi): flex and grid mirror by themselves; text alignment is set here */
+[dir="rtl"] body { text-align: right; }
+[dir="rtl"] table.list th, [dir="rtl"] table.list td { text-align: right; }
+[dir="rtl"] .right { text-align: left; }
+[dir="rtl"] .stat { text-align: right; }
+[dir="rtl"] .alert ul, [dir="rtl"] .plan ul.ticks { padding-left: 0; padding-right: 18px; }
+[dir="rtl"] input[type=email], [dir="rtl"] input[type=number], [dir="rtl"] code { direction: ltr; text-align: left; unicode-bidi: plaintext; }
+
+/* Help assistant (bottom corner, on every signed-in page) */
+.assistant { position: fixed; inset-inline-end: 18px; bottom: 18px; z-index: 50; }
+.assistant-toggle { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--brand); color: var(--brand-text); font-size: 1.4rem; font-weight: 800; cursor: pointer; box-shadow: var(--shadow); }
+.assistant-panel { position: absolute; inset-inline-end: 0; bottom: 60px; width: min(360px, calc(100vw - 36px)); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px; }
+.assistant-log { max-height: 280px; overflow-y: auto; margin: 8px 0; display: flex; flex-direction: column; gap: 8px; }
+.assistant-log .msg { padding: 8px 10px; border-radius: 10px; background: var(--bg); overflow-wrap: anywhere; }
+.assistant-log .msg.me { background: var(--brand); color: var(--brand-text); align-self: flex-end; }
+.assistant-log .links { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+#assistant-form { display: flex; gap: 6px; margin-bottom: 6px; }
+@media print { .assistant, .topbar, .pagebar { display: none !important; } }
+ST_EOF, 'Stylesheet: Home tiles, web view with left menu, Settings tree, themes, right-to-left, assistant');
+
+    dah_put('public/js/dahiinn.js', <<<'ST_EOF'
+(function () {
+    'use strict';
+
+    // Back button: one step back in the browser history, or Home when there is no history.
+    document.querySelectorAll('[data-back]').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+            if (window.history.length > 1) {
+                e.preventDefault();
+                window.history.back();
+            }
+        });
+    });
+
+    // Selects that submit their form when changed (the property switcher).
+    document.querySelectorAll('[data-autosubmit]').forEach(function (s) {
+        s.addEventListener('change', function () {
+            if (s.form) { s.form.submit(); }
+        });
+    });
+
+    // Hotel web address preview on the registration page.
+    function slugify(text) {
+        return String(text || '')
+            .toLowerCase()
+            .normalize('NFKD')
+            .replace(/[̀-ͯ]/g, '')
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+    }
+    var source = document.querySelector('[data-slug-source]');
+    var preview = document.getElementById('url-preview');
+    if (source && preview) {
+        var pattern = preview.getAttribute('data-pattern') || '{slug}';
+        var update = function () {
+            var slug = slugify(source.value);
+            preview.textContent = pattern.replace('{slug}', slug !== '' ? slug : 'your-hotel-name');
+        };
+        source.addEventListener('input', update);
+        update();
+    }
+
+    // Country choice fills currency and time zone (only while the user has not typed their own value).
+    document.querySelectorAll('select[data-autofill="country"]').forEach(function (sel) {
+        var cur = document.querySelector('[data-fill-currency]');
+        var tz = document.querySelector('[data-fill-timezone]');
+        [cur, tz].forEach(function (el) {
+            if (el) { el.addEventListener('change', function () { el.setAttribute('data-touched', '1'); }); }
+            if (el && el.tagName === 'INPUT') { el.addEventListener('input', function () { el.setAttribute('data-touched', '1'); }); }
+        });
+        sel.addEventListener('change', function () {
+            var opt = sel.options[sel.selectedIndex];
+            if (!opt) { return; }
+            if (cur && !cur.getAttribute('data-touched') && opt.getAttribute('data-currency')) { cur.value = opt.getAttribute('data-currency'); }
+            if (tz && !tz.getAttribute('data-touched') && opt.getAttribute('data-tz')) { tz.value = opt.getAttribute('data-tz'); }
+        });
+    });
+
+    // Role choice shows the matching property fields (one property, several properties, whole chain).
+    document.querySelectorAll('select[data-role-select]').forEach(function (sel) {
+        var scopes = {};
+        try { scopes = JSON.parse(sel.getAttribute('data-scopes') || '{}'); } catch (e) { scopes = {}; }
+        var update = function () {
+            var scope = scopes[sel.value] || 'property';
+            document.querySelectorAll('[data-show-for]').forEach(function (el) {
+                el.hidden = el.getAttribute('data-show-for') !== scope;
+            });
+        };
+        sel.addEventListener('change', update);
+        update();
+    });
+
+    // Copy button (temporary password).
+    document.querySelectorAll('[data-copy]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var target = document.querySelector(btn.getAttribute('data-copy'));
+            if (!target) { return; }
+            var text = target.textContent.trim();
+            var done = function () { btn.textContent = 'Copied'; };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done, function () { window.prompt('Copy this password:', text); });
+            } else {
+                window.prompt('Copy this password:', text);
+            }
+        });
+    });
+
+    // Confirm before replacing ticks (Apply hotel type, Default).
+    document.querySelectorAll('[data-confirm]').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+            if (!window.confirm(btn.getAttribute('data-confirm'))) { e.preventDefault(); }
+        });
+    });
+
+    // Settings tree: the box in front of a section ticks or clears all its sub-features, and shows "some" when mixed.
+    document.querySelectorAll('[data-module]').forEach(function (box) {
+        var all = box.querySelector('[data-all]');
+        var items = Array.prototype.slice.call(box.querySelectorAll('.tree-feats input[type=checkbox]'));
+        if (!all || !items.length) { return; }
+        var sync = function () {
+            var on = items.filter(function (i) { return i.checked; }).length;
+            all.checked = on === items.length;
+            all.indeterminate = on > 0 && on < items.length;
+        };
+        all.addEventListener('change', function () {
+            items.forEach(function (i) { if (!i.disabled) { i.checked = all.checked; } });
+            sync();
+        });
+        items.forEach(function (i) { i.addEventListener('change', sync); });
+        sync();
+    });
+
+    // Web view: the menu button (small screens), the search box of the left menu, and the height of the header.
+    var topbar = document.querySelector('.topbar');
+    if (topbar) { document.documentElement.style.setProperty('--topbar-h', topbar.offsetHeight + 'px'); }
+    var navBtn = document.querySelector('[data-navtoggle]');
+    if (navBtn) {
+        navBtn.addEventListener('click', function () { document.body.classList.toggle('nav-open'); });
+    }
+    var sbFilter = document.getElementById('sb-filter');
+    if (sbFilter) {
+        sbFilter.addEventListener('input', function () {
+            var q = sbFilter.value.trim().toLowerCase();
+            document.querySelectorAll('#sidebar [data-sb-item]').forEach(function (el) {
+                var hit = q === '' || (el.getAttribute('data-sb-text') || '').indexOf(q) !== -1;
+                el.hidden = !hit;
+                if (el.tagName === 'DETAILS' && q !== '' && hit) { el.open = true; }
+            });
+        });
+    }
+
+    // Help assistant: opens a small panel, sends the question to the server and shows the answer with links.
+    var assistant = document.getElementById('assistant');
+    if (assistant) {
+        var toggle = document.getElementById('assistant-toggle');
+        var panel = document.getElementById('assistant-panel');
+        var log = document.getElementById('assistant-log');
+        var form = document.getElementById('assistant-form');
+        var input = document.getElementById('assistant-q');
+        var token = document.querySelector('meta[name="csrf-token"]');
+        var add = function (text, me, links) {
+            var d = document.createElement('div');
+            d.className = 'msg' + (me ? ' me' : '');
+            d.textContent = text;
+            if (links && links.length) {
+                var l = document.createElement('div');
+                l.className = 'links';
+                links.forEach(function (k) {
+                    var a = document.createElement('a');
+                    a.href = k.url;
+                    a.textContent = k.label;
+                    l.appendChild(a);
+                });
+                d.appendChild(l);
+            }
+            log.appendChild(d);
+            log.scrollTop = log.scrollHeight;
+        };
+        toggle.addEventListener('click', function () {
+            var open = panel.hidden;
+            panel.hidden = !open;
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (open) { input.focus(); }
+        });
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var q = input.value.trim();
+            if (q.length < 2) { return; }
+            add(q, true);
+            input.value = '';
+            fetch(assistant.getAttribute('data-url'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token ? token.getAttribute('content') : '' },
+                body: JSON.stringify({ question: q })
+            }).then(function (r) { return r.json(); }).then(function (j) {
+                add(j.answer || '...', false, j.links);
+            }).catch(function () {
+                add('The help assistant could not be reached. Please try again.', false);
+            });
+        });
+    }
+})();
+ST_EOF, 'Script: Settings tree helpers, confirm buttons, help assistant panel');
+
+    dah_put('resources/views/layouts/app.blade.php', <<<'ST_EOF'
+@php
+    $shell = \App\Support\Shell::data();
+    $u = $shell['user'];
+    $ui = $ui ?? ['locale' => 'en', 'dir' => 'ltr', 'theme' => 'auto', 'ai' => false, 'layout' => 'tiles'];
+    $side = ($ui['layout'] ?? 'tiles') === 'sidebar';
+    $perm = app(\App\Services\PermissionService::class);
+    $settingsUrl = null;
+    if ($u->isPlatformOwner() && !$shell['workspace']) {
+        $settingsUrl = route('platform.settings');
+    } elseif ($perm->can($u, 'settings', 'view')) {
+        $settingsUrl = route('settings.index');
+    }
+    $nextTheme = $ui['theme'] === 'dark' ? 'light' : 'dark';
+@endphp
+<!DOCTYPE html>
+<html lang="{{ $ui['locale'] }}" dir="{{ $ui['dir'] }}" @if ($ui['theme'] !== 'auto') data-theme="{{ $ui['theme'] }}" @endif>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', 'Dahiinn') - Dahiinn</title>
+    <link rel="stylesheet" href="{{ asset('css/dahiinn.css') }}">
+</head>
+<body class="{{ $side ? 'layout-sidebar' : 'layout-tiles' }}">
+<header class="topbar">
+    <div class="topbar-left">
+        @if ($side)
+            <button type="button" class="navtoggle" data-navtoggle>Menu</button>
+        @endif
+        <a class="brand" href="{{ route('home') }}">Dahiinn</a>
+        <div class="welcome">{{ \App\Support\T::get('welcome') }}, <strong><a href="{{ route('account.show') }}">{{ $u->name }}</a></strong> <span class="muted">- {{ $shell['title'] }}</span></div>
+        @if ($shell['showSwitcher'])
+            <form method="POST" action="{{ route('property.switch') }}" class="switcher">
+                @csrf
+                <label for="property-switch" class="sr-only">{{ \App\Support\T::get('all_properties') }}</label>
+                <select id="property-switch" name="property" data-autosubmit>
+                    <option value="all" @selected($shell['currentId'] === 'all')>{{ \App\Support\T::get('all_properties') }}</option>
+                    @foreach ($shell['properties'] as $p)
+                        <option value="{{ $p->id }}" @selected($shell['currentId'] === (string) $p->id)>{{ $p->name }}{{ $p->city ? ' - ' . $p->city : '' }}</option>
+                    @endforeach
+                </select>
+                <noscript><button class="btn btn-sm" type="submit">OK</button></noscript>
+            </form>
+        @endif
+        <form method="POST" action="{{ route('account.theme') }}" class="inline theme-form">
+            @csrf
+            <input type="hidden" name="theme" value="{{ $nextTheme }}">
+            <button class="toplink" type="submit" title="{{ \App\Support\T::get($nextTheme) }}">{{ \App\Support\T::get($nextTheme) }}</button>
+        </form>
+        <form method="POST" action="{{ route('account.layout') }}" class="inline theme-form">
+            @csrf
+            <input type="hidden" name="layout" value="{{ $side ? 'tiles' : 'sidebar' }}">
+            <button class="toplink" type="submit">{{ $side ? 'Tile view' : 'Web view' }}</button>
+        </form>
+    </div>
+    <nav class="topright">
+        <a class="toplink" href="{{ route('account.password') }}">{{ \App\Support\T::get('change_password') }}</a>
+        @if ($settingsUrl)
+            <a class="toplink" href="{{ $settingsUrl }}">{{ \App\Support\T::get('settings') }}</a>
+        @endif
+        <form method="POST" action="{{ route('logout') }}">
+            @csrf
+            <button class="toplink logout" type="submit">{{ \App\Support\T::get('logout') }}</button>
+        </form>
+    </nav>
+</header>
+
+@if ($shell['workspace'])
+    <div class="banner">
+        <span>You are working inside this hotel as a platform owner.</span>
+        <form method="POST" action="{{ route('platform.workspace.close') }}">
+            @csrf
+            <button class="btn btn-sm" type="submit">Close workspace</button>
+        </form>
+    </div>
+@endif
+
+@if ($side)
+<div class="app-shell">
+    @include('partials.sidebar')
+    <div class="content">
+@endif
+
+@if (trim($__env->yieldContent('is_home')) === '')
+    <div class="pagebar">
+        <a class="btn btn-ghost" href="{{ route('home') }}" data-back>{{ \App\Support\T::get('back') }}</a>
+        <a class="btn btn-ghost" href="{{ route('home') }}">{{ \App\Support\T::get('home') }}</a>
+    </div>
+@endif
+
+<main class="container">
+    @include('partials.flash')
+    @yield('content')
+</main>
+
+@if ($side)
+    </div>
+</div>
+@endif
+
+@if (!empty($ui['ai']))
+    @include('partials.assistant')
+@endif
+
+<script src="{{ asset('js/dahiinn.js') }}"></script>
+</body>
+</html>
+ST_EOF, 'Layout: locked shell with tile view or web view (left menu), theme and look switch, Back and Home, assistant');
+
+    dah_put('resources/views/app/home.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', \App\Support\T::get('home'))
+@section('is_home', '1')
+
+@section('content')
+@php
+    $side = (($ui['layout'] ?? 'tiles') === 'sidebar');
+    $who = auth()->user();
+@endphp
+
+<div class="home-head {{ $side ? 'hero' : '' }}">
+    <div>
+        @if ($side)
+            <h1>{{ \App\Support\T::get('welcome') }}, {{ $who->name }}</h1>
+            <p class="muted" style="margin:0">{{ \App\Support\Shell::data()['title'] }}</p>
+        @else
+            <h1>{{ \App\Support\T::get('home') }}</h1>
+        @endif
+    </div>
+    <form method="POST" action="{{ route('account.layout') }}" class="seg" aria-label="Look of the pages">
+        @csrf
+        <button type="submit" name="layout" value="tiles" class="{{ $side ? '' : 'on' }}">Tile view</button>
+        <button type="submit" name="layout" value="sidebar" class="{{ $side ? 'on' : '' }}">Web view</button>
+    </form>
+</div>
+
+@if (! $side)
+    {{-- TILE VIEW: one plain colour, writing only --}}
+    @if (count($tiles))
+        <div class="home-grid">
+            @foreach ($tiles as $t)
+                <a class="home-tile" href="{{ $t['url'] }}"><span class="name">{{ $t['label'] }}</span></a>
+            @endforeach
+        </div>
+    @else
+        <div class="card">
+            <p>No section is available for you yet. Ask your manager to give you access. Owners can switch sections on in Settings.</p>
+        </div>
+    @endif
+@endif
+
+@if ($account)
+    <div class="grid cols-3" style="margin-top:18px">
+        <div class="card stat">
+            <div class="num">{{ $properties->count() }}</div>
+            <div class="label">Properties you can see</div>
+        </div>
+        <div class="card stat">
+            <div class="num">{{ $account->plan ? $account->plan->name : '-' }}</div>
+            <div class="label">Plan</div>
+        </div>
+        <div class="card stat">
+            <div class="num">{{ $account->trial_ends_at ? app(\App\Services\FormatService::class)->date($account->trial_ends_at, auth()->user()) : '-' }}</div>
+            <div class="label">Trial ends</div>
+        </div>
+    </div>
+@endif
+
+@if ($side)
+    {{-- WEB VIEW: a directory of sections with their sub-features, as a website would show it --}}
+    <h2>Sections</h2>
+    @if (count($tiles))
+        <div class="sec-grid">
+            @foreach ($tiles as $t)
+                <section class="sec-card">
+                    <h3><a href="{{ $t['url'] }}">{{ $t['label'] }}</a></h3>
+                    @if (count($t['features']))
+                        <ul>
+                            @foreach (array_slice($t['features'], 0, 8) as $f)
+                                <li><a href="{{ $f['url'] }}">{{ $f['label'] }}</a></li>
+                            @endforeach
+                        </ul>
+                        @if (count($t['features']) > 8)
+                            <a class="more" href="{{ $t['url'] }}">View all ({{ count($t['features']) }})</a>
+                        @endif
+                    @endif
+                </section>
+            @endforeach
+        </div>
+    @else
+        <div class="card">
+            <p>No section is available for you yet. Ask your manager to give you access. Owners can switch sections on in Settings.</p>
+        </div>
+    @endif
+@endif
+
+@if (! $account)
+    <div class="card" style="margin-top:18px">
+        <p>Your account is not linked to a hotel. The Network console (your hotels and earnings) opens in sub-phase 6.2.</p>
+    </div>
+@else
+    @if ($usage && $limits)
+        <h2>Plan usage</h2>
+        <div class="card">
+            <dl class="facts">
+                <dt>Properties</dt><dd>{{ $usage['properties'] }} of {{ $limits['properties'] ?? 'unlimited' }}</dd>
+                <dt>Rooms (declared)</dt><dd>{{ $usage['rooms'] }} of {{ $limits['rooms'] ?? 'unlimited' }}</dd>
+                <dt>Users</dt><dd>{{ $usage['users'] }} of {{ $limits['users'] ?? 'unlimited' }}</dd>
+            </dl>
+        </div>
+    @endif
+
+    <h2>Your properties</h2>
+    <div class="table-wrap">
+        <table class="list">
+            <thead><tr><th>Code</th><th>Name</th><th>City</th><th>Currency</th><th>Time zone</th><th>Status</th></tr></thead>
+            <tbody>
+            @forelse ($properties as $property)
+                <tr>
+                    <td>{{ $property->code }}</td>
+                    <td>{{ $property->name }}</td>
+                    <td>{{ $property->city }}{{ $property->country_code ? ', ' . $property->country_code : '' }}</td>
+                    <td>{{ $property->currency_code }}</td>
+                    <td>{{ $property->timezone }}</td>
+                    <td><span class="badge badge-{{ $property->status }}">{{ $property->status }}</span></td>
+                </tr>
+            @empty
+                <tr><td colspan="6" class="muted">No property is assigned to you yet.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+@endif
+@endsection
+ST_EOF, 'Page: Home grid of module tiles');
+
+    dah_put('resources/views/modules/show.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', $title)
+
+@section('content')
+@php
+    $side = (($ui['layout'] ?? 'tiles') === 'sidebar');
+    $pending = collect($features)->where('built', false)->count();
+@endphp
+<div class="head">
+    <h1>{{ $title }}</h1>
+</div>
+
+@if (count($facts))
+    <div class="card" style="margin-bottom:14px">
+        <dl class="facts">
+            @foreach ($facts as $k => $v)
+                <dt>{{ $k }}</dt><dd>{{ $v }}</dd>
+            @endforeach
+        </dl>
+    </div>
+@endif
+
+@if ($pending > 0)
+    <div class="card" style="margin-bottom:14px">
+        <h3>Dashboard</h3>
+        <p class="muted" style="margin:0">Counts, charts and recent entries for this section arrive together with its screens in sub-phase {{ $phase }}. Nothing on this page is sample data.</p>
+    </div>
+@endif
+
+<h2>Sub-features</h2>
+@if (count($features))
+    @if (! $side)
+        <div class="home-grid">
+            @foreach ($features as $f)
+                <a class="home-tile" href="{{ $f['url'] }}"><span class="name">{{ $f['label'] }}</span></a>
+            @endforeach
+        </div>
+    @else
+        <div class="table-wrap">
+            <table class="list feature-table">
+                <thead><tr><th>Sub-feature</th><th>Status</th></tr></thead>
+                <tbody>
+                @foreach ($features as $f)
+                    <tr>
+                        <td><a href="{{ $f['url'] }}">{{ $f['label'] }}</a></td>
+                        <td>@if ($f['built'])<span class="badge badge-active">Open</span>@else<span class="muted">Arrives in sub-phase {{ $f['phase'] }}</span>@endif</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+@else
+    <div class="card"><p class="muted" style="margin:0">No sub-feature is ticked for this section in Settings.</p></div>
+@endif
+@endsection
+ST_EOF, 'Page: module dashboard');
+
+    dah_put('resources/views/modules/feature.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', $label)
+
+@section('content')
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('module.show', ['module' => $module]) }}">{{ $moduleTitle }}</a></div>
+        <h1>{{ $label }}</h1>
+    </div>
+    <div class="inline">
+        <span class="btn btn-ghost" aria-disabled="true" title="Arrives in sub-phase {{ $phase }}">Open list</span>
+        <span class="btn btn-ghost" aria-disabled="true" title="Arrives in sub-phase {{ $phase }}">+ Add new</span>
+    </div>
+</div>
+
+<div class="card">
+    <p>The list and the form of <strong>{{ $label }}</strong> arrive in sub-phase {{ $phase }}.</p>
+    <p class="muted" style="margin:0">This page is already protected the way the finished screen will be: it opens only when the section is ticked in Settings, included in the plan and allowed for your role.</p>
+</div>
+@endsection
+ST_EOF, 'Page: sub-feature page (protected placeholder)');
+
+    dah_put('resources/views/settings/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Settings')
+
+@section('content')
+@php
+    $curScope = $isAccount ? 'account' : 'property';
+    $where = ['default' => 'built-in default', 'preset' => 'hotel-type preset', 'platform' => 'platform default', 'account' => 'set for the chain', 'region' => 'set for the region', 'property' => 'set for this property'];
+@endphp
+<div class="head">
+    <h1>Settings</h1>
+</div>
+
+@if (!$canEdit)
+    <div class="alert alert-warn">You can look at these settings, but you may not change them.</div>
+@endif
+@if ($errors->any())
+    <div class="alert alert-error"><ul>@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
+@endif
+
+<form method="GET" action="{{ route('settings.index') }}" class="toolbar">
+    <div class="field" style="min-width:320px">
+        <label for="scope-pick">Settings for</label>
+        <select id="scope-pick" name="scope" data-autosubmit>
+            @foreach ($choices as $value => $c)
+                <option value="{{ $value }}" @selected($scopeValue === (string) $value)>{{ $c['label'] }}</option>
+            @endforeach
+        </select>
+    </div>
+    <noscript><button class="btn" type="submit">Show</button></noscript>
+</form>
+<p class="muted">Order of inheritance: platform, then the chain, then the property. A lower level may change a value unless head office has locked it.</p>
+
+<div class="card" style="margin-bottom:16px">
+    <h2 style="margin-top:0">Hotel type</h2>
+    <p>The tree below follows <strong>{{ $presets[$preset] ?? $preset }}</strong> until somebody changes it. These are starting points: please check them against how your hotel really works.</p>
+    @if ($canEdit)
+        <div class="toolbar">
+            <form method="POST" action="{{ route('settings.update') }}" class="inline">
+                @csrf
+                @method('PUT')
+                <input type="hidden" name="scope" value="{{ $scopeValue }}">
+                <input type="hidden" name="action" value="preset">
+                <label for="preset" class="sr-only">Hotel type</label>
+                <select id="preset" name="preset">
+                    @foreach ($presets as $k => $label)
+                        <option value="{{ $k }}" @selected($preset === $k)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                <button class="btn" type="submit" data-confirm="Replace the ticks of this place with the standard list of the chosen hotel type?">Apply this hotel type</button>
+            </form>
+            <form method="POST" action="{{ route('settings.update') }}" class="inline">
+                @csrf
+                @method('PUT')
+                <input type="hidden" name="scope" value="{{ $scopeValue }}">
+                <input type="hidden" name="action" value="default">
+                <button class="btn" type="submit" data-confirm="Restore the default feature set of {{ $presets[$preset] ?? $preset }}? Your own ticks here will be replaced.">Default</button>
+            </form>
+        </div>
+    @endif
+</div>
+
+<form method="POST" action="{{ route('settings.update') }}" id="settings-form">
+    @csrf
+    @method('PUT')
+    <input type="hidden" name="scope" value="{{ $scopeValue }}">
+    <input type="hidden" name="action" value="save">
+
+    <h2>Sections and sub-features</h2>
+    <p class="muted">Tick what this {{ $isAccount ? 'chain' : 'property' }} uses. Only ticked sections appear on Home, and only for people whose role and plan allow them.@if ($mayLock) With "Lock for properties" you stop properties from changing a section.@endif</p>
+
+    <div class="tree">
+        @foreach ($tree as $mkey => $m)
+            @php
+                $st = $state[$mkey];
+                $lockedAbove = $st['locked'] && $st['lockedBy'] !== $curScope;
+                $off = !$canEdit || $lockedAbove;
+            @endphp
+            <div class="card tree-mod" data-module>
+                <div class="tree-head">
+                    <label class="check">
+                        <input type="checkbox" data-all @disabled($off) aria-label="{{ \App\Support\T::module($mkey) }}">
+                        <strong>{{ \App\Support\T::module($mkey) }}</strong>
+                    </label>
+                    @if ($lockedAbove)
+                        <span class="badge badge-pending">locked by head office</span>
+                    @elseif ($st['locked'])
+                        <span class="badge badge-pending">locked for properties</span>
+                    @endif
+                </div>
+                <div class="tree-feats">
+                    @foreach (\App\Support\Modules::features($mkey) as $fk => $label)
+                        <label class="check small">
+                            <input type="checkbox" name="f[{{ $mkey }}][]" value="{{ $fk }}" @checked(in_array($fk, $st['keys'], true)) @disabled($off)>
+                            <span>{{ $label }}</span>
+                        </label>
+                    @endforeach
+                </div>
+                @if ($mayLock)
+                    <label class="check small tree-lock">
+                        <input type="checkbox" name="lock[{{ $mkey }}]" value="1" @checked($st['locked'] && $st['lockedBy'] === 'account')>
+                        <span>Lock for properties</span>
+                    </label>
+                @endif
+            </div>
+        @endforeach
+    </div>
+
+    <h2>System options</h2>
+    <div class="opt-grid">
+        @foreach ($groups as $gname => $list)
+            <div class="card">
+                <h3>{{ $gname }}</h3>
+                @foreach ($list as $name => $o)
+                    @php
+                        $e = $options[$name];
+                        $lockedAbove = $e['locked'] && $e['lockedBy'] !== $curScope;
+                        $off = !$canEdit || $lockedAbove;
+                    @endphp
+                    <div class="field">
+                        <label for="o-{{ $name }}">{{ $o['label'] }}</label>
+                        @if ($o['type'] === 'choice')
+                            <select id="o-{{ $name }}" name="o[{{ $name }}]" @disabled($off)>
+                                @foreach ($o['choices'] as $cv => $cl)
+                                    <option value="{{ $cv }}" @selected((string) $e['value'] === (string) $cv)>{{ $cl }}</option>
+                                @endforeach
+                            </select>
+                        @elseif ($o['type'] === 'number')
+                            <input type="number" id="o-{{ $name }}" name="o[{{ $name }}]" value="{{ $e['value'] }}" min="{{ $o['min'] }}" max="{{ $o['max'] }}" @disabled($off)>
+                        @elseif ($o['type'] === 'language')
+                            <select id="o-{{ $name }}" name="o[{{ $name }}]" @disabled($off)>
+                                @foreach ($languages as $l)
+                                    <option value="{{ $l->code }}" @selected($e['value'] === $l->code)>{{ $l->native_name }} ({{ $l->name }})</option>
+                                @endforeach
+                            </select>
+                        @elseif ($o['type'] === 'timezone')
+                            <select id="o-{{ $name }}" name="o[{{ $name }}]" @disabled($off)>
+                                @foreach ($timezones as $tz)
+                                    <option value="{{ $tz }}" @selected($e['value'] === $tz)>{{ $tz }}</option>
+                                @endforeach
+                            </select>
+                        @endif
+                        <div class="hint">
+                            {{ $where[$e['source']] ?? $e['source'] }}@if ($lockedAbove) - locked by head office @elseif ($e['locked']) - locked for properties @endif
+                            @if (!empty($o['hint']))<br>{{ $o['hint'] }}@endif
+                        </div>
+                        @if ($mayLock)
+                            <label class="check small"><input type="checkbox" name="olock[{{ $name }}]" value="1" @checked($e['locked'] && $e['lockedBy'] === 'account')> <span>Lock for properties</span></label>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        @endforeach
+
+        <div class="card">
+            <h3>Your plan</h3>
+            <dl class="facts">
+                <dt>Plan</dt><dd>{{ $info['plan_name'] ?? '-' }}</dd>
+                <dt>Sections</dt><dd>{{ $info['modules'] === null ? 'every section' : count($info['modules']) . ' sections' }}</dd>
+                <dt>Help assistant</dt><dd>{{ $info['ai'] ? 'included' : 'not included' }}</dd>
+            </dl>
+            <p class="muted small" style="margin:8px 0 0">A section that the plan does not include never shows on Home, even when it is ticked here.</p>
+        </div>
+    </div>
+
+    @if ($canEdit)
+        <div class="savebar">
+            <button class="btn btn-primary btn-lg" type="submit">Save settings</button>
+        </div>
+    @endif
+</form>
+@endsection
+ST_EOF, 'Page: Settings (tree in columns, hotel type, options, locks)');
+
+    dah_put('resources/views/partials/sidebar.blade.php', <<<'ST_EOF'
+@php
+    $nav = \App\Support\Nav::tree($u);
+    $cur = request()->url();
+    $consoleLinks = [];
+    if ($shell['platform'] && !$shell['workspace']) {
+        foreach ([['platform.dashboard', 'Dashboard'], ['platform.accounts.index', 'Hotel accounts'], ['platform.plans.index', 'Plans'], ['platform.users.index', 'Logins'], ['platform.signins', 'Sign-ins'], ['platform.activity', 'Activity'], ['platform.settings', 'Settings']] as [$r, $l]) {
+            $consoleLinks[] = ['url' => route($r), 'label' => $l];
+        }
+    }
+@endphp
+<aside class="sidebar" id="sidebar" aria-label="Menu">
+    <div class="sb-search">
+        <input type="search" id="sb-filter" placeholder="Search sections" aria-label="Search sections" autocomplete="off">
+    </div>
+    <nav class="sb-nav">
+        <a class="sb-link {{ request()->routeIs('home') ? 'active' : '' }}" href="{{ route('home') }}" data-sb-item data-sb-text="{{ mb_strtolower(\App\Support\T::get('home')) }}">
+            <span class="lbl">{{ \App\Support\T::get('home') }}</span>
+        </a>
+
+        @if (count($consoleLinks))
+            <div class="sb-title">Platform console</div>
+            @foreach ($consoleLinks as $c)
+                <a class="sb-link {{ $cur === $c['url'] ? 'active' : '' }}" href="{{ $c['url'] }}" data-sb-item data-sb-text="{{ mb_strtolower($c['label']) }}">
+                    <span class="lbl">{{ $c['label'] }}</span>
+                </a>
+            @endforeach
+        @endif
+
+        @if (count($nav))
+            <div class="sb-title">Sections</div>
+        @endif
+        @foreach ($nav as $m)
+            @php
+                $active = $cur === $m['url'] || str_starts_with($cur, url('/m/' . $m['key']));
+                foreach ($m['features'] as $f) {
+                    if ($cur === $f['url']) {
+                        $active = true;
+                    }
+                }
+                $hay = mb_strtolower($m['label'] . ' ' . implode(' ', array_column($m['features'], 'label')));
+            @endphp
+            @if (count($m['features']))
+                <details class="sb-group {{ $active ? 'active' : '' }}" @if ($active) open @endif data-sb-item data-sb-text="{{ $hay }}">
+                    <summary>
+                        <span class="lbl">{{ $m['label'] }}</span>
+                        <span class="cnt">{{ $m['count'] }}</span>
+                    </summary>
+                    <div class="sb-sub">
+                        <a href="{{ $m['url'] }}" class="{{ $cur === $m['url'] ? 'active' : '' }}">{{ $m['label'] }} - overview</a>
+                        @foreach ($m['features'] as $f)
+                            <a href="{{ $f['url'] }}" class="{{ $cur === $f['url'] ? 'active' : '' }}">{{ $f['label'] }}@if (!$f['built'])<i class="soon" title="Arrives in sub-phase {{ $m['phase'] ?? '' }}"></i>@endif</a>
+                        @endforeach
+                    </div>
+                </details>
+            @else
+                <a class="sb-link {{ $active ? 'active' : '' }}" href="{{ $m['url'] }}" data-sb-item data-sb-text="{{ $hay }}">
+                    <span class="lbl">{{ $m['label'] }}</span>
+                </a>
+            @endif
+        @endforeach
+    </nav>
+</aside>
+ST_EOF, 'Partial: left menu of the web view (sections, sub-sections, search)');
+
+    dah_put('resources/views/partials/assistant.blade.php', <<<'ST_EOF'
+<div class="assistant" id="assistant" data-url="{{ route('assistant.ask') }}">
+    <button type="button" class="assistant-toggle" id="assistant-toggle" aria-expanded="false" aria-controls="assistant-panel" title="{{ \App\Support\T::get('help') }}">
+        <span aria-hidden="true">?</span><span class="sr-only">{{ \App\Support\T::get('help') }}</span>
+    </button>
+    <div class="assistant-panel" id="assistant-panel" hidden>
+        <div class="assistant-head"><strong>{{ \App\Support\T::get('help') }}</strong></div>
+        <div class="assistant-log" id="assistant-log" aria-live="polite"></div>
+        <form id="assistant-form" autocomplete="off">
+            <input type="text" id="assistant-q" name="question" maxlength="300" required aria-label="{{ \App\Support\T::get('ask') }}">
+            <button class="btn btn-primary btn-sm" type="submit">{{ \App\Support\T::get('ask') }}</button>
+        </form>
+        <div class="muted small">Please do not type guest names, payment details or staff details here.</div>
+    </div>
+</div>
+ST_EOF, 'Partial: floating help assistant');
+
+    dah_put('resources/views/account/show.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'My Account')
+
+@section('content')
+<div class="head">
+    <h1>My Account</h1>
+    <a class="btn btn-primary" href="{{ route('account.password') }}">Change Password</a>
+</div>
+
+<div class="grid cols-2">
+    <div class="card">
+        <h2 style="margin-top:0">Who you are</h2>
+        <dl class="facts">
+            <dt>User ID</dt><dd><code>{{ $user->user_code }}</code></dd>
+            <dt>Role</dt><dd>{{ $roleLabel }}</dd>
+            <dt>Hotel</dt><dd>{{ $user->account ? $user->account->name : '-' }}</dd>
+            <dt>Property</dt><dd>{{ $user->homeProperty ? $user->homeProperty->name : ($user->scope === 'account' ? 'The whole chain' : '-') }}</dd>
+            <dt>Status</dt><dd><span class="badge badge-{{ $user->status }}">{{ $user->status }}</span></dd>
+            <dt>Password changed</dt><dd>{{ $user->password_changed_at ? $user->password_changed_at->format('Y-m-d H:i') . ' UTC' : 'never (you still have the first password)' }}</dd>
+            <dt>Last sign-in</dt><dd>{{ $user->last_login_at ? $user->last_login_at->format('Y-m-d H:i') . ' UTC' : '-' }}</dd>
+        </dl>
+        <p class="muted" style="margin-top:12px">Your User ID, role and status are set by your manager. Only they can change them.</p>
+    </div>
+
+    <form method="POST" action="{{ route('account.update') }}" class="card">
+        @csrf
+        @method('PUT')
+        <h2 style="margin-top:0">My details</h2>
+        <div class="field">
+            <label for="name">Name</label>
+            <input type="text" id="name" name="name" value="{{ old('name', $user->name) }}" maxlength="120" required>
+        </div>
+        <div class="field">
+            <label for="email">E-mail</label>
+            <input type="email" id="email" name="email" value="{{ old('email', $user->email) }}" maxlength="190">
+        </div>
+        <div class="field">
+            <label for="phone">Phone</label>
+            <input type="text" id="phone" name="phone" value="{{ old('phone', $user->phone) }}" maxlength="40">
+            <div class="hint">You can sign in with your User ID, your e-mail or your phone number.</div>
+        </div>
+        <div class="field">
+            <label for="locale">Language</label>
+            <select id="locale" name="locale">
+                @foreach ($languages as $lang)
+                    <option value="{{ $lang->code }}" @selected(old('locale', $user->locale) === $lang->code)>{{ $lang->native_name }} ({{ $lang->name }})</option>
+                @endforeach
+            </select>
+            <div class="hint">The header and the Home tiles switch to your language at once. Other screens follow as they are translated; where a text is missing you see English. Arabic, Urdu, Persian, Pashto and Shahmukhi read right to left.</div>
+        </div>
+        <div class="field">
+            <label for="timezone">Time zone</label>
+            <select id="timezone" name="timezone">
+                @foreach ($timezones as $tz)
+                    <option value="{{ $tz }}" @selected(old('timezone', $user->timezone) === $tz)>{{ $tz }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="field">
+            <label for="theme">Theme</label>
+            <select id="theme" name="theme">
+                @foreach (['auto' => 'Follow my device', 'light' => 'Light', 'dark' => 'Dark'] as $tv => $tl)
+                    <option value="{{ $tv }}" @selected(old('theme', $user->theme ?: 'auto') === $tv)>{{ $tl }}</option>
+                @endforeach
+            </select>
+            <div class="hint">The button beside your name in the header switches between light and dark quickly.</div>
+        </div>
+        <button class="btn btn-primary" type="submit">Save</button>
+    </form>
+</div>
+
+<h2>My recent sign-ins</h2>
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Time (UTC)</th><th>What happened</th><th>IP address</th><th>Browser</th><th>Device</th></tr></thead>
+        <tbody>
+        @forelse ($events as $e)
+            <tr>
+                <td class="nowrap">{{ $e->created_at }}</td>
+                <td>{{ $eventNames[$e->event] ?? $e->event }}@if ($e->reason)<div class="muted">{{ $e->reason }}</div>@endif</td>
+                <td>{{ $e->ip ?: '-' }}</td>
+                <td>{{ $e->browser ?: '-' }} / {{ $e->os ?: '-' }}</td>
+                <td>{{ $e->device ?: '-' }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+<p class="muted" style="margin-top:10px">If you see a sign-in here that was not you, change your password now and tell your manager.</p>
+@endsection
+ST_EOF, 'Page: My Account (adds theme)');
+
+    dah_ok(count($GLOBALS['DAH']['manifest']) . ' files recorded so far.');
+}
+
+/* ===================== END OF PART 2 of 3 - continue with part 3 ===================== */

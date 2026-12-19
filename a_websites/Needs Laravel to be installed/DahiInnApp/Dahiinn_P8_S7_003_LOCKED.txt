@@ -1,0 +1,11 @@
+Dahiinn P8.S7 ID-0003 LOCKED R1 - manifest of generated files
+Version 8.7, written (UTC) 2026-11-17 02:37:39
+ID-0001  Dahiinn_P8_S7_001_LOCKED.php  -  the installer itself
+
+ID-0004  public/sw.js  -  Service worker: new cache version so the phone gets the new files
+ID-0005  resources/views/partials/docprint.blade.php  -  Page: shared printable document with the hotel letterhead, A4 and the print window
+ID-0006  resources/views/hr/print.blade.php  -  Page: payslips, contracts and appointment letters use the shared print page
+ID-0007  resources/views/templates/letter.blade.php  -  Page: guest letters use the shared print page
+ID-0008  app/Console/Commands/DahiinnSelftest.php  -  Self-test (8.7 adds group 85)
+
+5 generated files.

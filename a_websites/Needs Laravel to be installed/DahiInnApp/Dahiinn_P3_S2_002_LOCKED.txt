@@ -1,0 +1,50 @@
+Dahiinn P3.S2 ID-0002 LOCKED R1 - Guide to sub-phase 3.2 (Inventory and Stores)
+
+WHAT YOU GET (Home > Inventory & Stores)
+1. Items: code, name, category, unit, reorder level, suggested reorder quantity, last cost, "Track batches and expiry", active.
+2. Stores: Main store, Kitchen, Housekeeping, Bar, Maintenance... (each hotel makes its own).
+3. Stock Balance: every item against every store with the total and its value (stock x last cost), and the latest 30 movements.
+4. Receive: goods come into a store (quantity, cost per unit, supplier or delivery note; batch number and expiry date for batch items).
+5. Issue: goods leave a store; you must write who or what they are for (department, room, event).
+6. Transfer: goods move between two stores of the same hotel; both sides are recorded with the same document number (T and 8 letters/numbers).
+7. Stock Count: choose a store, type what you counted, post. Only the items you fill in are compared; each difference becomes a movement and a
+   Stock Counts record is kept (store, date, items counted, items with a difference, net units, who counted).
+8. Adjustments: a plus or minus change with a reason (damage, loss, found stock, write-off of expired stock).
+9. Batches/Expiry: batches with stock left, sorted by expiry date; "Expires soon" = within 30 days; "Expired".
+10. Reorder Alerts: items whose stock (all stores) is at or below the reorder level, with a suggested order quantity.
+The Inventory dashboard shows items, stores, items to reorder, and batches expired or expiring in 30 days.
+
+HOW THE STOCK WORKS
+- Every change is one line in a ledger (Stock Movements). The stock of an item in a store is the SUM of its lines. A total is never typed.
+- The ledger and the count list cannot be typed into; only the pages above write to them. The ledger has no list page of its own: the
+  Stock Balance page shows the latest movements.
+
+RULES (what the program refuses)
+- Quantities are whole numbers from 1 to 1,000,000. Stock never goes below zero (issue, transfer, minus adjustment, count).
+- An item with batches needs a batch number and an expiry date AFTER today when it is received; expired goods are not received.
+- Issues and transfers of batch items take the batch that expires first (first expiry, first out). Expired stock is never issued or
+  transferred; it leaves only through an adjustment (minus change = write-off).
+- A plus adjustment on a batch item needs a batch number and an expiry date.
+- Receive needs "add"; Issue and Transfer need "add"; Adjustments and POSTING a stock count need "approve" (supervisor).
+- An item and the store must belong to the same hotel. Item code and store name are unique (any letter case).
+- An inactive item or store cannot be used.
+
+ASSUMPTIONS I MADE (please confirm or tell me to change)
+- The master text for 3.2 was not available, so the ten features are the tiles of the Inventory & Stores catalogue.
+- Items and stores belong to one hotel (property); a chain does not share items between hotels.
+- Quantities are whole numbers (no 2.5 kg): use a smaller unit (grams, pieces) when you need fractions.
+- The "cost" of an item is the LAST receiving cost (not an average). The stock value uses it.
+- A count that finds MORE of a batch item than the books put the extra under a batch called COUNT-date with no expiry date.
+- The balances are added up from the ledger every time a page opens. That is fine for a hotel's size; very large histories would need a
+  stored balance later.
+- Two people posting at the very same moment are not locked against each other (a rare case; the next count would show it).
+- Stock is not yet linked to Housekeeping (minibar, linen) or to the kitchen: those links come with 3.3 and 3.4.
+
+WHO CAN DO WHAT (defaults, changeable on Roles & Permissions)
+- Storekeeper: view, add, edit. Cannot approve (adjustments, posting a count).
+- Purchasing officer, chef/F&B manager: staff level (as storekeeper). General manager, chain owner: everything. Accountant: read only.
+- Housekeeper and front desk agent: no access to Inventory.
+
+NOT IN THIS SUB-PHASE
+- Purchase requests, orders and supplier bills (3.3), stock use by recipes and kitchen (3.4), average or FIFO costing, barcodes,
+  stock valuation reports and accounting entries (Phase 4), printed stock documents.

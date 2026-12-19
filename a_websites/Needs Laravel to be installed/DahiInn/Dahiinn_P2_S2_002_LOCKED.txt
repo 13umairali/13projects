@@ -1,0 +1,46 @@
+Dahiinn P2.S2 ID-0002 LOCKED R1 - Guide to sub-phase 2.2 (Reservations)
+
+WHAT YOU GET (Home > Reservations)
+1. Reservations: guest, phone, e-mail, room type, rate plan, package, group block, dates, adults, children, source, tentative box, notes.
+   The program sets the reservation number (R000001, R000002 ...), the status and the total price; they cannot be typed in.
+   Saving checks, in this order: dates, guests against the room type, plan minimum stay, closed (stop-sold) nights, a free room of that type on
+   every night, and the rules of the booking engine for bookings whose source is Online.
+   Buttons on a reservation: Confirm (tentative), Cancel (reason needed), Guest did not arrive (no-show), Reinstate.
+2. Group Blocks: rooms held per night for a group between two dates, with a release date and an optional group rate per night.
+3. Waitlist: guests waiting for a room. "Match with free rooms" lists the entries that can be booked right now, with a button that opens a
+   new reservation already filled in.
+4. Booking Engine Settings (one set per property): accept online bookings, days ahead, fewest and most nights, rate plan, deposit %, hold minutes, policy text.
+5. Online Bookings: reservations whose source is Online.
+6. Cancellations & No-shows: every cancelled or no-show reservation with reason, date and fee, and the total of fees.
+The Inventory Calendar of 2.1 now shows booked rooms (the free-room number already has them taken off).
+
+HOW ROOMS ARE COUNTED
+- Free rooms = rooms of the type (not out of order / out of service), limited by the calendar settings, minus booked rooms.
+- Booked rooms = tentative and confirmed reservations. A night belongs to the stay from check-in up to, not including, the check-out day.
+- A group block holds its rooms every night from its first to its last night until its release date; after that only the rooms already
+  taken by reservations stay held. A reservation inside a block uses a room of the block and is counted once.
+- A closed (stop-sold) night refuses ordinary bookings but not bookings inside a group block.
+
+CANCELLATION FEES (assumption: please confirm)
+- Tentative booking: no fee.
+- Confirmed booking: the price of the FIRST night when the rate plan is not refundable, or when the guest cancels fewer days before arrival
+  than the plan's "free cancellation" days. A booking with no rate plan has no fee.
+- No-show (only from the arrival date): the price of the first night.
+The fee is only recorded now; charging it comes with billing (2.5).
+
+OTHER ASSUMPTIONS
+- The master text for 2.2 was not available, so the six features are the tiles of the Reservations catalogue.
+- A new reservation cannot start earlier than yesterday (time zones). Changing an old one is allowed.
+- A tentative booking holds a room. Price is recalculated only when room type, plan, package, block, dates or guests change.
+- Reservations, blocks, waitlist and booking-engine settings belong to ONE property: choose it in the top bar first.
+- Cancelled and no-show reservations cannot be edited; reinstate them first (only possible when a room is free).
+- Booking Engine Settings can be changed by managers (the "approve" permission); front desk can view them.
+
+WHO CAN DO WHAT (defaults, changeable on Roles & Permissions)
+- Chain owner, general manager, front office manager: everything. Front desk agent: view, add, edit, print reservations, blocks and waitlist
+  (cancel, no-show, reinstate included); no delete and no booking-engine changes.
+
+NOT IN THIS SUB-PHASE
+- The public booking page for guests (the settings are stored and already checked for staff-entered online bookings).
+- Room numbers on reservations, check-in and check-out (front desk, 2.4). Guest profiles (2.3). Deposits and payments (2.5).
+- E-mail or SMS confirmations. Overbooking rules (7.3). Channel manager (7.1).

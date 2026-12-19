@@ -1,0 +1,592 @@
+/* ====================================================================== */
+/* PART 2 of 3 - pages, routes, catalogue (Dahiinn P8.S6) */
+/* ====================================================================== */
+
+function dah_files_views(): void
+{
+    dah_put('resources/views/engine/print.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P8.S6 ID-0029 LOCKED R3 --}}
+@php
+    $content = $content ?? 'list';
+    $orient = $orient ?? 'portrait';
+    $showCharts = $content !== 'list';
+    $showList = $content !== 'charts';
+    $palette = ($ui['palette'] ?? 'ocean');
+@endphp
+<!DOCTYPE html>
+<html lang="en" data-palette="{{ $palette }}" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ $title }} - {{ $header['name'] }}</title>
+@if ($showCharts && empty($pdf))<link rel="stylesheet" href="{{ asset('css/dahiinn-charts.css') }}">@endif
+<style>
+@page { size: A4 {{ $orient }}; margin: 20mm; }
+body { font-family: DejaVu Sans, Arial, Helvetica, sans-serif; font-size: 11px; color: #111; margin: 0 auto; max-width: 210mm; padding: 10mm; background: #fff; }
+.lh { width: 100%; border-collapse: collapse; border-bottom: 2px solid #222; margin-bottom: 10px; }
+.lh td { vertical-align: top; padding: 0 0 8px; }
+.lh .left { text-align: left; }
+.lh .right { text-align: right; width: 30%; }
+.lh-name { font-size: 18px; font-weight: bold; margin: 0 0 2px; }
+.lh-line { font-size: 11px; color: #333; margin: 0; }
+.lh img { max-height: 60px; max-width: 160px; }
+.mono { display: inline-block; width: 52px; height: 52px; line-height: 52px; text-align: center; border-radius: 26px; background: #2a72a1; color: #fff; font-weight: bold; font-size: 17px; }
+h1 { font-size: 14px; margin: 6px 0 2px; }
+.sub { color: #444; margin: 0 0 8px; }
+table.rows { width: 100%; border-collapse: collapse; }
+table.rows th, table.rows td { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; }
+table.rows th { background: #e9eef3; }
+.note { background: #fff3dc; border: 1px solid #e0c080; padding: 6px 10px; margin-bottom: 8px; }
+.foot { margin-top: 10px; color: #555; }
+.charts { margin: 6px 0 12px; }
+@media print { .noprint { display: none !important; } body { padding: 0; max-width: none; } .dch-card { break-inside: avoid; } }
+</style>
+</head>
+<body>
+@if (!empty($notice))<div class="note noprint">{{ $notice }}</div>@endif
+@if (empty($pdf))<p class="noprint"><button onclick="window.print()">Print</button> <button onclick="window.close()">Close</button> <span style="color:#555">A4, {{ $orient }}, margin 20 mm</span></p>@endif
+<table class="lh"><tr>
+    <td class="left">
+        <p class="lh-name">{{ $header['name'] }}</p>
+        @if ($header['property'] !== '' && $header['property'] !== $header['name'])<p class="lh-line">{{ $header['property'] }}</p>@endif
+        @if ($header['address'] !== '')<p class="lh-line">{{ $header['address'] }}</p>@endif
+        @if (!empty($header['phone']))<p class="lh-line">Phone: {{ $header['phone'] }}</p>@endif
+    </td>
+    <td class="right">@if (!empty($header['logo']))<img src="{{ asset('storage/' . $header['logo']) }}" alt="">@else<span class="mono">{{ $header['monogram'] }}</span>@endif</td>
+</tr></table>
+<h1>{{ $title }}@if (!empty($filters)) <span style="font-weight:normal">(search: {{ $filters }})</span>@endif</h1>
+<p class="sub">{{ $periodText ?? 'All dates' }} &middot; {{ $content === 'list' ? 'List' : ($content === 'charts' ? 'Charts' : 'Charts and list') }} &middot; Issued {{ $header['issued'] }}</p>
+
+@if ($showCharts)
+    @if (!empty($pdf))
+        <p class="note">Charts are drawn by the browser. Use Print (not PDF) to include them, or choose "Save as PDF" in the print window.</p>
+    @elseif (!empty($charts) && count($charts['charts']))
+        <div class="charts dch-page"><div id="dch-root"></div></div>
+        <script src="{{ asset('js/dahiinn-charts.js') }}"></script>
+        <script>
+        (function () {
+            var root = document.getElementById('dch-root');
+            if (!window.DahCharts) { return; }
+            DahCharts.configure(@json($chartConfig ?? []));
+            DahCharts.paint(root, @json($charts));
+        })();
+        </script>
+    @else
+        <p class="note">No charts can be drawn for this list yet (it has no choice or date field, or the chart types are switched off in Settings).</p>
+    @endif
+@endif
+
+@if ($showList)
+<table class="rows">
+    <thead><tr>@foreach ($columns as $c)<th>{{ $c }}</th>@endforeach</tr></thead>
+    <tbody>
+    @forelse ($rows as $r)
+        <tr>@foreach ($r as $cell)<td>{{ $cell }}</td>@endforeach</tr>
+    @empty
+        <tr><td colspan="{{ count($columns) }}">Nothing to show.</td></tr>
+    @endforelse
+    </tbody>
+</table>
+<div class="foot">{{ count($rows) }} rows. Printed from Dahiinn by {{ auth()->user()?->name }}.</div>
+@else
+<div class="foot">Printed from Dahiinn by {{ auth()->user()?->name }}.</div>
+@endif
+@if (!empty($autoprint) && empty($pdf))<script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, @if ($showCharts) 900 @else 300 @endif); });</script>@endif
+</body>
+</html>
+ST_EOF, 'Page: A4 print with hotel name, address, phone on the left and the logo on the right');
+
+    dah_put('resources/views/engine/index.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P8.S6 ID-0016 LOCKED R3 --}}
+@extends('layouts.app')
+
+@section('title', $reg['label'])
+
+@section('content')
+@php
+    $q = array_filter(['q' => $f['q'], 'trash' => $f['trash'] ?: null, 'sort' => $f['sort'], 'dir' => $f['dir']], fn ($v) => $v !== null && $v !== '');
+    $key = $reg['key'];
+    $arrow = fn ($n) => $f['sort'] === $n ? ($f['dir'] === 'asc' ? ' ▲' : ' ▼') : '';
+    $sortUrl = fn ($n) => request()->fullUrlWithQuery(['sort' => $n, 'dir' => ($f['sort'] === $n && $f['dir'] === 'asc') ? 'desc' : 'asc', 'page' => null]);
+@endphp
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('module.show', ['module' => $reg['module']]) }}">{{ \App\Support\T::module($reg['module']) }}</a></div>
+        <h1>{{ $reg['label'] }}@if ($f['trash']) <span class="badge badge-removed">Trash</span>@endif</h1>
+    </div>
+    <div class="inline">
+        @if ($can['add'] && !$f['trash'])<a class="btn btn-primary" href="{{ route('records.create', ['register' => $key]) }}">+ Add {{ $reg['singular'] }}</a>@endif
+        @foreach (($reg['links'] ?? []) as $extra)<a class="btn" href="{{ route($extra[1]) }}">{{ $extra[0] }}</a>@endforeach
+        @if ($can['import'])<a class="btn" href="{{ route('records.import', ['register' => $key]) }}">Import</a>@endif
+        @if ($can['print'])
+            <details class="printbox">
+                <summary class="btn">Print</summary>
+                <form class="printform card" method="GET" action="{{ route('records.print', ['register' => $key]) }}" target="_blank" data-printform>
+                    @if (!empty($f['q']))<input type="hidden" name="q" value="{{ $f['q'] }}">@endif
+                    <input type="hidden" name="ids" value="" data-print-ids>
+                    <div class="field">
+                        <label for="pr-content">What to print</label>
+                        <select id="pr-content" name="content">
+                            <option value="list">The list</option>
+                            <option value="charts">The charts</option>
+                            <option value="both">Charts and list</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="pr-period">Period</label>
+                        <select id="pr-period" name="period" data-print-period>
+                            @foreach (\App\Support\PrintPeriod::CHOICES as $pk => $pl)<option value="{{ $pk }}">{{ $pl }}</option>@endforeach
+                        </select>
+                    </div>
+                    <div class="field" data-print-range hidden>
+                        <label for="pr-from">From</label><input id="pr-from" type="date" name="from">
+                        <label for="pr-to">To</label><input id="pr-to" type="date" name="to">
+                    </div>
+                    <div class="field">
+                        <label for="pr-orient">Page</label>
+                        <select id="pr-orient" name="orient"><option value="portrait">A4 portrait</option><option value="landscape">A4 landscape</option></select>
+                    </div>
+                    <p class="muted small" style="margin:0">The page carries the hotel name, address and phone on the left and the logo at the top right. The period uses the first date column of this list.</p>
+                    <div class="inline">
+                        <button class="btn btn-primary" type="submit">Print</button>
+                        <button class="btn" type="submit" formaction="{{ route('records.pdf', ['register' => $key]) }}" formtarget="_self">PDF</button>
+                    </div>
+                </form>
+            </details>
+        @endif
+        @if ($can['export'])
+            <a class="btn" href="{{ route('records.export', ['register' => $key, 'format' => 'xlsx'] + $q) }}" data-selected-link>Excel</a>
+            <a class="btn" href="{{ route('records.export', ['register' => $key, 'format' => 'csv'] + $q) }}" data-selected-link>CSV</a>
+        @endif
+    </div>
+</div>
+
+<form method="GET" action="{{ \App\Support\Registers::url($key) }}" class="toolbar">
+    <div class="grow">
+        <label for="q">Search</label>
+        <input type="search" id="q" name="q" value="{{ $f['q'] }}" placeholder="Type any word from any column" autocomplete="off">
+    </div>
+    <div>
+        <label for="per">Rows per page</label>
+        <select id="per" name="per">@foreach ([25, 50, 100] as $n)<option value="{{ $n }}" @selected($f['per'] === $n)>{{ $n }}</option>@endforeach</select>
+    </div>
+    @if ($can['delete'])
+        <div><label class="check"><input type="checkbox" name="trash" value="1" @checked($f['trash'])> Show trash</label></div>
+    @endif
+    <div><button class="btn" type="submit">Search</button></div>
+</form>
+
+<form method="POST" action="{{ route('records.bulk', ['register' => $key]) }}" id="bulk-form" data-total="{{ $page->total() }}" data-confirm="{{ $needsApproval ? 'Send delete requests for the ticked rows to an approver?' : 'Delete the ticked rows? They can be restored from the trash view.' }}">
+    @csrf
+    <input type="hidden" name="q" value="{{ $f['q'] }}">
+    @if ($can['delete'] && !$f['trash'])
+        <div class="bulkbar" hidden data-bulkbar>
+            <span data-bulk-count>0</span> ticked.
+            <span data-all-wrap hidden>
+                <label class="check"><input type="checkbox" name="all_matching" value="1" data-all-matching> Select all {{ $page->total() }} rows that match the search</label>
+            </span>
+            <button class="btn btn-danger btn-sm" type="submit">{{ $needsApproval ? 'Request delete' : 'Delete ticked' }}</button>
+        </div>
+    @endif
+    <div class="table-wrap">
+        <table class="list">
+            <thead>
+            <tr>
+                @if ($can['delete'] && !$f['trash'])<th style="width:34px"><input type="checkbox" data-select-all aria-label="Select all rows on this page"></th>@endif
+                @foreach ($cols as $c)
+                    <th>@if ($c['sensitive'] || in_array($c['type'], ['file', 'textarea', 'lookup'], true)){{ $c['label'] }}@else<a href="{{ $sortUrl($c['name']) }}">{{ $c['label'] }}{{ $arrow($c['name']) }}</a>@endif</th>
+                @endforeach
+                <th class="right">Actions</th>
+            </tr>
+            </thead>
+            <tbody>
+            @forelse ($rows as $row)
+                <tr>
+                    @if ($can['delete'] && !$f['trash'])<td><input type="checkbox" name="ids[]" value="{{ $row['rec']->id }}" data-row aria-label="Select this row"></td>@endif
+                    @foreach ($cols as $c)
+                        <td @class(['sens' => $c['sensitive']])>@if ($loop->first)<a href="{{ route('records.show', ['register' => $key, 'id' => $row['rec']->id]) }}">{{ $row['v'][$c['name']] ?: '-' }}</a>@else{{ $row['v'][$c['name']] }}@endif</td>
+                    @endforeach
+                    <td class="right nowrap">
+                        @if ($f['trash'])
+                            <button class="btn btn-sm" type="submit" form="act-{{ $row['rec']->id }}">Restore</button>
+                        @else
+                            @if ($can['edit'])<a class="btn btn-sm" href="{{ route('records.edit', ['register' => $key, 'id' => $row['rec']->id]) }}">Edit</a>@endif
+                            @if ($can['delete'])<button class="btn btn-sm btn-danger" type="submit" form="act-{{ $row['rec']->id }}" data-confirm="{{ $needsApproval ? 'Send a delete request to an approver?' : 'Delete this row? It can be restored from the trash view.' }}">{{ $needsApproval ? 'Request delete' : 'Delete' }}</button>@endif
+                        @endif
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="{{ count($cols) + 2 }}" class="muted">{{ $f['trash'] ? 'The trash is empty.' : 'Nothing here yet.' }}</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+</form>
+@foreach ($rows as $row)
+    @if ($f['trash'])
+        <form id="act-{{ $row['rec']->id }}" method="POST" action="{{ route('records.restore', ['register' => $key, 'id' => $row['rec']->id]) }}">@csrf</form>
+    @else
+        <form id="act-{{ $row['rec']->id }}" method="POST" action="{{ route('records.destroy', ['register' => $key, 'id' => $row['rec']->id]) }}">@csrf @method('DELETE')</form>
+    @endif
+@endforeach
+
+<p class="muted small">{{ $page->total() }} {{ \Illuminate\Support\Str::plural($reg['singular'], $page->total()) }}. @if ($reg['has_sensitive'])Sensitive columns are masked unless your role may see them; every time one is shown it is written to the sensitive-access log.@endif</p>
+{{ $page->links('pagination::bootstrap-4') }}
+<script>
+(function () {
+    var f = document.querySelector('[data-printform]');
+    if (!f) { return; }
+    var per = f.querySelector('[data-print-period]'), rng = f.querySelector('[data-print-range]');
+    function sync() { rng.hidden = per.value !== 'range'; }
+    per.addEventListener('change', sync); sync();
+    f.addEventListener('submit', function () {
+        var ids = Array.prototype.slice.call(document.querySelectorAll('[data-row]:checked')).map(function (r) { return r.value; });
+        f.querySelector('[data-print-ids]').value = ids.join(',');
+    });
+})();
+</script>
+@endsection
+ST_EOF, 'Page: every list gets the print window (list, charts, both; today, month, year, range)');
+
+    dah_put('resources/views/settings/index.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P8.S6 ID-0038 LOCKED R9 --}}
+@extends('layouts.app')
+
+@section('title', 'Settings')
+
+@section('content')
+@php
+    $curScope = $isAccount ? 'account' : 'property';
+    $where = ['default' => 'built-in default', 'preset' => 'hotel-type preset', 'platform' => 'platform default', 'account' => 'set for the chain', 'region' => 'set for the region', 'property' => 'set for this property'];
+@endphp
+<div class="head">
+    <h1>Settings</h1>
+</div>
+
+@php $chartsOpen = false; try { $chartsOpen = app(\App\Services\ChartService::class)->visibleTo(auth()->user()); } catch (\Throwable $e) { $chartsOpen = false; } @endphp
+<div class="card" style="margin-bottom:14px">
+    <div class="inline" style="justify-content:space-between;align-items:center">
+        <div><strong>Charts &amp; Power BI</strong><div class="muted small">Dashboards, the Chart Gallery and charts for every section. Switch charts and chart types on or off in the Charts group below; the colour theme is in the Look group.</div></div>
+        @if ($chartsOpen)<a class="btn" href="{{ route('charts.hub') }}">Open Charts &amp; Power BI</a>@else<span class="muted small">Switched off or not available</span>@endif
+    </div>
+</div>
+
+@if (!$canEdit)
+    <div class="alert alert-warn">You can look at these settings, but you may not change them.</div>
+@endif
+@if ($errors->any())
+    <div class="alert alert-error"><ul>@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
+@endif
+
+<form method="GET" action="{{ route('settings.index') }}" class="toolbar">
+    <div class="field" style="min-width:320px">
+        <label for="scope-pick">Settings for</label>
+        <select id="scope-pick" name="scope" data-autosubmit>
+            @foreach ($choices as $value => $c)
+                <option value="{{ $value }}" @selected($scopeValue === (string) $value)>{{ $c['label'] }}</option>
+            @endforeach
+        </select>
+    </div>
+    <noscript><button class="btn" type="submit">Show</button></noscript>
+</form>
+<p class="muted">Order of inheritance: platform, then the chain, then the property. A lower level may change a value unless head office has locked it.</p>
+
+<div class="card" style="margin-bottom:16px">
+    <h2 style="margin-top:0">Hotel type</h2>
+    <p>The tree below follows <strong>{{ $presets[$preset] ?? $preset }}</strong> until somebody changes it. These are starting points: please check them against how your hotel really works.</p>
+    @if ($canEdit)
+        <div class="toolbar">
+            <form method="POST" action="{{ route('settings.update') }}" class="inline">
+                @csrf
+                @method('PUT')
+                <input type="hidden" name="scope" value="{{ $scopeValue }}">
+                <input type="hidden" name="action" value="preset">
+                <label for="preset" class="sr-only">Hotel type</label>
+                <select id="preset" name="preset">
+                    @foreach ($presets as $k => $label)
+                        <option value="{{ $k }}" @selected($preset === $k)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                <button class="btn" type="submit" data-confirm="Replace the ticks of this place with the standard list of the chosen hotel type?">Apply this hotel type</button>
+            </form>
+            <form method="POST" action="{{ route('settings.update') }}" class="inline">
+                @csrf
+                @method('PUT')
+                <input type="hidden" name="scope" value="{{ $scopeValue }}">
+                <input type="hidden" name="action" value="default">
+                <button class="btn" type="submit" data-confirm="Restore the default feature set of {{ $presets[$preset] ?? $preset }}? Your own ticks here will be replaced.">Default</button>
+            </form>
+        </div>
+    @endif
+</div>
+
+<form method="POST" action="{{ route('settings.update') }}" id="settings-form">
+    @csrf
+    @method('PUT')
+    <input type="hidden" name="scope" value="{{ $scopeValue }}">
+    <input type="hidden" name="action" value="save">
+
+    <h2>Sections and sub-features</h2>
+    <p class="muted">Tick what this {{ $isAccount ? 'chain' : 'property' }} uses. Only ticked sections appear on Home, and only for people whose role and plan allow them.@if ($mayLock) With "Lock for properties" you stop properties from changing a section.@endif</p>
+
+    <div class="tree">
+        @foreach ($tree as $mkey => $m)
+            @php
+                $st = $state[$mkey];
+                $lockedAbove = $st['locked'] && $st['lockedBy'] !== $curScope;
+                $off = !$canEdit || $lockedAbove;
+            @endphp
+            <div class="card tree-mod" data-module>
+                <div class="tree-head">
+                    <label class="check">
+                        <input type="checkbox" data-all @disabled($off) aria-label="{{ \App\Support\T::module($mkey) }}">
+                        <strong>{{ \App\Support\T::module($mkey) }}</strong>
+                    </label>
+                    @if ($lockedAbove)
+                        <span class="badge badge-pending">locked by head office</span>
+                    @elseif ($st['locked'])
+                        <span class="badge badge-pending">locked for properties</span>
+                    @endif
+                </div>
+                <div class="tree-feats">
+                    @foreach (\App\Support\Modules::features($mkey) as $fk => $label)
+                        <label class="check small">
+                            <input type="checkbox" name="f[{{ $mkey }}][]" value="{{ $fk }}" @checked(in_array($fk, $st['keys'], true)) @disabled($off)>
+                            <span>{{ $label }}</span>
+                        </label>
+                    @endforeach
+                </div>
+                @if ($mayLock)
+                    <label class="check small tree-lock">
+                        <input type="checkbox" name="lock[{{ $mkey }}]" value="1" @checked($st['locked'] && $st['lockedBy'] === 'account')>
+                        <span>Lock for properties</span>
+                    </label>
+                @endif
+            </div>
+        @endforeach
+    </div>
+
+    <h2>System options</h2>
+    <div class="opt-grid">
+        @foreach ($groups as $gname => $list)
+            <div class="card">
+                <h3>{{ $gname }}</h3>
+                @foreach ($list as $name => $o)
+                    @php
+                        $e = $options[$name];
+                        $lockedAbove = $e['locked'] && $e['lockedBy'] !== $curScope;
+                        $off = !$canEdit || $lockedAbove;
+                    @endphp
+                    <div class="field">
+                        <label for="o-{{ $name }}">{{ $o['label'] }}</label>
+                        @if ($o['type'] === 'choice')
+                            <select id="o-{{ $name }}" name="o[{{ $name }}]" @disabled($off)>
+                                @foreach ($o['choices'] as $cv => $cl)
+                                    <option value="{{ $cv }}" @selected((string) $e['value'] === (string) $cv)>{{ $cl }}</option>
+                                @endforeach
+                            </select>
+                        @elseif ($o['type'] === 'number')
+                            <input type="number" id="o-{{ $name }}" name="o[{{ $name }}]" value="{{ $e['value'] }}" min="{{ $o['min'] }}" max="{{ $o['max'] }}" @disabled($off)>
+                        @elseif ($o['type'] === 'language')
+                            <select id="o-{{ $name }}" name="o[{{ $name }}]" @disabled($off)>
+                                @foreach ($languages as $l)
+                                    <option value="{{ $l->code }}" @selected($e['value'] === $l->code)>{{ $l->native_name }} ({{ $l->name }})</option>
+                                @endforeach
+                            </select>
+                        @elseif ($o['type'] === 'timezone')
+                            <select id="o-{{ $name }}" name="o[{{ $name }}]" @disabled($off)>
+                                @foreach ($timezones as $tz)
+                                    <option value="{{ $tz }}" @selected($e['value'] === $tz)>{{ $tz }}</option>
+                                @endforeach
+                            </select>
+                        @endif
+                        <div class="hint">
+                            {{ $where[$e['source']] ?? $e['source'] }}@if ($lockedAbove) - locked by head office @elseif ($e['locked']) - locked for properties @endif
+                            @if (!empty($o['hint']))<br>{{ $o['hint'] }}@endif
+                        </div>
+                        @if ($mayLock)
+                            <label class="check small"><input type="checkbox" name="olock[{{ $name }}]" value="1" @checked($e['locked'] && $e['lockedBy'] === 'account')> <span>Lock for properties</span></label>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        @endforeach
+
+        <div class="card">
+            <h3>Your plan</h3>
+            <dl class="facts">
+                <dt>Plan</dt><dd>{{ $info['plan_name'] ?? '-' }}</dd>
+                <dt>Sections</dt><dd>{{ $info['modules'] === null ? 'every section' : count($info['modules']) . ' sections' }}</dd>
+                <dt>Help assistant</dt><dd>{{ $info['ai'] ? 'included' : 'not included' }}</dd>
+            </dl>
+            <p class="muted small" style="margin:8px 0 0">A section that the plan does not include never shows on Home, even when it is ticked here.</p>
+        </div>
+    </div>
+
+    @if ($canEdit)
+        <div class="savebar">
+            <button class="btn btn-primary btn-lg" type="submit">Save settings</button>
+        </div>
+    @endif
+</form>
+@endsection
+ST_EOF, 'Page: Settings links to Charts & Power BI');
+
+    dah_ok('3 pages written.');
+}
+
+function dah_files_patched(): void
+{
+    dah_put('resources/views/layouts/app.blade.php', <<<'ST_EOF'
+@php
+    $shell = \App\Support\Shell::data();
+    $u = $shell['user'];
+    $ui = $ui ?? ['locale' => 'en', 'dir' => 'ltr', 'theme' => 'auto', 'ai' => false, 'layout' => 'tiles'];
+    $side = ($ui['layout'] ?? 'tiles') === 'sidebar';
+    $perm = app(\App\Services\PermissionService::class);
+    $settingsUrl = null;
+    if ($u->isPlatformOwner() && !$shell['workspace']) {
+        $settingsUrl = route('platform.settings');
+    } elseif ($perm->can($u, 'settings', 'view')) {
+        $settingsUrl = route('settings.index');
+    }
+    $nextTheme = $ui['theme'] === 'dark' ? 'light' : 'dark';
+    // Change Password, Settings and Logout are shown on Home and in Settings only; the Charts & Power BI page is reached from Settings.
+    $isHome = trim($__env->yieldContent('is_home')) !== '';
+    $showAccount = $isHome || request()->routeIs('settings.index', 'platform.settings');
+    $subTabs = null;
+    if (!$isHome) {
+        try {
+            $subTabs = app(\App\Services\SubTabService::class)->forPath($u, '/' . ltrim(request()->path(), '/'));
+        } catch (\Throwable $e) {
+            $subTabs = null;   // the tabs are a help; a problem there never stops the page
+        }
+    }
+    $unread = app(\App\Services\NotificationService::class)->unread($u);
+@endphp
+<!DOCTYPE html>
+<html lang="{{ $ui['locale'] }}" dir="{{ $ui['dir'] }}" data-palette="{{ $ui['palette'] ?? 'ocean' }}" @if ($ui['theme'] !== 'auto') data-theme="{{ $ui['theme'] }}" @endif>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', 'Dahiinn') - Dahiinn</title>
+    <link rel="stylesheet" href="{{ asset('css/dahiinn.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/dahiinn-engine.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/dahiinn-mobile.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/dahiinn-charts.css') }}">
+    <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+    <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ asset('icons/dahiinn-192.png') }}">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Dahiinn">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="theme-color" content="#2a72a1">
+</head>
+<body class="{{ $side ? 'layout-sidebar' : 'layout-tiles' }}">
+<header class="topbar">
+    <div class="topbar-left">
+        @if ($side)
+            <button type="button" class="navtoggle" data-navtoggle>Menu</button>
+        @endif
+        <a class="brand" href="{{ route('home') }}">Dahiinn</a>
+        <div class="welcome">{{ \App\Support\T::get('welcome') }}, <strong><a href="{{ route('account.show') }}">{{ $u->name }}</a></strong> <span class="muted">- {{ $shell['title'] }}</span></div>
+        @if ($shell['showSwitcher'])
+            <form method="POST" action="{{ route('property.switch') }}" class="switcher">
+                @csrf
+                <label for="property-switch" class="sr-only">{{ \App\Support\T::get('all_properties') }}</label>
+                <select id="property-switch" name="property" data-autosubmit>
+                    <option value="all" @selected($shell['currentId'] === 'all')>{{ \App\Support\T::get('all_properties') }}</option>
+                    @foreach ($shell['properties'] as $p)
+                        <option value="{{ $p->id }}" @selected($shell['currentId'] === (string) $p->id)>{{ $p->name }}{{ $p->city ? ' - ' . $p->city : '' }}</option>
+                    @endforeach
+                </select>
+                <noscript><button class="btn btn-sm" type="submit">OK</button></noscript>
+            </form>
+        @endif
+        <form method="POST" action="{{ route('account.theme') }}" class="inline theme-form">
+            @csrf
+            <input type="hidden" name="theme" value="{{ $nextTheme }}">
+            <button class="toplink" type="submit" title="{{ \App\Support\T::get($nextTheme) }}">{{ \App\Support\T::get($nextTheme) }}</button>
+        </form>
+        <form method="POST" action="{{ route('account.layout') }}" class="inline theme-form">
+            @csrf
+            <input type="hidden" name="layout" value="{{ $side ? 'tiles' : 'sidebar' }}">
+            <button class="toplink" type="submit">{{ $side ? 'Tile view' : 'Web view' }}</button>
+        </form>
+        <a class="toplink bell" href="{{ route('notifications.index') }}" title="Notifications">Notifications<span class="bell-count" data-bell-count @if (!$unread) hidden @endif>{{ $unread }}</span></a>
+        <span id="sync-badge" data-state="online" title="Connection and sync status">Online</span>
+    </div>
+    @if ($showAccount)
+    <nav class="topright">
+        <a class="toplink" href="{{ route('account.password') }}">{{ \App\Support\T::get('change_password') }}</a>
+        @if ($settingsUrl)
+            <a class="toplink" href="{{ $settingsUrl }}">{{ \App\Support\T::get('settings') }}</a>
+        @endif
+        <form method="POST" action="{{ route('logout') }}" data-logout>
+            @csrf
+            <button class="toplink logout" type="submit">{{ \App\Support\T::get('logout') }}</button>
+        </form>
+    </nav>
+    @endif
+</header>
+
+@if ($shell['workspace'])
+    <div class="banner">
+        <span>You are working inside this hotel as a platform owner.</span>
+        <form method="POST" action="{{ route('platform.workspace.close') }}">
+            @csrf
+            <button class="btn btn-sm" type="submit">Close workspace</button>
+        </form>
+    </div>
+@endif
+
+@if ($side)
+<div class="app-shell">
+    @include('partials.sidebar')
+    <div class="content">
+@endif
+
+@if (!$isHome)
+    <div class="pagebar">
+        @if ($subTabs)
+            <nav class="subtabs" aria-label="{{ $subTabs['label'] }}">
+                @foreach ($subTabs['tabs'] as $t)
+                    <a class="subtab {{ $t['active'] ? 'active' : '' }}" href="{{ $t['url'] }}" @if ($t['active']) aria-current="page" @endif>{{ $t['label'] }}</a>
+                @endforeach
+            </nav>
+        @endif
+        <div class="pagebar-right">
+            <a class="btn btn-ghost" href="{{ route('home') }}" data-back>{{ \App\Support\T::get('back') }}</a>
+            <a class="btn btn-ghost" href="{{ route('home') }}">{{ \App\Support\T::get('home') }}</a>
+        </div>
+    </div>
+@endif
+
+<main class="container">
+    @include('partials.flash')
+    @yield('content')
+</main>
+
+@if ($side)
+    </div>
+</div>
+@endif
+
+@if (!empty($ui['ai']))
+    @include('partials.assistant')
+@endif
+
+<script src="{{ asset('js/dahiinn.js') }}"></script>
+<script src="{{ asset('js/dahiinn-engine.js') }}"></script>
+<script src="{{ asset('js/dahiinn-offline.js') }}"></script>
+<script src="{{ asset('js/dahiinn-mobile.js') }}"></script>
+</body>
+</html>
+ST_EOF, 'Page shell: sub-feature tabs, Back and Home at the right, account links only on Home and Settings');
+
+    dah_ok('1 files updated (copies of the old ones are kept).');
+}
+
+/* ===================== END OF PART 2 of 3 - continue with part 3 ===================== */

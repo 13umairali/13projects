@@ -1,0 +1,15 @@
+Dahiinn P7.S5 ID-0003 LOCKED R2 - manifest of generated files
+Version 7.5, written (UTC) 2026-11-14 08:53:08
+ID-0001  Dahiinn_P7_S5_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Services/ChainService.php  -  Service: regions/clusters and transfer rules, the chain-wide comparison figures (reads data, writes nothing)
+ID-0005  app/Http/Controllers/ChainController.php  -  Controller: Chain Dashboard and Property Comparison pages
+ID-0006  app/Http/Controllers/ModuleController.php  -  Controller: the Chain dashboard shows real figures; nothing is left as a placeholder
+ID-0007  resources/views/chain/dashboard.blade.php  -  Page: Chain Dashboard
+ID-0008  resources/views/chain/compare.blade.php  -  Page: Property Comparison
+ID-0009  app/Support/Registers.php  -  Registers (7.5 adds Regions & Clusters and Transfers)
+ID-0010  routes/web.php  -  Routes (7.5 adds the two chain pages)
+ID-0011  app/Support/Modules.php  -  Catalogue (7.5: the four remaining Chain & Properties features are real screens)
+ID-0012  app/Console/Commands/DahiinnSelftest.php  -  Self-test (7.5 adds groups 76 and 77; two old tests were moved off the screen that is now built)
+
+9 generated files.

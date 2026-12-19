@@ -1,0 +1,21 @@
+Dahiinn P5.S7 ID-0003 LOCKED R2 - manifest of generated files
+Version 5.7, written (UTC) 2026-11-11 12:41:05
+ID-0001  Dahiinn_P5_S7_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: five Messages registers added (chat messages, call log, notices, document transfers, reminders)
+ID-0005  app/Services/MessagesService.php  -  Service: the rules of chat, calls, notices, document transfer and reminders
+ID-0006  app/Http/Controllers/MessagesController.php  -  Controller: the Messages pages and buttons
+ID-0007  app/Http/Controllers/ModuleController.php  -  Controller: the Messages dashboard shows real counts
+ID-0008  resources/views/messages/chat.blade.php  -  Page: chat people list
+ID-0009  resources/views/messages/thread.blade.php  -  Page: one chat thread
+ID-0010  resources/views/messages/transfers.blade.php  -  Page: documents waiting by department
+ID-0011  resources/views/messages/reminders.blade.php  -  Page: due reminders
+ID-0012  resources/views/messages/_call.blade.php  -  Part of a page: call follow-up button
+ID-0013  resources/views/messages/_notice.blade.php  -  Part of a page: notice send button
+ID-0014  resources/views/messages/_transfer.blade.php  -  Part of a page: document transfer buttons
+ID-0015  resources/views/messages/_reminder.blade.php  -  Part of a page: reminder buttons
+ID-0016  routes/web.php  -  Routes (5.7 adds the Messages pages and buttons)
+ID-0017  app/Support/Modules.php  -  Catalogue (5.7: the five Messages features are real screens)
+ID-0018  app/Console/Commands/DahiinnSelftest.php  -  Self-test (5.7 adds groups 62 and 63)
+
+15 generated files.

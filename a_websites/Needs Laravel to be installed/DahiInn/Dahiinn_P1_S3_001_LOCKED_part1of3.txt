@@ -1,0 +1,2513 @@
+<?php
+/**
+ * Dahiinn P1.S3 ID-0001 LOCKED R8
+ *
+ * DAHIINN - Hotel Management SaaS
+ * Installer for Phase 1, Sub-phase 1.3 (Locked screen shell: Home grid of module tiles, Settings tree with presets and
+ * head-office locks, system options, dark/light theme, 30 languages with right-to-left, time zones and formats,
+ * help assistant). An UPGRADE of sub-phase 1.2.
+ * Locked file name : Dahiinn_P1_S3_001_LOCKED.php   (assembled from 3 numbered parts)
+ * Revision         : R8
+ *
+ * Run it from the Laragon Terminal, inside C:\Laragon\www\DahiInn :
+ *     php Dahiinn_P1_S3_001_LOCKED.php
+ *
+ * PART MAP (the three parts are joined in order into ONE php file):
+ *   part 1 : header, options, helpers, version markers, file writer (with automatic backup), --check,
+ *            then the foundation files: migration, catalogue, presets, options, texts, services, middleware (THIS PART)
+ *   part 2 : controllers, routes, pages (Blade views), CSS, JavaScript
+ *   part 3 : artisan commands (Dahiinn:install, Dahiinn:selftest), main program flow, final report
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    echo "Please run this file from a terminal:  php Dahiinn_P1_S3_001_LOCKED.php\n";
+    exit(1);
+}
+
+date_default_timezone_set('UTC');
+
+const DS = DIRECTORY_SEPARATOR;
+const DAH_PRODUCT = 'Dahiinn';
+const DAH_PHASE = 1;
+const DAH_SUB = 3;
+const DAH_VERSION = '1.3';
+const DAH_REVISION = 'R8';
+const DAH_INSTALLER_FILE = 'Dahiinn_P1_S3_001_LOCKED.php';
+const DAH_TAG = 'Dahiinn P1.S3';
+const DAH_MANIFEST_FILE = 'Dahiinn_P1_S3_003_LOCKED.txt';
+
+/* Shared state: options, counter for locked file IDs, list of generated files (for the manifest). */
+$GLOBALS['DAH'] = [
+    'opt' => [],
+    'counter' => 3,      // ID-0001 is this installer, ID-0003 the manifest; generated files start at ID-0004
+    'manifest' => [],
+    'backup' => [],      // files of an earlier sub-phase that were replaced (copied first)
+    'backup_dir' => null,
+];
+
+/* ------------------------------------------------------------------ */
+/* Small output helpers                                                */
+/* ------------------------------------------------------------------ */
+
+function dah_say(string $m = ''): void
+{
+    echo $m . PHP_EOL;
+}
+
+function dah_ok(string $m): void
+{
+    dah_say('  [ OK ] ' . $m);
+}
+
+function dah_warn(string $m): void
+{
+    dah_say('  [WARN] ' . $m);
+}
+
+function dah_info(string $m): void
+{
+    dah_say('         ' . $m);
+}
+
+function dah_head(string $m): void
+{
+    dah_say();
+    dah_say('== ' . $m . ' ==');
+}
+
+function dah_fail(string $m, int $code = 1): never
+{
+    dah_say('  [FAIL] ' . $m);
+    dah_say();
+    dah_say('Nothing was damaged. Fix the point above, then run the same command again');
+    dah_say('(this installer is safe to re-run). If you are stuck, paste this screen to me.');
+    exit($code);
+}
+
+function dah_is_windows(): bool
+{
+    return DIRECTORY_SEPARATOR === '\\';
+}
+
+function dah_opt(string $key)
+{
+    return $GLOBALS['DAH']['opt'][$key] ?? null;
+}
+
+function dah_dir(): string
+{
+    return (string) $GLOBALS['DAH']['opt']['dir'];
+}
+
+function dah_q(string $s): string
+{
+    return '"' . str_replace('"', '\\"', $s) . '"';
+}
+
+function dah_rel(string $base, string $path): string
+{
+    $base = rtrim($base, '\\/') . DS;
+    return (strpos($path, $base) === 0) ? substr($path, strlen($base)) : $path;
+}
+
+
+function dah_usage(): void
+{
+    dah_say('Dahiinn installer - Phase ' . DAH_PHASE . ', Sub-phase ' . DAH_SUB . ' (version ' . DAH_VERSION . ', ' . DAH_REVISION . ')');
+    dah_say();
+    dah_say('Usage:  php ' . DAH_INSTALLER_FILE . ' [options]');
+    dah_say('This installer UPGRADES a project that already runs sub-phase 1.2.');
+    dah_say();
+    dah_say('  --dir=PATH            project folder (default C:\\Laragon\\www\\DahiInn)');
+    dah_say('  --db-name=NAME        database name (default: read from the project .env, else Dahiinn_v1)');
+    dah_say('  --db-host=HOST        MySQL host (default: from .env, else 127.0.0.1)');
+    dah_say('  --db-port=PORT        MySQL port (default: from .env, else 3306)');
+    dah_say('  --db-user=USER        MySQL user (default: from .env, else root)');
+    dah_say('  --db-pass=PASSWORD    MySQL password (default: from .env, else empty)');
+    dah_say('  --random-passwords    random passwords for demo accounts that are created now');
+    dah_say('  --no-demo             do not create missing demo data');
+    dah_say('  --files-only          write the application files only (no database, no migrations)');
+    dah_say('  --check               do not install: run php -l on every generated PHP file, list route names,');
+    dah_say('                        view references and duplicate paths');
+    dah_say('  --help                show this text');
+}
+
+/* Reads KEY=VALUE pairs from the project .env (only what the installer needs). */
+function dah_read_env(string $dir): array
+{
+    $file = $dir . DS . '.env';
+    $out = [];
+    if (!is_file($file)) {
+        return $out;
+    }
+    foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) {
+            continue;
+        }
+        [$k, $v] = explode('=', $line, 2);
+        $v = trim($v);
+        if (strlen($v) >= 2 && ($v[0] === '"' || $v[0] === "'") && substr($v, -1) === $v[0]) {
+            $v = substr($v, 1, -1);
+        }
+        $out[trim($k)] = $v;
+    }
+    return $out;
+}
+
+function dah_parse_args(array $argv): array
+{
+    $defaultDir = dah_is_windows() ? 'C:\\Laragon\\www\\DahiInn' : (getcwd() . DS . 'DahiInn');
+    $o = [
+        'dir' => $defaultDir,
+        'db-name' => '',
+        'db-host' => '',
+        'db-port' => '',
+        'db-user' => '',
+        'db-pass' => null,
+        'random-passwords' => false,
+        'no-demo' => false,
+        'files-only' => false,
+        'check' => false,
+        'help' => false,
+    ];
+
+    $count = count($argv);
+    for ($i = 1; $i < $count; $i++) {
+        $a = (string) $argv[$i];
+        if (strpos($a, '--') !== 0) {
+            dah_fail('Unknown argument "' . $a . '". Options start with two dashes. Run with --help to see them.');
+        }
+        $a = substr($a, 2);
+        $v = null;
+        if (strpos($a, '=') !== false) {
+            [$k, $v] = explode('=', $a, 2);
+        } else {
+            $k = $a;
+        }
+        if (!array_key_exists($k, $o)) {
+            dah_fail('Unknown option --' . $k . '. Run with --help to see the list.');
+        }
+        if (is_bool($o[$k])) {
+            $o[$k] = true;
+        } else {
+            if ($v === null) {
+                $i++;
+                $v = isset($argv[$i]) ? (string) $argv[$i] : '';
+            }
+            $o[$k] = $v;
+        }
+    }
+
+    $dir = (string) $o['dir'];
+    if (dah_is_windows()) {
+        $dir = str_replace('/', '\\', $dir);
+    }
+    $o['dir'] = rtrim($dir, '\\/');
+    if ($o['dir'] === '') {
+        dah_fail('The project folder (--dir) must not be empty.');
+    }
+
+    // Database settings: what you typed wins, then the project .env, then the Laragon defaults.
+    $env = dah_read_env($o['dir']);
+    $o['db-name'] = $o['db-name'] !== '' ? $o['db-name'] : ($env['DB_DATABASE'] ?? 'Dahiinn_v1');
+    $o['db-host'] = $o['db-host'] !== '' ? $o['db-host'] : ($env['DB_HOST'] ?? '127.0.0.1');
+    $o['db-port'] = $o['db-port'] !== '' ? $o['db-port'] : ($env['DB_PORT'] ?? '3306');
+    $o['db-user'] = $o['db-user'] !== '' ? $o['db-user'] : ($env['DB_USERNAME'] ?? 'root');
+    $o['db-pass'] = $o['db-pass'] !== null ? $o['db-pass'] : ($env['DB_PASSWORD'] ?? '');
+    return $o;
+}
+
+/* Stops unless this folder is a Dahiinn project at version 1.2 or newer. */
+function dah_require_project(string $dir): void
+{
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_fail('There is no Laravel project in ' . $dir . '. This installer upgrades sub-phase 1.2: run Dahiinn_P1_S2_001_LOCKED.php first.');
+    }
+    $m = dah_marker_read($dir);
+    $v = $m['version'] ?? null;
+    if ($v === null) {
+        dah_fail('The project in ' . $dir . ' has no Dahiinn version marker (storage/app/Dahiinn_version.json). Run Dahiinn_P1_S1_001_LOCKED.php first.');
+    }
+    if (version_compare((string) $v, '1.2', '<')) {
+        dah_fail('The project is at version ' . $v . '. This installer needs sub-phase 1.2 (run Dahiinn_P1_S2_001_LOCKED.php first).');
+    }
+    dah_ok('Project found: Dahiinn version ' . $v . ' in ' . $dir);
+}
+
+/* Stops the run if the project already holds a NEWER sub-phase than this installer. */
+function dah_guard_version(string $dir, ?PDO $pdo): void
+{
+    $fileV = dah_marker_read($dir)['version'] ?? null;
+    $dbV = $pdo ? dah_db_marker_read($pdo) : null;
+
+    foreach (['storage/app/Dahiinn_version.json' => $fileV, 'database table dahiinn_meta' => $dbV] as $where => $v) {
+        if ($v !== null && version_compare((string) $v, DAH_VERSION, '>')) {
+            dah_fail('This project is already at Dahiinn version ' . $v . ' (recorded in ' . $where . '). '
+                . 'This installer is version ' . DAH_VERSION . ' and must not run over a newer one. '
+                . 'Use the installer of the newest sub-phase you have.');
+        }
+    }
+    if ($fileV !== null && version_compare((string) $fileV, DAH_VERSION, '=')) {
+        dah_ok('The project is already at version ' . DAH_VERSION . '; the files are refreshed (nothing is lost).');
+    } else {
+        dah_ok('Upgrading from version ' . ($fileV ?? $dbV ?? 'unknown') . ' to ' . DAH_VERSION . '.');
+    }
+}
+
+/* Copies a file that is about to be replaced into storage/app/Dahiinn_backup_<date>/ (once per run and file). */
+function dah_backup(string $path, string $rel): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+    if ($GLOBALS['DAH']['backup_dir'] === null) {
+        $GLOBALS['DAH']['backup_dir'] = dah_dir() . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_backup_P1_S3_' . gmdate('Ymd_His');
+    }
+    $to = $GLOBALS['DAH']['backup_dir'] . DS . str_replace('/', DS, $rel);
+    if (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0777, true) && !is_dir(dirname($to))) {
+        dah_fail('Could not create the backup folder ' . dirname($to));
+    }
+    if (!@copy($path, $to)) {
+        dah_fail('Could not back up ' . $rel . '. Nothing was changed.');
+    }
+    $GLOBALS['DAH']['backup'][] = $rel;
+}
+
+/* ------------------------------------------------------------------ */
+/* Writing application files (with locked IDs, backup and manifest)     */
+/* ------------------------------------------------------------------ */
+
+/* Writes one application file. Adds the locked ID header comment and records the file for the manifest. */
+function dah_put(string $rel, string $content, string $purpose = ''): string
+{
+    $id = sprintf('ID-%04d', ++$GLOBALS['DAH']['counter']);
+    $tag = DAH_TAG . ' ' . $id . ' LOCKED ' . DAH_REVISION;
+    $name = basename($rel);
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+
+    if (substr($name, -10) === '.blade.php') {
+        $content = '{{-- ' . $tag . ' --}}' . "\n" . $content;
+    } elseif ($ext === 'php') {
+        if (strpos($content, '<?php') === 0) {
+            $nl = strpos($content, "\n");
+            $content = ($nl === false)
+                ? $content . "\n// " . $tag . "\n"
+                : substr($content, 0, $nl + 1) . '// ' . $tag . "\n" . substr($content, $nl + 1);
+        }
+    } elseif ($ext === 'css' || $ext === 'js') {
+        $content = '/* ' . $tag . ' */' . "\n" . $content;
+    }
+
+    if ($content === '' || substr($content, -1) !== "\n") {
+        $content .= "\n";
+    }
+
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    $folder = dirname($path);
+    if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
+        dah_fail('Could not create folder ' . $folder);
+    }
+    if (is_file($path)) {
+        $old = (string) file_get_contents($path);
+        // Same text apart from the locked ID line: nothing to back up.
+        $strip = fn (string $t) => preg_replace('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED R\d+/', '', $t);
+        if ($strip($old) !== $strip($content)) {
+            dah_backup($path, $rel);
+        }
+    }
+    if (file_put_contents($path, $content) === false) {
+        dah_fail('Could not write ' . $path);
+    }
+
+    $GLOBALS['DAH']['manifest'][] = ['id' => $id, 'path' => $rel, 'purpose' => $purpose];
+    return $id;
+}
+
+/* ------------------------------------------------------------------ */
+/* Running other programs and PC checks                                 */
+/* ------------------------------------------------------------------ */
+
+function dah_exec(string $cmd, ?string $cwd = null): int
+{
+    $p = @proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return 127;
+    }
+    return proc_close($p);
+}
+
+function dah_capture(string $cmd, ?string $cwd = null): array
+{
+    $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return [127, 'could not start: ' . $cmd];
+    }
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $code = proc_close($p);
+    return [$code, trim((string) $out)];
+}
+
+function dah_required_extensions(): array
+{
+    return [
+        'mbstring', 'openssl', 'pdo_mysql', 'fileinfo', 'curl', 'zip', 'gd', 'intl', 'bcmath',
+        'xmlreader', 'xmlwriter', 'simplexml', 'zlib', 'iconv',
+        'ctype', 'tokenizer', 'json', 'dom', 'libxml',
+    ];
+}
+
+function dah_check_environment(): void
+{
+    dah_head('Checking your PC');
+
+    if (!function_exists('proc_open')) {
+        dah_fail('The PHP function proc_open is disabled in php.ini (disable_functions). The installer needs it to run Composer.');
+    }
+
+    if (version_compare(PHP_VERSION, '8.2.0', '<')) {
+        dah_fail('PHP ' . PHP_VERSION . ' is too old. Dahiinn needs PHP 8.2 or newer. In Laragon: right-click the Laragon window > PHP > choose a newer version, then open a NEW Laragon Terminal.');
+    }
+    dah_ok('PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')');
+
+    $missing = [];
+    foreach (dah_required_extensions() as $ext) {
+        if (!extension_loaded($ext)) {
+            $missing[] = $ext;
+        }
+    }
+    if ($missing) {
+        dah_say('  [FAIL] These PHP extensions are not enabled: ' . implode(', ', $missing));
+        dah_say();
+        dah_say('  How to enable them in Laragon (no file editing needed):');
+        dah_say('    1. Right-click the Laragon window (or click the menu button).');
+        dah_say('    2. Choose  PHP  >  Extensions.');
+        dah_say('    3. Click each missing name above so that it gets a tick.');
+        dah_say('    4. Laragon restarts its services by itself. Close this terminal,');
+        dah_say('       open a NEW Laragon Terminal, go to the folder again and re-run the installer.');
+        $ini = php_ini_loaded_file();
+        if ($ini) {
+            dah_say('  (Your active php.ini is: ' . $ini . ')');
+        }
+        exit(1);
+    }
+    dah_ok('All ' . count(dah_required_extensions()) . ' required PHP extensions are enabled.');
+
+    putenv('COMPOSER_MEMORY_LIMIT=-1');
+    putenv('COMPOSER_NO_INTERACTION=1');
+    putenv('COMPOSER_ALLOW_SUPERUSER=1');
+}
+
+function dah_db_connect(array $o, ?string $db = null): PDO
+{
+    $dsn = 'mysql:host=' . $o['db-host'] . ';port=' . $o['db-port'] . ($db !== null ? ';dbname=' . $db : '') . ';charset=utf8mb4';
+    return new PDO($dsn, (string) $o['db-user'], (string) $o['db-pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Version markers (file + database)                                    */
+/* ------------------------------------------------------------------ */
+
+function dah_marker_path(string $dir): string
+{
+    return $dir . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_version.json';
+}
+
+function dah_marker_read(string $dir): ?array
+{
+    $p = dah_marker_path($dir);
+    if (!is_file($p)) {
+        return null;
+    }
+    $j = json_decode((string) file_get_contents($p), true);
+    return is_array($j) ? $j : null;
+}
+
+function dah_marker_write(string $dir): void
+{
+    $p = dah_marker_path($dir);
+    if (!is_dir(dirname($p))) {
+        @mkdir(dirname($p), 0777, true);
+    }
+    $old = dah_marker_read($dir);
+    $data = [
+        'product' => DAH_PRODUCT,
+        'version' => DAH_VERSION,
+        'phase' => DAH_PHASE,
+        'subphase' => DAH_SUB,
+        'revision' => DAH_REVISION,
+        'installer' => DAH_INSTALLER_FILE,
+        'first_installed_utc' => $old['first_installed_utc'] ?? gmdate('c'),
+        'installed_at_utc' => gmdate('c'),
+    ];
+    file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+}
+
+function dah_db_marker_table(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS dahiinn_meta ('
+        . 'meta_key VARCHAR(100) NOT NULL PRIMARY KEY, '
+        . 'meta_value TEXT NULL, '
+        . 'updated_at DATETIME NULL'
+        . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function dah_db_marker_read(PDO $pdo): ?string
+{
+    try {
+        $st = $pdo->prepare('SELECT meta_value FROM dahiinn_meta WHERE meta_key = ?');
+        $st->execute(['version']);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string) $v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+function dah_db_marker_write(PDO $pdo): void
+{
+    dah_db_marker_table($pdo);
+    $st = $pdo->prepare(
+        'INSERT INTO dahiinn_meta (meta_key, meta_value, updated_at) VALUES (?, ?, UTC_TIMESTAMP()) '
+        . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = UTC_TIMESTAMP()'
+    );
+    $st->execute(['version', DAH_VERSION]);
+}
+
+/* ------------------------------------------------------------------ */
+/* --check : php -l on every generated PHP file, routes, views          */
+/* ------------------------------------------------------------------ */
+
+function dah_collect_generated(string $dir): array
+{
+    $found = [];
+    foreach (['app', 'routes', 'database', 'resources', 'config', 'bootstrap', 'public'] as $top) {
+        $base = $dir . DS . $top;
+        if (!is_dir($base)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            if (!in_array(strtolower($f->getExtension()), ['php', 'js', 'css'], true)) {
+                continue;
+            }
+            $fh = @fopen($f->getPathname(), 'rb');
+            if (!$fh) {
+                continue;
+            }
+            $head = (string) fread($fh, 400);
+            fclose($fh);
+            if (preg_match('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED/', $head) === 1) {
+                $found[] = $f->getPathname();
+            }
+        }
+    }
+    sort($found);
+    return $found;
+}
+
+function dah_run_check(string $dir): int
+{
+    dah_head('Check: PHP syntax, route names, view references, duplicate paths');
+
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_warn('No Laravel project found in ' . $dir . ' yet. Run the installer once (without --check) first.');
+        return 1;
+    }
+
+    $errors = 0;
+    $files = dah_collect_generated($dir);
+    dah_say('  Generated files found: ' . count($files));
+
+    $php = dah_q(PHP_BINARY);
+    $linted = 0;
+    $routeRefs = [];
+    $viewRefs = [];
+    $bladePairs = ['if' => 'endif', 'foreach' => 'endforeach', 'forelse' => 'endforelse', 'isset' => 'endisset'];
+
+    foreach ($files as $f) {
+        $rel = dah_rel($dir, $f);
+        $isBlade = substr($f, -10) === '.blade.php';
+        $isPhp = substr($f, -4) === '.php';
+        $src = (string) file_get_contents($f);
+
+        if ($isPhp && !$isBlade) {
+            [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+            $linted++;
+            if ($c !== 0) {
+                $errors++;
+                dah_say('  [FAIL] syntax: ' . $rel);
+                dah_say('         ' . str_replace("\n", "\n         ", $out));
+            }
+        }
+
+        if ($isBlade) {
+            foreach ($bladePairs as $open => $close) {
+                $o = preg_match_all('/@' . $open . '\s*\(/', $src);
+                $cl = preg_match_all('/@' . $close . '\b/', $src);
+                if ($o !== $cl) {
+                    $errors++;
+                    dah_say('  [FAIL] blade: ' . $rel . ' has ' . $o . ' @' . $open . ' but ' . $cl . ' @' . $close);
+                }
+            }
+        }
+
+        if ($isPhp) {
+            if (preg_match_all('/\broute\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $routeRefs[$n] = $routeRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/\bview\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/@(?:extends|include|includeIf)\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+        }
+    }
+    dah_ok('php -l run on ' . $linted . ' generated PHP files.');
+
+    /* Views referenced must exist */
+    $missingViews = 0;
+    foreach ($viewRefs as $name => $where) {
+        $file = $dir . DS . 'resources' . DS . 'views' . DS . str_replace('.', DS, $name) . '.blade.php';
+        if (!is_file($file)) {
+            $missingViews++;
+            $errors++;
+            dah_say('  [FAIL] view "' . $name . '" (used in ' . $where . ') does not exist.');
+        }
+    }
+    dah_ok(count($viewRefs) . ' view references checked, ' . $missingViews . ' missing.');
+
+    /* Routes */
+    [$c, $out] = dah_capture($php . ' artisan route:list --json', $dir);
+    $rows = null;
+    if ($c === 0) {
+        $start = strpos($out, '[');
+        $rows = json_decode($start === false ? $out : substr($out, $start), true);
+    }
+    if (!is_array($rows)) {
+        $errors++;
+        dah_say('  [FAIL] php artisan route:list did not work. Output:');
+        dah_say('         ' . str_replace("\n", "\n         ", substr($out, 0, 1500)));
+    } else {
+        $names = [];
+        $seen = [];
+        $dups = 0;
+        foreach ($rows as $r) {
+            if (!empty($r['name'])) {
+                $names[(string) $r['name']] = true;
+            }
+            foreach (explode('|', (string) ($r['method'] ?? '')) as $method) {
+                if ($method === 'HEAD' || $method === '') {
+                    continue;
+                }
+                $key = $method . ' /' . ltrim((string) ($r['uri'] ?? ''), '/');
+                if (isset($seen[$key])) {
+                    $dups++;
+                    $errors++;
+                    dah_say('  [FAIL] duplicate path: ' . $key);
+                }
+                $seen[$key] = true;
+            }
+        }
+        ksort($names);
+        dah_ok(count($rows) . ' routes registered, ' . count($names) . ' named, ' . $dups . ' duplicate paths.');
+        dah_say('  Route names:');
+        foreach (array_keys($names) as $n) {
+            dah_say('    ' . $n);
+        }
+        $missingRoutes = 0;
+        foreach ($routeRefs as $n => $where) {
+            if (!isset($names[$n])) {
+                $missingRoutes++;
+                $errors++;
+                dah_say('  [FAIL] route name "' . $n . '" (used in ' . $where . ') is not defined.');
+            }
+        }
+        dah_ok(count($routeRefs) . ' route-name references checked, ' . $missingRoutes . ' undefined.');
+    }
+
+    dah_say();
+    if ($errors === 0) {
+        dah_say('  CHECK RESULT: PASS (no problems found)');
+        return 0;
+    }
+    dah_say('  CHECK RESULT: FAIL (' . $errors . ' problem(s) above). Paste this screen to me.');
+    return 1;
+}
+
+
+/* ====================================================================== */
+/* PART 1 of 3 - (Dahiinn P1.S3) catalogue, presets, texts, services, middleware */
+/* ====================================================================== */
+
+function dah_files_core(): void
+{
+    dah_head('Writing catalogue, presets, texts, services and middleware');
+
+    dah_put('database/migrations/2026_11_02_100100_create_dahiinn_ui_tables.php', <<<'ST_EOF'
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Sub-phase 1.3: screen texts in the database (editable, with a "needs human review" flag) and the person's own theme.
+ * Every step checks first, so running it again is safe.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (!Schema::hasTable('translations')) {
+            Schema::create('translations', function (Blueprint $t) {
+                $t->id();
+                $t->string('locale', 10);
+                $t->string('text_key', 150);
+                $t->text('text_value');
+                $t->boolean('needs_review')->default(true);   // machine-made starting text, a person should check it
+                $t->timestamps();
+                $t->unique(['locale', 'text_key']);
+                $t->index('text_key');
+            });
+        }
+
+        if (Schema::hasTable('users') && !Schema::hasColumn('users', 'theme')) {
+            Schema::table('users', function (Blueprint $t) {
+                $t->string('theme', 10)->nullable();            // auto | light | dark; empty = the default of the hotel
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        if (Schema::hasColumn('users', 'theme')) {
+            Schema::table('users', function (Blueprint $t) {
+                $t->dropColumn('theme');
+            });
+        }
+        Schema::dropIfExists('translations');
+    }
+};
+ST_EOF, 'Migration: translations table (screen texts) and the theme choice of a person');
+
+    dah_put('database/migrations/2026_11_05_100100_add_layout_to_users.php', <<<'ST_EOF'
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Sub-phase 1.3 (revision R3): the person's own choice of look, "tiles" (tile view) or "sidebar" (web view with a left menu).
+ * The step checks first, so running it again is safe.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (Schema::hasTable('users') && !Schema::hasColumn('users', 'layout')) {
+            Schema::table('users', function (Blueprint $t) {
+                $t->string('layout', 10)->nullable();   // tiles | sidebar; empty = tiles
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        if (Schema::hasColumn('users', 'layout')) {
+            Schema::table('users', function (Blueprint $t) {
+                $t->dropColumn('layout');
+            });
+        }
+    }
+};
+ST_EOF, 'Migration: the look (tile view or web view) a person has chosen');
+
+    dah_put('config/dahiinn.php', <<<'ST_EOF'
+<?php
+
+/*
+ | Dahiinn defaults. Every value here is "default, owner to confirm".
+ | The real values live in the `settings` table (platform scope) and can be edited by the Platform Owner.
+ | This file is only the fallback when no setting row exists.
+ */
+return [
+    'product' => 'Dahiinn',
+    'version' => '1.3',
+
+    'defaults' => [
+        'trial.days' => 180,                       // trial length from the registration date
+        'referral.percent' => 20,                  // % of the referred hotel's paid subscription, to the referrer
+        'network.earning_percent' => 1,            // % earned by a Network Admin on his network's hotels
+        'registration.discount_domain' => 'dahimail.com', // e-mail domain that gets the discount ("DahiMail")
+        'registration.discount_percent' => 10,
+        'subscription.grace_days' => 7,
+        'plans.public_count' => 4,
+        'hotel.url_pattern' => '{slug}.dahiinn.com',
+        'hotel.local_url_pattern' => '/h/{slug}',  // used on a laptop until a real domain exists
+    ],
+
+    // Sign-in and password rules (sub-phase 1.2). They are still set here; a Settings screen for them is planned with the security work.
+    'security' => [
+        'password_min_length' => 10,
+        'idle_minutes' => 30,              // signed out after this many minutes without a click
+        'idle_minutes_remembered' => 480,  // the same, when "Keep me signed in" was ticked
+        'max_failed_logins' => 10,         // wrong passwords in a row before a temporary lock
+        'lock_minutes' => 15,
+    ],
+
+    // Help assistant (sub-phase 1.3). Put ANTHROPIC_API_KEY in the project .env to switch the AI answers on.
+    // Without a key (or when the call fails) the built-in keyword help answers.
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY', ''),
+        'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
+    ],
+];
+ST_EOF, 'Config: defaults, sign-in rules, help assistant key and model (version 1.3)');
+
+    dah_put('bootstrap/app.php', <<<'ST_EOF'
+<?php
+
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__ . '/../routes/web.php',
+        commands: __DIR__ . '/../routes/console.php',
+        health: '/up',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            'dahiinn.active' => \App\Http\Middleware\EnsureActiveUser::class,
+            'dahiinn.context' => \App\Http\Middleware\ResolveTenantContext::class,
+            'dahiinn.platform' => \App\Http\Middleware\PlatformOwnerOnly::class,
+            'dahiinn.idle' => \App\Http\Middleware\IdleTimeout::class,
+            'dahiinn.password' => \App\Http\Middleware\EnforcePasswordChange::class,
+            'dahiinn.can' => \App\Http\Middleware\RequirePermission::class,
+            'dahiinn.locale' => \App\Http\Middleware\ApplyLocale::class,
+            'dahiinn.module' => \App\Http\Middleware\EnsureModuleAccess::class,
+        ]);
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        //
+    })->create();
+ST_EOF, 'Bootstrap: middleware aliases (adds locale and module guard)');
+
+    dah_put('app/Support/Modules.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * Catalogue of the Home tiles (modules) and their sub-features (section 8 of the master prompt).
+ * The Settings tree ticks sub-features; a tile shows on Home only when at least one of its sub-features is ticked,
+ * the plan allows the module and the person's role may view it.
+ *
+ * Feature key = module key + "." + the label turned into a safe word (see fkey()).
+ * 'phase' says in which sub-phase the real screens arrive (until then the sub-feature opens an honest placeholder page).
+ * 'admin' modules are not in the tree: they follow permissions only.
+ */
+class Modules
+{
+    /** Sub-features that already have a real screen: feature key => route name. */
+    public const BUILT = [
+        'chain.properties' => 'properties.index',
+        'chain.chain_settings' => 'settings.index',
+        'chain.locked_settings' => 'settings.index',
+        'access.users' => 'access.users.index',
+        'access.roles_permissions' => 'access.roles.index',
+        'access.sign_in_history' => 'access.history.index',
+    ];
+
+    public static function fkey(string $label): string
+    {
+        $k = strtolower(preg_replace('/[^A-Za-z0-9]+/', '_', $label));
+        return trim($k, '_');
+    }
+
+    public static function all(): array
+    {
+        return [
+            'accounting' => ['label' => 'Accounting & Finance', 'phase' => '4.1', 'features' => ['Chart of Accounts', 'Ledger', 'Journal Vouchers', 'Receipts', 'Payments', 'Invoices', 'Credit Notes', 'Expenses', 'Supplier Bills', 'Bank & Cash Book', 'City Ledger', 'Tax', 'Profit & Loss', 'Income & Expenditure', 'Trial Balance', 'Balance Sheet', 'Cash Flow (1-year)', 'Cash Flow (3-year)', 'Budgets', 'Fixed Assets', 'Period Closing', 'Consolidation']],
+            'banquets' => ['label' => 'Banquets & Events', 'phase' => '3.6', 'features' => ['Enquiries', 'Event Bookings', 'Halls', 'Packages', 'Event Orders', 'Event Billing']],
+            'billing' => ['label' => 'Billing & Folio', 'phase' => '2.5', 'features' => ['Guest Folios', 'Split Windows', 'Payments', 'Invoices', 'Credit Notes', 'Deposits', 'Corporate/Agent Statements']],
+            'channel' => ['label' => 'Channel Manager', 'phase' => '7.1', 'features' => ['Channels', 'Mapping', 'Rate & Availability Push', 'Channel Bookings', 'Sync Log']],
+            'chain' => ['label' => 'Chain & Properties', 'phase' => '1.1', 'features' => ['Properties', 'Regions/Clusters', 'Chain Settings', 'Locked Settings', 'Transfers (stock/staff)', 'Chain Dashboard', 'Property Comparison']],
+            'front_desk' => ['label' => 'Front Desk', 'phase' => '2.4', 'features' => ['Arrivals', 'Departures', 'In-House', 'Check-in', 'Check-out', 'Room Move', 'Walk-in', 'Night Audit', 'Shift Handover', 'Registration Cards']],
+            'guests' => ['label' => 'Guests & CRM', 'phase' => '2.3', 'features' => ['Guest Register', 'Corporate Accounts', 'Agents', 'Blacklist/VIP', 'Preferences', 'Consents', 'Feedback & Reviews', 'Loyalty']],
+            'housekeeping' => ['label' => 'Housekeeping & Laundry', 'phase' => '3.1', 'features' => ['Room Status Board', 'Task Assignment', 'Inspections', 'Lost & Found', 'Minibar', 'Laundry', 'Linen Stock']],
+            'hr' => ['label' => 'HR & Recruitment', 'phase' => '5.1', 'features' => ['Job Advertisements', 'Applications', 'Interviews (online/physical)', 'Offers', 'Appointment Letters', 'Contracts', 'Staff Register', 'Attendance & Rosters', 'Leave', 'Payroll', 'Training', 'Appraisal', 'Disciplinary', 'Exit']],
+            'inventory' => ['label' => 'Inventory & Stores', 'phase' => '3.2', 'features' => ['Items', 'Stores', 'Stock Balance', 'Receive', 'Issue', 'Transfer', 'Stock Count', 'Adjustments', 'Batches/Expiry', 'Reorder Alerts']],
+            'kitchen' => ['label' => 'Kitchen & Restaurant', 'phase' => '3.4', 'features' => ['POS', 'Tables', 'Menu', 'Recipes & Costing', 'Kitchen Display', 'Room Service', 'Take-away & Delivery', 'Waste', 'Food Cost Report']],
+            'maintenance' => ['label' => 'Maintenance & Assets', 'phase' => '5.4', 'features' => ['Work Orders', 'Preventive Schedule', 'Assets', 'Vendors', 'Warranty']],
+            'marketing' => ['label' => 'Marketing', 'phase' => '5.6', 'features' => ['Campaigns', 'Templates', 'Segments', 'Social Posts', 'Promotions', 'Website Widget']],
+            'messages' => ['label' => 'Messages & Calls', 'phase' => '5.7', 'features' => ['Chat', 'Call Log', 'Notices & Broadcasts', 'Document Transfer', 'Reminders']],
+            'network' => ['label' => 'Network & Referrals', 'phase' => '6.2', 'features' => ['Invitation Links', 'Tasks & Points', 'My Hotels', 'Network Earnings', 'Wallet', 'Payouts']],
+            'purchasing' => ['label' => 'Purchasing & Suppliers', 'phase' => '3.3', 'features' => ['Suppliers', 'Purchase Requests', 'Purchase Orders', 'Approvals', 'Goods Receipt', 'Supplier Bills', 'Supplier Payments', 'Supplier Portal']],
+            'reports' => ['label' => 'Reports & Analytics', 'phase' => '7.4', 'features' => ['Occupancy/ADR/RevPAR', 'Revenue by Department', 'Daily/Monthly Flash', 'Pickup & Pace', 'Cost Reports', 'Receivables/Payables Ageing', 'Export Centre']],
+            'reservations' => ['label' => 'Reservations', 'phase' => '2.2', 'features' => ['Reservations', 'Group Blocks', 'Waitlist', 'Booking Engine Settings', 'Online Bookings', 'Cancellations & No-shows']],
+            'revenue' => ['label' => 'Revenue Management', 'phase' => '7.3', 'features' => ['Rate Strategy', 'Restrictions', 'Forecast', 'Competitor Rates', 'Overbooking Rules']],
+            'rooms' => ['label' => 'Rooms & Rates', 'phase' => '2.1', 'features' => ['Room Types', 'Rooms', 'Rate Plans', 'Rates', 'Seasons', 'Packages', 'Inventory Calendar']],
+            'security' => ['label' => 'Security', 'phase' => '5.5', 'features' => ['Visitors', 'Incidents', 'Patrols', 'Key Events', 'Access Log']],
+            'standards' => ['label' => 'Service Standards', 'phase' => '7.3', 'features' => ['Standards', 'Timers', 'Checklists', 'Scores']],
+            'spa' => ['label' => 'Spa & Leisure', 'phase' => '7.3', 'features' => ['Services', 'Bookings', 'Therapists', 'Packages']],
+            'subscription' => ['label' => 'Subscription & Billing', 'phase' => '6.3', 'features' => ['Plan', 'Trial', 'Invoices', 'Payment Method', 'Usage']],
+            'transport' => ['label' => 'Transport', 'phase' => '5.3', 'features' => ['Vehicles', 'Drivers', 'Trips', 'Airport Pickups', 'Pricing']],
+
+            // Admin-only tiles: always follow permissions, never in the tree.
+            'access' => ['label' => 'Users & Access', 'phase' => '1.2', 'admin' => true, 'features' => ['Users', 'Roles & Permissions', 'Sign-in History']],
+            'settings' => ['label' => 'Settings', 'phase' => '1.3', 'admin' => true, 'direct' => 'settings.index', 'features' => []],
+            'profile' => ['label' => 'Hotel Profile', 'phase' => '1.4', 'admin' => true, 'features' => ['Hotel Details']],
+            'activity' => ['label' => 'Activity', 'phase' => '1.4', 'admin' => true, 'features' => ['Activity Log']],
+        ];
+    }
+
+    public static function has(string $key): bool
+    {
+        return isset(self::all()[$key]);
+    }
+
+    public static function label(string $key): string
+    {
+        return self::all()[$key]['label'] ?? $key;
+    }
+
+    /** Modules that appear in the Settings tree. */
+    public static function tree(): array
+    {
+        return array_filter(self::all(), fn ($m) => empty($m['admin']));
+    }
+
+    /** Feature keys => labels of one module, in order. */
+    public static function features(string $module): array
+    {
+        $out = [];
+        foreach ((self::all()[$module]['features'] ?? []) as $label) {
+            $out[$module . '.' . self::fkey($label)] = $label;
+        }
+        return $out;
+    }
+
+    public static function featureKeys(string $module): array
+    {
+        return array_keys(self::features($module));
+    }
+
+    /** [module key, label] for a feature key, or null. */
+    public static function findFeature(string $fkey): ?array
+    {
+        $module = explode('.', $fkey, 2)[0];
+        $f = self::features($module);
+        return isset($f[$fkey]) ? [$module, $f[$fkey]] : null;
+    }
+
+    /** The screen (permission) that guards a module; null means "any of the access screens". */
+    public static function screenFor(string $module): ?string
+    {
+        return match ($module) {
+            'chain' => 'properties',
+            'settings' => 'settings',
+            'access' => null,
+            default => 'mod_' . $module,
+        };
+    }
+
+    /** Modules that have their own permission screen "mod_<key>" in the permission matrix. */
+    public static function permissionModules(): array
+    {
+        return array_filter(self::all(), fn ($m, $k) => !in_array($k, ['chain', 'settings', 'access'], true), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /** Line icons (24 x 24) of the Home tiles and the side menu. Fixed text, safe to print as it is. */
+    private const ICONS = [
+        'accounting' => '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M8 16h2M12 16h2"/>',
+        'banquets' => '<path d="M8 3h8l-1 7a3 3 0 0 1-6 0z"/><path d="M12 13v8M8 21h8"/>',
+        'billing' => '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+        'channel' => '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 11l7.6-4M8.2 13l7.6 4"/>',
+        'chain' => '<path d="M4 21V7l8-4 8 4v14"/><path d="M9 21v-6h6v6M9 10h2M13 10h2"/>',
+        'front_desk' => '<path d="M4 17h16"/><path d="M6 17a6 6 0 0 1 12 0"/><path d="M12 7V5M10 5h4"/>',
+        'guests' => '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14a5 5 0 0 1 6 5"/>',
+        'housekeeping' => '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="M6.5 6.5l2 2M15.5 15.5l2 2M17.5 6.5l-2 2M8.5 15.5l-2 2"/>',
+        'hr' => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16a3 3 0 0 1 6 0M14 10h4M14 14h4"/>',
+        'inventory' => '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+        'kitchen' => '<path d="M4 11h16v6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path d="M8 7c0-1.5 1-1.5 1-3M12 7c0-1.5 1-1.5 1-3M16 7c0-1.5 1-1.5 1-3"/>',
+        'maintenance' => '<path d="M14.5 6.5a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3z"/><path d="M14.5 6.5l3 3"/>',
+        'marketing' => '<path d="M4 10v4h3l8 4V6L7 10z"/><path d="M18 9a4 4 0 0 1 0 6"/>',
+        'messages' => '<path d="M4 5h16v11H9l-5 4z"/>',
+        'network' => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+        'purchasing' => '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h3l2.5 11h10l2-8H7"/>',
+        'reports' => '<path d="M4 20V4M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-8"/>',
+        'reservations' => '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+        'revenue' => '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+        'rooms' => '<path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.5"/>',
+        'security' => '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+        'standards' => '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+        'spa' => '<path d="M12 21c-5 0-8-3-8-8 5 0 8 3 8 8z"/><path d="M12 21c5 0 8-3 8-8-5 0-8 3-8 8z"/><path d="M12 14c-2-2-2-6 0-10 2 4 2 8 0 10z"/>',
+        'subscription' => '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h4"/>',
+        'transport' => '<path d="M5 16V11l2-5h10l2 5v5M3 16h18"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/>',
+        'access' => '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+        'settings' => '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+        'profile' => '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+        'activity' => '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+    ];
+
+    private const HUES = [210, 265, 330, 15, 150, 190, 45, 290, 120, 0];
+
+    public static function hasIcon(string $module): bool
+    {
+        return isset(self::ICONS[$module]);
+    }
+
+    /** Colour (hue 0 to 359) of a module: the same module has the same colour on its tile and in the side menu. */
+    public static function hue(string $module): int
+    {
+        $i = array_search($module, array_keys(self::all()), true);
+        return self::HUES[((int) $i) % count(self::HUES)];
+    }
+
+    public static function svg(string $module): string
+    {
+        return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . (self::ICONS[$module] ?? '<circle cx="12" cy="12" r="8"/>') . '</svg>';
+    }
+}
+ST_EOF, 'Helper: catalogue of the Home tiles and their sub-features');
+
+    dah_put('app/Support/Presets.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * The five hotel-type presets of the Settings page ("Default" button restores the preset of the hotel).
+ * A preset says, per module, either '*' (every sub-feature) or a list of sub-feature labels.
+ * Modules that are not listed are switched off. These are starting points: "default, owner to confirm".
+ */
+class Presets
+{
+    public const LABELS = [
+        'small' => 'Small hotel',
+        'mid_level' => 'Mid-level full-service hotel',
+        'resort' => 'Resort',
+        'luxury' => 'Luxury / five-star',
+        'chain' => 'Hotel chain / group',
+    ];
+
+    public const DEFAULT = 'mid_level';
+
+    public static function exists(string $preset): bool
+    {
+        return isset(self::LABELS[$preset]);
+    }
+
+    /** preset => [module => '*' | [labels]] */
+    public static function spec(): array
+    {
+        $small = [
+            'front_desk' => ['Arrivals', 'Departures', 'In-House', 'Check-in', 'Check-out', 'Room Move', 'Walk-in', 'Night Audit', 'Registration Cards'],
+            'reservations' => ['Reservations', 'Online Bookings', 'Cancellations & No-shows'],
+            'rooms' => ['Room Types', 'Rooms', 'Rate Plans', 'Rates', 'Seasons', 'Inventory Calendar'],
+            'billing' => ['Guest Folios', 'Payments', 'Invoices', 'Credit Notes', 'Deposits'],
+            'housekeeping' => ['Room Status Board', 'Task Assignment', 'Lost & Found', 'Minibar'],
+            'guests' => ['Guest Register', 'Blacklist/VIP', 'Preferences', 'Consents'],
+            'accounting' => ['Chart of Accounts', 'Ledger', 'Journal Vouchers', 'Receipts', 'Payments', 'Expenses', 'Bank & Cash Book', 'Tax', 'Profit & Loss', 'Trial Balance', 'Balance Sheet'],
+            'inventory' => ['Items', 'Stores', 'Stock Balance', 'Receive', 'Issue', 'Stock Count'],
+            'reports' => ['Occupancy/ADR/RevPAR', 'Revenue by Department', 'Daily/Monthly Flash', 'Export Centre'],
+            'chain' => ['Properties', 'Chain Settings'],
+            'subscription' => '*',
+            'network' => '*',
+        ];
+
+        $mid = $small;
+        $mid['front_desk'] = '*';
+        $mid['reservations'] = ['Reservations', 'Group Blocks', 'Waitlist', 'Booking Engine Settings', 'Online Bookings', 'Cancellations & No-shows'];
+        $mid['rooms'] = '*';
+        $mid['billing'] = '*';
+        $mid['housekeeping'] = '*';
+        $mid['guests'] = ['Guest Register', 'Corporate Accounts', 'Agents', 'Blacklist/VIP', 'Preferences', 'Consents', 'Feedback & Reviews'];
+        $mid['accounting'] = ['Chart of Accounts', 'Ledger', 'Journal Vouchers', 'Receipts', 'Payments', 'Invoices', 'Credit Notes', 'Expenses', 'Supplier Bills', 'Bank & Cash Book', 'City Ledger', 'Tax', 'Profit & Loss', 'Income & Expenditure', 'Trial Balance', 'Balance Sheet', 'Budgets', 'Fixed Assets', 'Period Closing'];
+        $mid['inventory'] = '*';
+        $mid['kitchen'] = ['POS', 'Tables', 'Menu', 'Recipes & Costing', 'Kitchen Display', 'Room Service', 'Waste', 'Food Cost Report'];
+        $mid['purchasing'] = ['Suppliers', 'Purchase Requests', 'Purchase Orders', 'Approvals', 'Goods Receipt', 'Supplier Bills', 'Supplier Payments'];
+        $mid['hr'] = ['Staff Register', 'Attendance & Rosters', 'Leave', 'Payroll', 'Contracts'];
+        $mid['maintenance'] = '*';
+        $mid['marketing'] = ['Campaigns', 'Templates', 'Promotions', 'Website Widget'];
+        $mid['messages'] = '*';
+        $mid['security'] = ['Visitors', 'Incidents', 'Key Events'];
+        $mid['reports'] = ['Occupancy/ADR/RevPAR', 'Revenue by Department', 'Daily/Monthly Flash', 'Pickup & Pace', 'Cost Reports', 'Receivables/Payables Ageing', 'Export Centre'];
+        $mid['chain'] = ['Properties', 'Chain Settings', 'Locked Settings'];
+
+        $resort = $mid;
+        $resort['banquets'] = '*';
+        $resort['spa'] = '*';
+        $resort['transport'] = '*';
+        $resort['channel'] = '*';
+        $resort['revenue'] = ['Rate Strategy', 'Restrictions', 'Forecast', 'Overbooking Rules'];
+        $resort['kitchen'] = '*';
+        $resort['hr'] = '*';
+        $resort['guests'] = '*';
+        $resort['security'] = '*';
+        $resort['marketing'] = '*';
+        $resort['reports'] = '*';
+        $resort['accounting'] = '*';
+        $resort['purchasing'] = '*';
+        $resort['reservations'] = '*';
+
+        $luxury = $resort;
+        $luxury['revenue'] = '*';
+        $luxury['standards'] = '*';
+        $luxury['chain'] = ['Properties', 'Chain Settings', 'Locked Settings', 'Chain Dashboard'];
+
+        $chain = $luxury;
+        $chain['chain'] = '*';
+
+        return ['small' => $small, 'mid_level' => $mid, 'resort' => $resort, 'luxury' => $luxury, 'chain' => $chain];
+    }
+
+    /** Sub-feature keys of one module that this preset switches on. */
+    public static function features(string $preset, string $module): array
+    {
+        $spec = self::spec();
+        $spec = $spec[$preset] ?? $spec[self::DEFAULT];
+        if (!isset($spec[$module])) {
+            return [];
+        }
+        if ($spec[$module] === '*') {
+            return Modules::featureKeys($module);
+        }
+        $out = [];
+        foreach ($spec[$module] as $label) {
+            $out[] = $module . '.' . Modules::fkey($label);
+        }
+        return $out;
+    }
+
+    /** Every module => keys, for one preset. */
+    public static function all(string $preset): array
+    {
+        $out = [];
+        foreach (array_keys(Modules::tree()) as $m) {
+            $out[$m] = self::features($preset, $m);
+        }
+        return $out;
+    }
+}
+ST_EOF, 'Helper: the five hotel-type presets of the Settings tree');
+
+    dah_put('app/Support/SettingOptions.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * System options of the Settings page. Each option is stored as a setting row (key "opt.<name>") at chain or property level,
+ * inherits downwards and can be locked by head office. Values here are the built-in defaults ("default, owner to confirm").
+ * type: choice | number | language | timezone
+ */
+class SettingOptions
+{
+    public static function all(): array
+    {
+        $yes = ['on' => 'On', 'off' => 'Off'];
+        return [
+            'language' => ['label' => 'Default language', 'type' => 'language', 'default' => 'en', 'hint' => 'English is the default. This changes the screens only for people who have not chosen their own language in My Account.', 'group' => 'Language and time'],
+            'timezone' => ['label' => 'Default time zone', 'type' => 'timezone', 'default' => 'UTC', 'hint' => 'Starting zone for people without their own zone (a property has its own zone as well).', 'group' => 'Language and time'],
+            'week_start' => ['label' => 'Week starts on', 'type' => 'choice', 'default' => '1', 'choices' => ['0' => 'Sunday', '1' => 'Monday', '6' => 'Saturday'], 'group' => 'Language and time'],
+            'clock' => ['label' => 'Clock', 'type' => 'choice', 'default' => '24', 'choices' => ['24' => '24-hour', '12' => '12-hour (am/pm)'], 'group' => 'Language and time'],
+            'date_format' => ['label' => 'Date format', 'type' => 'choice', 'default' => 'd/m/Y', 'choices' => ['d/m/Y' => 'day/month/year', 'm/d/Y' => 'month/day/year', 'Y-m-d' => 'year-month-day', 'd.m.Y' => 'day.month.year'], 'group' => 'Language and time'],
+            'calendar' => ['label' => 'Second calendar beside Gregorian', 'type' => 'choice', 'default' => 'none', 'choices' => ['none' => 'None', 'hijri' => 'Hijri', 'persian' => 'Persian (Solar Hijri)', 'bikram' => 'Bikram Sambat'], 'hint' => 'The choice is stored now; the second date appears on screens from the sub-phases that show dates.', 'group' => 'Language and time'],
+            'theme' => ['label' => 'Default theme', 'type' => 'choice', 'default' => 'auto', 'choices' => ['auto' => 'Follow the device', 'light' => 'Light', 'dark' => 'Dark'], 'hint' => 'Each person can choose his own on My Account or with the theme button.', 'group' => 'Look'],
+            'ai_assistant' => ['label' => 'Help assistant (AI)', 'type' => 'choice', 'default' => 'on', 'choices' => $yes, 'hint' => 'Also needs a plan that includes it and an API key on the server; without a key a built-in keyword help is used.', 'group' => 'Features'],
+            'offline_mode' => ['label' => 'Offline mode', 'type' => 'choice', 'default' => 'off', 'choices' => $yes, 'hint' => 'Stored now; the offline queue arrives in sub-phase 1.4.', 'group' => 'Features'],
+            'print' => ['label' => 'Print', 'type' => 'choice', 'default' => 'on', 'choices' => $yes, 'group' => 'Features'],
+            'pdf' => ['label' => 'PDF', 'type' => 'choice', 'default' => 'on', 'choices' => $yes, 'group' => 'Features'],
+            'export' => ['label' => 'Excel / CSV export', 'type' => 'choice', 'default' => 'on', 'choices' => $yes, 'group' => 'Features'],
+            'import' => ['label' => 'Excel / CSV import', 'type' => 'choice', 'default' => 'on', 'choices' => $yes, 'group' => 'Features'],
+            'sensitive_export' => ['label' => 'Who may export sensitive fields', 'type' => 'choice', 'default' => 'owner', 'choices' => ['nobody' => 'Nobody', 'owner' => 'Owner only', 'managers' => 'Owner and managers'], 'hint' => 'Sensitive fields: ID numbers, phone numbers, salaries, bank details. Every export is logged from sub-phase 1.4.', 'group' => 'Privacy'],
+            'chat_retention_days' => ['label' => 'Keep chat messages (days)', 'type' => 'number', 'default' => '365', 'min' => 30, 'max' => 3650, 'group' => 'Privacy'],
+            'call_retention_days' => ['label' => 'Keep call log (days)', 'type' => 'number', 'default' => '365', 'min' => 30, 'max' => 3650, 'group' => 'Privacy'],
+            'tax_mode' => ['label' => 'Prices and tax', 'type' => 'choice', 'default' => 'exclusive', 'choices' => ['exclusive' => 'Tax added on top', 'inclusive' => 'Tax included in the price'], 'hint' => 'Default for new rates; each rate plan can differ from sub-phase 2.1.', 'group' => 'Money'],
+        ];
+    }
+
+    public static function key(string $name): string
+    {
+        return 'opt.' . $name;
+    }
+
+    public static function defaultOf(string $name): string
+    {
+        return (string) (self::all()[$name]['default'] ?? '');
+    }
+
+    /** Returns the cleaned value, or null when it is not valid for this option. */
+    public static function clean(string $name, $value): ?string
+    {
+        $o = self::all()[$name] ?? null;
+        if ($o === null || !is_scalar($value)) {
+            return null;
+        }
+        $v = trim((string) $value);
+        switch ($o['type']) {
+            case 'choice':
+                return array_key_exists($v, $o['choices']) ? $v : null;
+            case 'number':
+                if (!ctype_digit($v)) {
+                    return null;
+                }
+                return ((int) $v >= $o['min'] && (int) $v <= $o['max']) ? (string) (int) $v : null;
+            case 'timezone':
+                return in_array($v, \DateTimeZone::listIdentifiers(), true) ? $v : null;
+            case 'language':
+                return preg_match('/^[A-Za-z]{2,3}(-[A-Za-z]{2,4})?$/', $v) ? $v : null;
+        }
+        return null;
+    }
+}
+ST_EOF, 'Helper: system options of the Settings page and their rules');
+
+    dah_put('app/Support/SettingsMerge.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+use App\Models\Setting;
+
+/**
+ * The inheritance rule of the settings table in one place, for many keys at once (one query per page, not one per key).
+ * Levels run from the top: platform -> account (chain) -> region -> property.
+ * A lower level may override a higher one unless the higher level has locked the key ("locked by head office").
+ */
+class SettingsMerge
+{
+    /** [[scope, ref], ...] from the top down. */
+    public static function levels(?string $accountId, ?string $regionId, ?string $propertyId): array
+    {
+        $l = [['platform', 'platform']];
+        if ($accountId) {
+            $l[] = ['account', 'account:' . $accountId];
+        }
+        if ($regionId) {
+            $l[] = ['region', 'region:' . $regionId];
+        }
+        if ($propertyId) {
+            $l[] = ['property', 'property:' . $propertyId];
+        }
+        return $l;
+    }
+
+    /** Levels for an editing scope: the same list, cut after the scope that is being edited. */
+    public static function levelsUpTo(string $scope, array $ids): array
+    {
+        $account = $ids['account'] ?? null;
+        $region = $scope === 'property' ? ($ids['region'] ?? null) : null;
+        $property = $scope === 'property' ? ($ids['property'] ?? null) : null;
+        return self::levels($scope === 'platform' ? null : $account, $region, $property);
+    }
+
+    /** Loads every row of these levels whose key starts with one of the prefixes. @return array<string,array<string,array{value:mixed,locked:bool}>> ref => key => row */
+    public static function load(array $levels, array $prefixes): array
+    {
+        $refs = array_column($levels, 1);
+        $q = Setting::query()->whereIn('scope_ref', $refs)->where(function ($w) use ($prefixes) {
+            foreach ($prefixes as $p) {
+                $w->orWhere('setting_key', 'like', $p . '%');
+            }
+        });
+        $out = [];
+        foreach ($q->get() as $row) {
+            $out[$row->scope_ref][$row->setting_key] = [
+                'value' => json_decode((string) $row->setting_value, true),
+                'locked' => (bool) $row->is_locked,
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Pure rule. @return array{value:mixed, source:string, locked:bool, lockedBy:?string}
+     * source: the level the value comes from ('default' when no level has a row); locked: the final value is locked;
+     * lockedBy: the level that locked it (rows below a lock are ignored).
+     */
+    public static function merge(array $levels, array $rows, string $key, $default): array
+    {
+        $value = $default;
+        $source = 'default';
+        $locked = false;
+        $lockedBy = null;
+        foreach ($levels as [$scope, $ref]) {
+            if ($locked) {
+                break;
+            }
+            $row = $rows[$ref][$key] ?? null;
+            if ($row === null) {
+                continue;
+            }
+            $value = $row['value'];
+            $source = $scope;
+            if ($row['locked']) {
+                $locked = true;
+                $lockedBy = $scope;
+            }
+        }
+        return ['value' => $value, 'source' => $source, 'locked' => $locked, 'lockedBy' => $lockedBy];
+    }
+
+    /** Account, region and property ids of what the person is looking at now (the switcher decides the property). */
+    public static function contextIds(): array
+    {
+        $ctx = app(TenantContext::class);
+        $account = $ctx->accountId();
+        $property = $ctx->propertyId();
+        $region = null;
+        if ($property !== null) {
+            $region = \Illuminate\Support\Facades\DB::table('properties')->where('id', $property)->value('region_id');
+        }
+        return ['account' => $account, 'region' => $region ? (string) $region : null, 'property' => $property];
+    }
+}
+ST_EOF, 'Helper: inheritance rule platform > chain > region > property with head-office locks');
+
+    dah_put('app/Support/Screens.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * Catalogue of screens and the actions each one has. Permissions are given per screen and per action.
+ * Since sub-phase 1.3 every Home tile (module) has a screen "mod_<module>" of its own, so owners can say
+ * which role may open which module and do what in it. Later sub-phases add real screens inside the modules.
+ * Actions: view, add, edit, delete, approve, print, export, import.
+ */
+class Screens
+{
+    public const ACTION_LABELS = [
+        'view' => 'View',
+        'add' => 'Add',
+        'edit' => 'Edit',
+        'delete' => 'Delete',
+        'approve' => 'Approve',
+        'print' => 'Print',
+        'export' => 'Export',
+        'import' => 'Import',
+    ];
+
+    public const MODULE_ACTIONS = ['view', 'add', 'edit', 'delete', 'approve', 'print', 'export', 'import'];
+
+    public static function all(): array
+    {
+        $screens = [
+            'properties' => [
+                'label' => 'Chain & Properties',
+                'group' => 'Chain',
+                'actions' => ['view', 'add', 'edit', 'delete', 'approve'],
+                'note' => 'Add needs permission for all properties of the chain. Approve = activate, deactivate, suspend or block a property. Delete = remove and restore.',
+            ],
+            'users' => [
+                'label' => 'Users & Access',
+                'group' => 'Access',
+                'actions' => ['view', 'add', 'edit', 'delete'],
+                'note' => 'Edit includes status changes, password reset and personal permissions. You can only act on people ranked below you.',
+            ],
+            'roles' => [
+                'label' => 'Roles & Permissions',
+                'group' => 'Access',
+                'actions' => ['view', 'edit'],
+                'note' => 'Editing a role changes every person who has that role. It needs permission for all properties.',
+            ],
+            'login_history' => [
+                'label' => 'Sign-in history',
+                'group' => 'Access',
+                'actions' => ['view', 'export'],
+                'note' => 'Shows sign-ins of the people you manage, with address and device.',
+            ],
+            'settings' => [
+                'label' => 'Settings',
+                'group' => 'Settings',
+                'actions' => ['view', 'edit', 'approve'],
+                'note' => 'Edit = tick features and change options for the chain (reach: all) or for a property. Approve = lock settings so properties cannot change them.',
+            ],
+        ];
+
+        foreach (Modules::permissionModules() as $key => $m) {
+            $screens['mod_' . $key] = [
+                'label' => $m['label'],
+                'group' => 'Modules',
+                'actions' => self::MODULE_ACTIONS,
+                'note' => 'Opens the "' . $m['label'] . '" tile on Home (when it is also ticked in Settings and in the plan). Its real screens arrive in sub-phase ' . $m['phase'] . '.',
+            ];
+        }
+        return $screens;
+    }
+
+    public static function has(string $screen, string $action): bool
+    {
+        $all = self::all();
+        return isset($all[$screen]) && in_array($action, $all[$screen]['actions'], true);
+    }
+
+    public static function label(string $screen): string
+    {
+        return self::all()[$screen]['label'] ?? $screen;
+    }
+}
+ST_EOF, 'Helper: catalogue of screens and actions (adds Settings and the module tiles)');
+
+    dah_put('app/Support/PermissionDefaults.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * What each role may do before anybody changes anything: [screen => [actions]].
+ * The reach (property scope) of a default permission is the widest reach the role has.
+ * An owner can change these per role and per person on the Roles & Permissions screen; those changes are
+ * stored as grants (see PermissionService) and never edit this file.
+ * Module tiles (sub-phase 1.3): each role gets the modules of its job, in one of four levels (full, manager, staff, read).
+ */
+class PermissionDefaults
+{
+    private const LEVELS = [
+        'full' => ['view', 'add', 'edit', 'delete', 'approve', 'print', 'export', 'import'],
+        'mgr' => ['view', 'add', 'edit', 'approve', 'print', 'export'],
+        'staff' => ['view', 'add', 'edit', 'print'],
+        'read' => ['view', 'print', 'export'],
+    ];
+
+    /** role => [module => level]. Chain owners hold everything and are not listed. */
+    public static function moduleMap(): array
+    {
+        $operational = ['accounting', 'banquets', 'billing', 'channel', 'front_desk', 'guests', 'housekeeping', 'hr', 'inventory', 'kitchen', 'maintenance', 'marketing', 'messages', 'purchasing', 'reports', 'reservations', 'revenue', 'rooms', 'security', 'standards', 'spa', 'transport'];
+
+        $gm = [];
+        foreach ($operational as $m) {
+            $gm[$m] = 'full';
+        }
+        $gm['profile'] = 'read';
+        $gm['activity'] = 'read';
+
+        $regional = [];
+        foreach ($operational as $m) {
+            $regional[$m] = 'read';
+        }
+
+        return [
+            'property_gm' => $gm,
+            'regional_manager' => $regional,
+            'group_accountant' => ['accounting' => 'mgr', 'billing' => 'read', 'reports' => 'read', 'messages' => 'staff'],
+            'group_purchasing_manager' => ['purchasing' => 'mgr', 'inventory' => 'read', 'reports' => 'read', 'messages' => 'staff'],
+            'group_hr_manager' => ['hr' => 'mgr', 'messages' => 'staff'],
+            'group_revenue_manager' => ['revenue' => 'mgr', 'rooms' => 'read', 'reservations' => 'read', 'channel' => 'read', 'reports' => 'read', 'messages' => 'staff'],
+
+            'front_office_manager' => ['front_desk' => 'mgr', 'reservations' => 'mgr', 'guests' => 'mgr', 'billing' => 'mgr', 'rooms' => 'mgr', 'housekeeping' => 'read', 'reports' => 'read', 'messages' => 'staff'],
+            'housekeeping_supervisor' => ['housekeeping' => 'mgr', 'messages' => 'staff'],
+            'chef_fb_manager' => ['kitchen' => 'mgr', 'banquets' => 'mgr', 'inventory' => 'staff', 'purchasing' => 'staff', 'messages' => 'staff'],
+            'chief_accountant' => ['accounting' => 'mgr', 'billing' => 'mgr', 'reports' => 'read', 'purchasing' => 'read', 'inventory' => 'read', 'messages' => 'staff'],
+            'purchasing_officer' => ['purchasing' => 'mgr', 'inventory' => 'staff', 'messages' => 'staff'],
+            'hr_manager' => ['hr' => 'mgr', 'messages' => 'staff'],
+            'security_manager' => ['security' => 'mgr', 'messages' => 'staff'],
+            'maintenance_manager' => ['maintenance' => 'mgr', 'messages' => 'staff'],
+            'transport_manager' => ['transport' => 'mgr', 'messages' => 'staff'],
+            'marketing_manager' => ['marketing' => 'mgr', 'guests' => 'read', 'messages' => 'staff'],
+
+            'front_desk_agent' => ['front_desk' => 'staff', 'reservations' => 'staff', 'guests' => 'staff', 'billing' => 'staff', 'messages' => 'staff'],
+            'cashier' => ['billing' => 'staff', 'messages' => 'staff'],
+            'housekeeper' => ['housekeeping' => 'staff', 'messages' => 'staff'],
+            'storekeeper' => ['inventory' => 'staff', 'messages' => 'staff'],
+            'waiter' => ['kitchen' => 'staff', 'messages' => 'staff'],
+            'cook' => ['kitchen' => 'staff', 'messages' => 'staff'],
+            'accountant' => ['accounting' => 'staff', 'billing' => 'staff', 'messages' => 'staff'],
+            'hr_officer' => ['hr' => 'staff', 'messages' => 'staff'],
+            'security_officer' => ['security' => 'staff', 'messages' => 'staff'],
+            'driver' => ['transport' => 'staff', 'messages' => 'staff'],
+            'technician' => ['maintenance' => 'staff', 'messages' => 'staff'],
+        ];
+    }
+
+    public static function forRole(string $role): array
+    {
+        $screens = Screens::all();
+        $full = [];
+        foreach ($screens as $key => $s) {
+            $full[$key] = $s['actions'];
+        }
+
+        $base = match ($role) {
+            'chain_owner' => $full,
+
+            'regional_manager' => [
+                'properties' => ['view'],
+                'users' => ['view'],
+                'settings' => ['view'],
+            ],
+            'group_accountant', 'group_purchasing_manager', 'group_revenue_manager' => [
+                'properties' => ['view'],
+                'users' => ['view'],
+            ],
+            'group_hr_manager' => [
+                'properties' => ['view'],
+                'users' => ['view', 'add', 'edit'],
+            ],
+
+            'property_gm' => [
+                'properties' => ['view', 'edit'],
+                'users' => ['view', 'add', 'edit', 'delete'],
+                'roles' => ['view'],
+                'login_history' => ['view'],
+                'settings' => ['view', 'edit'],
+            ],
+
+            'hr_manager' => [
+                'users' => ['view', 'add', 'edit'],
+            ],
+
+            default => [],
+        };
+
+        if ($role !== 'chain_owner') {
+            foreach (self::moduleMap()[$role] ?? [] as $module => $level) {
+                if (isset($screens['mod_' . $module])) {
+                    $base['mod_' . $module] = self::LEVELS[$level];
+                }
+            }
+        }
+        return $base;
+    }
+
+    public static function allows(string $role, string $screen, string $action): bool
+    {
+        return in_array($action, self::forRole($role)[$screen] ?? [], true);
+    }
+}
+ST_EOF, 'Helper: default permissions of every role (adds module tiles and Settings)');
+
+    dah_put('app/Support/T.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+use App\Models\Language;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Screen text in the person's language. English is the default. Fallback chain: person -> language saved in Settings -> English.
+ * Texts live in the translations table (editable, with a "needs human review" flag); English is built in as the last resort.
+ * Use  T::get('home')  in pages. Unknown keys return the English text or the key itself.
+ */
+class T
+{
+    private static array $chain = ['en'];
+    private static ?array $db = null;
+    private static array $dir = [];
+
+    /** Sets the language chain for this request (first entry = the person's language). */
+    public static function setChain(array $codes): void
+    {
+        $clean = [];
+        foreach ($codes as $c) {
+            $c = is_string($c) ? trim($c) : '';
+            if ($c !== '' && !in_array($c, $clean, true)) {
+                $clean[] = $c;
+            }
+        }
+        if (!in_array('en', $clean, true)) {
+            $clean[] = 'en';
+        }
+        self::$chain = $clean;
+        self::$db = null;
+    }
+
+    public static function chain(): array
+    {
+        return self::$chain;
+    }
+
+    public static function locale(): string
+    {
+        return self::$chain[0];
+    }
+
+    public static function flush(): void
+    {
+        self::$chain = ['en'];
+        self::$db = null;
+        self::$dir = [];
+    }
+
+    /** ltr or rtl for the person's language. */
+    public static function direction(?string $code = null): string
+    {
+        $code = $code ?? self::locale();
+        if (!isset(self::$dir[$code])) {
+            try {
+                self::$dir[$code] = (string) (Language::query()->where('code', $code)->value('direction') ?: 'ltr');
+            } catch (\Throwable $e) {
+                self::$dir[$code] = in_array($code, ['ar', 'ur', 'fa', 'ps', 'pa-Arab', 'he'], true) ? 'rtl' : 'ltr';
+            }
+        }
+        return self::$dir[$code];
+    }
+
+    private static function load(): void
+    {
+        if (self::$db !== null) {
+            return;
+        }
+        self::$db = [];
+        try {
+            foreach (DB::table('translations')->whereIn('locale', self::$chain)->get(['locale', 'text_key', 'text_value']) as $r) {
+                self::$db[$r->locale][$r->text_key] = (string) $r->text_value;
+            }
+        } catch (\Throwable $e) {
+            self::$db = [];
+        }
+    }
+
+    public static function english(): array
+    {
+        static $en = null;
+        if ($en === null) {
+            $en = SeedTranslations::all()['en'] ?? [];
+        }
+        return $en;
+    }
+
+    public static function get(string $key, ?string $fallback = null): string
+    {
+        self::load();
+        foreach (self::$chain as $code) {
+            $v = self::$db[$code][$key] ?? null;
+            if ($v !== null && $v !== '') {
+                return $v;
+            }
+        }
+        return self::english()[$key] ?? $fallback ?? $key;
+    }
+
+    /** Name of a Home tile. */
+    public static function module(string $module): string
+    {
+        return self::get('mod.' . $module, Modules::label($module));
+    }
+}
+ST_EOF, 'Helper: screen texts in the language of the person (fallback chain)');
+
+    dah_put('app/Support/SeedTranslations.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * Starting translations of the screen shell (header, Home tiles) for the 30 languages of the master prompt.
+ * ALL of them except English are machine-made starting text and are stored with the flag "needs human review".
+ * The owner edits them later; the database copy is never overwritten by a re-run.
+ * One line per language: code|value1|value2|... in the order of KEYS.
+ */
+class SeedTranslations
+{
+    public const KEYS = [
+        'welcome', 'change_password', 'settings', 'logout', 'back', 'home', 'all_properties', 'dark', 'light', 'help', 'ask', 'my_account',
+        'mod.accounting', 'mod.banquets', 'mod.billing', 'mod.channel', 'mod.chain', 'mod.front_desk', 'mod.guests', 'mod.housekeeping', 'mod.hr',
+        'mod.inventory', 'mod.kitchen', 'mod.maintenance', 'mod.marketing', 'mod.messages', 'mod.network', 'mod.purchasing', 'mod.reports',
+        'mod.reservations', 'mod.revenue', 'mod.rooms', 'mod.security', 'mod.standards', 'mod.spa', 'mod.subscription', 'mod.transport',
+        'mod.access', 'mod.profile', 'mod.activity',
+    ];
+
+    /** Four languages of the master prompt that the 1.1 seed did not contain: code, English name, native name, direction. */
+    public static function extraLanguages(): array
+    {
+        return [
+            ['mr', 'Marathi', 'मराठी', 'ltr'],
+            ['te', 'Telugu', 'తెలుగు', 'ltr'],
+            ['ha', 'Hausa', 'Hausa', 'ltr'],
+            ['uk', 'Ukrainian', 'Українська', 'ltr'],
+        ];
+    }
+
+    /** @return array<string,array<string,string>> code => [key => text] */
+    public static function all(): array
+    {
+        $out = [];
+        foreach (preg_split('/\r\n|\r|\n/', trim(self::DATA)) as $line) {
+            $p = explode('|', $line);
+            $code = array_shift($p);
+            if (count($p) !== count(self::KEYS)) {
+                continue; // a malformed line is skipped, never half-loaded (the self-test reports it)
+            }
+            $out[$code] = array_combine(self::KEYS, $p);
+        }
+        return $out;
+    }
+
+    public static function malformed(): array
+    {
+        $bad = [];
+        foreach (preg_split('/\r\n|\r|\n/', trim(self::DATA)) as $line) {
+            $p = explode('|', $line);
+            $code = array_shift($p);
+            if (count($p) !== count(self::KEYS)) {
+                $bad[] = $code . ' (' . count($p) . ' values)';
+            }
+        }
+        return $bad;
+    }
+
+    private const DATA = <<<'TR'
+en|Welcome|Change Password|Settings|Logout|Back|Home|All properties (combined)|Dark|Light|Help assistant|Ask|My Account|Accounting & Finance|Banquets & Events|Billing & Folio|Channel Manager|Chain & Properties|Front Desk|Guests & CRM|Housekeeping & Laundry|HR & Recruitment|Inventory & Stores|Kitchen & Restaurant|Maintenance & Assets|Marketing|Messages & Calls|Network & Referrals|Purchasing & Suppliers|Reports & Analytics|Reservations|Revenue Management|Rooms & Rates|Security|Service Standards|Spa & Leisure|Subscription & Billing|Transport|Users & Access|Hotel Profile|Activity
+fr|Bienvenue|Changer le mot de passe|Paramètres|Déconnexion|Retour|Accueil|Tous les établissements (combiné)|Sombre|Clair|Assistant d'aide|Demander|Mon compte|Comptabilité et finance|Banquets et événements|Facturation et folio|Gestionnaire de canaux|Chaîne et établissements|Réception|Clients et CRM|Gouvernante et blanchisserie|RH et recrutement|Stocks et magasins|Cuisine et restaurant|Maintenance et actifs|Marketing|Messages et appels|Réseau et parrainages|Achats et fournisseurs|Rapports et analyses|Réservations|Gestion des revenus|Chambres et tarifs|Sécurité|Normes de service|Spa et loisirs|Abonnement et facturation|Transport|Utilisateurs et accès|Profil de l'hôtel|Activité
+es|Bienvenido|Cambiar contraseña|Configuración|Cerrar sesión|Atrás|Inicio|Todas las propiedades (combinado)|Oscuro|Claro|Asistente de ayuda|Preguntar|Mi cuenta|Contabilidad y finanzas|Banquetes y eventos|Facturación y folio|Gestor de canales|Cadena y propiedades|Recepción|Huéspedes y CRM|Limpieza y lavandería|RR. HH. y selección|Inventario y almacenes|Cocina y restaurante|Mantenimiento y activos|Marketing|Mensajes y llamadas|Red y referidos|Compras y proveedores|Informes y análisis|Reservas|Gestión de ingresos|Habitaciones y tarifas|Seguridad|Estándares de servicio|Spa y ocio|Suscripción y facturación|Transporte|Usuarios y accesos|Perfil del hotel|Actividad
+de|Willkommen|Passwort ändern|Einstellungen|Abmelden|Zurück|Start|Alle Häuser (gesamt)|Dunkel|Hell|Hilfeassistent|Fragen|Mein Konto|Buchhaltung und Finanzen|Bankette und Events|Abrechnung und Folio|Channel-Manager|Kette und Häuser|Rezeption|Gäste und CRM|Housekeeping und Wäscherei|Personal und Recruiting|Lager und Bestand|Küche und Restaurant|Wartung und Anlagen|Marketing|Nachrichten und Anrufe|Netzwerk und Empfehlungen|Einkauf und Lieferanten|Berichte und Analysen|Reservierungen|Revenue-Management|Zimmer und Preise|Sicherheit|Servicestandards|Spa und Freizeit|Abo und Abrechnung|Transport|Benutzer und Zugriff|Hotelprofil|Aktivität
+pt|Bem-vindo|Alterar senha|Configurações|Sair|Voltar|Início|Todas as propriedades (combinado)|Escuro|Claro|Assistente de ajuda|Perguntar|Minha conta|Contabilidade e finanças|Banquetes e eventos|Faturamento e folio|Gestor de canais|Rede e propriedades|Recepção|Hóspedes e CRM|Governança e lavanderia|RH e recrutamento|Estoque e almoxarifado|Cozinha e restaurante|Manutenção e ativos|Marketing|Mensagens e chamadas|Rede e indicações|Compras e fornecedores|Relatórios e análises|Reservas|Gestão de receitas|Quartos e tarifas|Segurança|Padrões de serviço|Spa e lazer|Assinatura e cobrança|Transporte|Usuários e acesso|Perfil do hotel|Atividade
+it|Benvenuto|Cambia password|Impostazioni|Esci|Indietro|Home|Tutte le strutture (combinato)|Scuro|Chiaro|Assistente di aiuto|Chiedi|Il mio account|Contabilità e finanza|Banchetti ed eventi|Fatturazione e folio|Channel manager|Catena e strutture|Reception|Ospiti e CRM|Governanti e lavanderia|Risorse umane e selezione|Magazzino e scorte|Cucina e ristorante|Manutenzione e beni|Marketing|Messaggi e chiamate|Rete e segnalazioni|Acquisti e fornitori|Report e analisi|Prenotazioni|Revenue management|Camere e tariffe|Sicurezza|Standard di servizio|Spa e tempo libero|Abbonamento e fatturazione|Trasporti|Utenti e accessi|Profilo hotel|Attività
+ru|Добро пожаловать|Сменить пароль|Настройки|Выйти|Назад|Главная|Все отели (вместе)|Тёмная|Светлая|Помощник|Спросить|Мой аккаунт|Бухгалтерия и финансы|Банкеты и мероприятия|Счета и фолио|Channel-менеджер|Сеть и объекты|Ресепшн|Гости и CRM|Хаускипинг и прачечная|Кадры и найм|Склады и запасы|Кухня и ресторан|Обслуживание и активы|Маркетинг|Сообщения и звонки|Сеть и рефералы|Закупки и поставщики|Отчёты и аналитика|Бронирования|Управление доходами|Номера и тарифы|Безопасность|Стандарты сервиса|Спа и досуг|Подписка и оплата|Транспорт|Пользователи и доступ|Профиль отеля|Активность
+uk|Ласкаво просимо|Змінити пароль|Налаштування|Вийти|Назад|Головна|Усі готелі (разом)|Темна|Світла|Помічник|Запитати|Мій обліковий запис|Бухгалтерія та фінанси|Банкети та події|Рахунки та фоліо|Channel-менеджер|Мережа та об'єкти|Рецепція|Гості та CRM|Хаускіпінг і пральня|Кадри та найм|Склади та запаси|Кухня та ресторан|Обслуговування та активи|Маркетинг|Повідомлення та дзвінки|Мережа та реферали|Закупівлі та постачальники|Звіти та аналітика|Бронювання|Управління доходами|Номери та тарифи|Безпека|Стандарти сервісу|Спа та дозвілля|Підписка та оплата|Транспорт|Користувачі та доступ|Профіль готелю|Активність
+pl|Witamy|Zmień hasło|Ustawienia|Wyloguj|Wstecz|Strona główna|Wszystkie obiekty (łącznie)|Ciemny|Jasny|Asystent pomocy|Zapytaj|Moje konto|Księgowość i finanse|Bankiety i wydarzenia|Rozliczenia i folio|Menedżer kanałów|Sieć i obiekty|Recepcja|Goście i CRM|Pokoje i pralnia|HR i rekrutacja|Magazyny i zapasy|Kuchnia i restauracja|Konserwacja i majątek|Marketing|Wiadomości i połączenia|Sieć i polecenia|Zakupy i dostawcy|Raporty i analizy|Rezerwacje|Zarządzanie przychodami|Pokoje i stawki|Bezpieczeństwo|Standardy obsługi|Spa i rekreacja|Subskrypcja i rozliczenia|Transport|Użytkownicy i dostęp|Profil hotelu|Aktywność
+tr|Hoş geldiniz|Şifre değiştir|Ayarlar|Çıkış|Geri|Ana sayfa|Tüm tesisler (birleşik)|Koyu|Açık|Yardım asistanı|Sor|Hesabım|Muhasebe ve finans|Ziyafet ve etkinlikler|Faturalama ve folyo|Kanal yöneticisi|Zincir ve tesisler|Resepsiyon|Misafirler ve CRM|Kat hizmetleri ve çamaşırhane|İK ve işe alım|Stok ve depolar|Mutfak ve restoran|Bakım ve varlıklar|Pazarlama|Mesajlar ve aramalar|Ağ ve yönlendirmeler|Satın alma ve tedarikçiler|Raporlar ve analiz|Rezervasyonlar|Gelir yönetimi|Odalar ve fiyatlar|Güvenlik|Hizmet standartları|Spa ve eğlence|Abonelik ve faturalama|Ulaşım|Kullanıcılar ve erişim|Otel profili|Etkinlik
+id|Selamat datang|Ubah kata sandi|Pengaturan|Keluar|Kembali|Beranda|Semua properti (gabungan)|Gelap|Terang|Asisten bantuan|Tanya|Akun saya|Akuntansi dan keuangan|Perjamuan dan acara|Penagihan dan folio|Pengelola kanal|Jaringan dan properti|Resepsionis|Tamu dan CRM|Tata graha dan binatu|SDM dan rekrutmen|Persediaan dan gudang|Dapur dan restoran|Pemeliharaan dan aset|Pemasaran|Pesan dan panggilan|Jaringan dan referral|Pembelian dan pemasok|Laporan dan analitik|Reservasi|Manajemen pendapatan|Kamar dan tarif|Keamanan|Standar layanan|Spa dan rekreasi|Langganan dan tagihan|Transportasi|Pengguna dan akses|Profil hotel|Aktivitas
+ms|Selamat datang|Tukar kata laluan|Tetapan|Log keluar|Kembali|Laman utama|Semua hartanah (gabungan)|Gelap|Cerah|Pembantu bantuan|Tanya|Akaun saya|Perakaunan dan kewangan|Jamuan dan acara|Pengebilan dan folio|Pengurus saluran|Rangkaian dan hartanah|Meja depan|Tetamu dan CRM|Pengemasan bilik dan dobi|HR dan pengambilan pekerja|Stok dan stor|Dapur dan restoran|Penyelenggaraan dan aset|Pemasaran|Mesej dan panggilan|Rangkaian dan rujukan|Pembelian dan pembekal|Laporan dan analitik|Tempahan|Pengurusan hasil|Bilik dan kadar|Keselamatan|Standard perkhidmatan|Spa dan rekreasi|Langganan dan pengebilan|Pengangkutan|Pengguna dan akses|Profil hotel|Aktiviti
+vi|Chào mừng|Đổi mật khẩu|Cài đặt|Đăng xuất|Quay lại|Trang chủ|Tất cả cơ sở (gộp)|Tối|Sáng|Trợ lý trợ giúp|Hỏi|Tài khoản của tôi|Kế toán và tài chính|Tiệc và sự kiện|Thanh toán và folio|Quản lý kênh|Chuỗi và cơ sở|Lễ tân|Khách và CRM|Buồng phòng và giặt là|Nhân sự và tuyển dụng|Kho và hàng tồn|Bếp và nhà hàng|Bảo trì và tài sản|Tiếp thị|Tin nhắn và cuộc gọi|Mạng lưới và giới thiệu|Mua hàng và nhà cung cấp|Báo cáo và phân tích|Đặt phòng|Quản lý doanh thu|Phòng và giá|An ninh|Tiêu chuẩn dịch vụ|Spa và giải trí|Gói đăng ký và thanh toán|Vận chuyển|Người dùng và quyền truy cập|Hồ sơ khách sạn|Hoạt động
+th|ยินดีต้อนรับ|เปลี่ยนรหัสผ่าน|การตั้งค่า|ออกจากระบบ|ย้อนกลับ|หน้าแรก|ทุกโรงแรม (รวม)|มืด|สว่าง|ผู้ช่วย|ถาม|บัญชีของฉัน|บัญชีและการเงิน|งานเลี้ยงและอีเวนต์|การเรียกเก็บเงินและโฟลิโอ|ตัวจัดการช่องทาง|เครือและโรงแรม|ส่วนหน้า|แขกและ CRM|แม่บ้านและซักรีด|บุคคลและสรรหา|คลังและสต็อก|ครัวและร้านอาหาร|ซ่อมบำรุงและสินทรัพย์|การตลาด|ข้อความและการโทร|เครือข่ายและการแนะนำ|จัดซื้อและซัพพลายเออร์|รายงานและวิเคราะห์|การจอง|การจัดการรายได้|ห้องและอัตรา|ความปลอดภัย|มาตรฐานการบริการ|สปาและสันทนาการ|สมาชิกและการเรียกเก็บเงิน|การขนส่ง|ผู้ใช้และสิทธิ์|โปรไฟล์โรงแรม|กิจกรรม
+ja|ようこそ|パスワード変更|設定|ログアウト|戻る|ホーム|全施設（合算）|ダーク|ライト|ヘルプアシスタント|質問|マイアカウント|会計・財務|宴会・イベント|請求・フォリオ|チャネルマネージャー|チェーン・施設|フロント|宿泊客・CRM|ハウスキーピング・ランドリー|人事・採用|在庫・倉庫|厨房・レストラン|保守・資産|マーケティング|メッセージ・通話|ネットワーク・紹介|購買・仕入先|レポート・分析|予約|収益管理|客室・料金|セキュリティ|サービス基準|スパ・レジャー|サブスクリプション・請求|送迎|ユーザー・アクセス|ホテルプロフィール|アクティビティ
+ko|환영합니다|비밀번호 변경|설정|로그아웃|뒤로|홈|전체 시설(통합)|어두운 모드|밝은 모드|도움말 도우미|질문|내 계정|회계 및 재무|연회 및 행사|청구 및 폴리오|채널 매니저|체인 및 시설|프런트 데스크|고객 및 CRM|하우스키핑 및 세탁|인사 및 채용|재고 및 창고|주방 및 레스토랑|유지보수 및 자산|마케팅|메시지 및 통화|네트워크 및 추천|구매 및 공급업체|보고서 및 분석|예약|수익 관리|객실 및 요금|보안|서비스 기준|스파 및 레저|구독 및 청구|교통|사용자 및 접근|호텔 프로필|활동
+zh|欢迎|修改密码|设置|退出|返回|首页|全部酒店（合并）|深色|浅色|帮助助手|提问|我的账户|会计与财务|宴会与活动|账单与房账|渠道管理|集团与酒店|前台|客人与客户管理|客房与洗衣|人事与招聘|库存与仓库|厨房与餐厅|维修与资产|营销|消息与通话|网络与推荐|采购与供应商|报表与分析|预订|收益管理|房型与价格|安保|服务标准|水疗与休闲|订阅与计费|交通|用户与权限|酒店资料|活动
+hi|स्वागत है|पासवर्ड बदलें|सेटिंग्स|लॉग आउट|वापस|होम|सभी होटल (संयुक्त)|डार्क|लाइट|सहायता सहायक|पूछें|मेरा खाता|लेखा और वित्त|भोज और आयोजन|बिलिंग और फोलियो|चैनल मैनेजर|श्रृंखला और संपत्तियाँ|फ्रंट डेस्क|अतिथि और सीआरएम|हाउसकीपिंग और लॉन्ड्री|एचआर और भर्ती|इन्वेंट्री और भंडार|रसोई और रेस्तरां|रखरखाव और संपत्ति|मार्केटिंग|संदेश और कॉल|नेटवर्क और रेफरल|खरीद और आपूर्तिकर्ता|रिपोर्ट और विश्लेषण|आरक्षण|राजस्व प्रबंधन|कमरे और दरें|सुरक्षा|सेवा मानक|स्पा और मनोरंजन|सदस्यता और बिलिंग|परिवहन|उपयोगकर्ता और पहुँच|होटल प्रोफ़ाइल|गतिविधि
+mr|स्वागत आहे|पासवर्ड बदला|सेटिंग्ज|लॉग आउट|मागे|मुख्यपृष्ठ|सर्व हॉटेल्स (एकत्रित)|गडद|फिकट|मदत सहाय्यक|विचारा|माझे खाते|लेखा आणि वित्त|मेजवानी आणि कार्यक्रम|बिलिंग आणि फोलिओ|चॅनेल व्यवस्थापक|साखळी आणि मालमत्ता|फ्रंट डेस्क|पाहुणे आणि सीआरएम|हाउसकीपिंग आणि लॉन्ड्री|मनुष्यबळ आणि भरती|साठा आणि भांडार|स्वयंपाकघर आणि रेस्टॉरंट|देखभाल आणि मालमत्ता|विपणन|संदेश आणि कॉल|नेटवर्क आणि शिफारसी|खरेदी आणि पुरवठादार|अहवाल आणि विश्लेषण|आरक्षणे|महसूल व्यवस्थापन|खोल्या आणि दर|सुरक्षा|सेवा मानके|स्पा आणि विरंगुळा|सदस्यता आणि बिलिंग|वाहतूक|वापरकर्ते आणि प्रवेश|हॉटेल प्रोफाइल|क्रियाकलाप
+bn|স্বাগতম|পাসওয়ার্ড পরিবর্তন|সেটিংস|লগআউট|পিছনে|হোম|সব হোটেল (একত্রে)|ডার্ক|লাইট|সহায়ক|জিজ্ঞাসা|আমার অ্যাকাউন্ট|হিসাব ও অর্থ|ভোজ ও অনুষ্ঠান|বিলিং ও ফোলিও|চ্যানেল ম্যানেজার|চেইন ও প্রপার্টি|ফ্রন্ট ডেস্ক|অতিথি ও সিআরএম|হাউসকিপিং ও লন্ড্রি|এইচআর ও নিয়োগ|মজুদ ও ভান্ডার|রান্নাঘর ও রেস্তোরাঁ|রক্ষণাবেক্ষণ ও সম্পদ|মার্কেটিং|বার্তা ও কল|নেটওয়ার্ক ও রেফারেল|ক্রয় ও সরবরাহকারী|প্রতিবেদন ও বিশ্লেষণ|রিজার্ভেশন|রাজস্ব ব্যবস্থাপনা|কক্ষ ও রেট|নিরাপত্তা|সেবার মান|স্পা ও বিনোদন|সাবস্ক্রিপশন ও বিলিং|পরিবহন|ব্যবহারকারী ও অ্যাক্সেস|হোটেল প্রোফাইল|কার্যকলাপ
+ta|வரவேற்கிறோம்|கடவுச்சொல்லை மாற்று|அமைப்புகள்|வெளியேறு|பின்|முகப்பு|அனைத்து விடுதிகள் (ஒருங்கிணைந்து)|இருள்|ஒளி|உதவி உதவியாளர்|கேள்|என் கணக்கு|கணக்கியல் மற்றும் நிதி|விருந்து மற்றும் நிகழ்வுகள்|கட்டணம் மற்றும் ஃபோலியோ|சேனல் மேலாளர்|சங்கிலி மற்றும் விடுதிகள்|முன்பதிவு மேசை|விருந்தினர் மற்றும் CRM|அறைப் பராமரிப்பு மற்றும் சலவை|மனிதவளம் மற்றும் பணியமர்த்தல்|சரக்கு மற்றும் கிடங்குகள்|சமையலறை மற்றும் உணவகம்|பராமரிப்பு மற்றும் சொத்துகள்|சந்தைப்படுத்தல்|செய்திகள் மற்றும் அழைப்புகள்|நெட்வொர்க் மற்றும் பரிந்துரைகள்|கொள்முதல் மற்றும் சப்ளையர்கள்|அறிக்கைகள் மற்றும் பகுப்பாய்வு|முன்பதிவுகள்|வருவாய் மேலாண்மை|அறைகள் மற்றும் கட்டணங்கள்|பாதுகாப்பு|சேவைத் தரநிலைகள்|ஸ்பா மற்றும் பொழுதுபோக்கு|சந்தா மற்றும் கட்டணம்|போக்குவரத்து|பயனர்கள் மற்றும் அணுகல்|விடுதி சுயவிவரம்|செயல்பாடு
+te|స్వాగతం|పాస్‌వర్డ్ మార్చు|సెట్టింగ్‌లు|లాగ్ అవుట్|వెనుకకు|హోమ్|అన్ని హోటళ్లు (కలిపి)|డార్క్|లైట్|సహాయ సహాయకుడు|అడగండి|నా ఖాతా|అకౌంటింగ్ మరియు ఫైనాన్స్|విందులు మరియు కార్యక్రమాలు|బిల్లింగ్ మరియు ఫోలియో|ఛానల్ మేనేజర్|చైన్ మరియు ఆస్తులు|ఫ్రంట్ డెస్క్|అతిథులు మరియు CRM|హౌస్‌కీపింగ్ మరియు లాండ్రీ|HR మరియు నియామకం|ఇన్వెంటరీ మరియు స్టోర్లు|వంటగది మరియు రెస్టారెంట్|నిర్వహణ మరియు ఆస్తులు|మార్కెటింగ్|సందేశాలు మరియు కాల్స్|నెట్‌వర్క్ మరియు రిఫరల్స్|కొనుగోళ్లు మరియు సరఫరాదారులు|నివేదికలు మరియు విశ్లేషణ|రిజర్వేషన్లు|ఆదాయ నిర్వహణ|గదులు మరియు ధరలు|భద్రత|సేవా ప్రమాణాలు|స్పా మరియు విశ్రాంతి|సభ్యత్వం మరియు బిల్లింగ్|రవాణా|వినియోగదారులు మరియు యాక్సెస్|హోటల్ ప్రొఫైల్|కార్యకలాపం
+pa|ਜੀ ਆਇਆਂ ਨੂੰ|ਪਾਸਵਰਡ ਬਦਲੋ|ਸੈਟਿੰਗਾਂ|ਲਾਗ ਆਊਟ|ਪਿੱਛੇ|ਮੁੱਖ ਪੰਨਾ|ਸਾਰੇ ਹੋਟਲ (ਇਕੱਠੇ)|ਗੂੜ੍ਹਾ|ਹਲਕਾ|ਮਦਦ ਸਹਾਇਕ|ਪੁੱਛੋ|ਮੇਰਾ ਖਾਤਾ|ਲੇਖਾ ਅਤੇ ਵਿੱਤ|ਦਾਅਵਤਾਂ ਅਤੇ ਸਮਾਗਮ|ਬਿਲਿੰਗ ਅਤੇ ਫੋਲੀਓ|ਚੈਨਲ ਮੈਨੇਜਰ|ਚੇਨ ਅਤੇ ਜਾਇਦਾਦਾਂ|ਫਰੰਟ ਡੈਸਕ|ਮਹਿਮਾਨ ਅਤੇ ਸੀਆਰਐਮ|ਹਾਊਸਕੀਪਿੰਗ ਅਤੇ ਲਾਂਡਰੀ|ਐਚਆਰ ਅਤੇ ਭਰਤੀ|ਭੰਡਾਰ ਅਤੇ ਸਟੋਰ|ਰਸੋਈ ਅਤੇ ਰੈਸਟੋਰੈਂਟ|ਸਾਂਭ-ਸੰਭਾਲ ਅਤੇ ਜਾਇਦਾਦ|ਮਾਰਕੀਟਿੰਗ|ਸੁਨੇਹੇ ਅਤੇ ਕਾਲਾਂ|ਨੈੱਟਵਰਕ ਅਤੇ ਰੈਫਰਲ|ਖਰੀਦ ਅਤੇ ਸਪਲਾਇਰ|ਰਿਪੋਰਟਾਂ ਅਤੇ ਵਿਸ਼ਲੇਸ਼ਣ|ਰਿਜ਼ਰਵੇਸ਼ਨਾਂ|ਆਮਦਨ ਪ੍ਰਬੰਧਨ|ਕਮਰੇ ਅਤੇ ਦਰਾਂ|ਸੁਰੱਖਿਆ|ਸੇਵਾ ਮਿਆਰ|ਸਪਾ ਅਤੇ ਮਨੋਰੰਜਨ|ਗਾਹਕੀ ਅਤੇ ਬਿਲਿੰਗ|ਆਵਾਜਾਈ|ਵਰਤੋਂਕਾਰ ਅਤੇ ਪਹੁੰਚ|ਹੋਟਲ ਪ੍ਰੋਫਾਈਲ|ਸਰਗਰਮੀ
+ar|مرحبًا|تغيير كلمة المرور|الإعدادات|تسجيل الخروج|رجوع|الرئيسية|كل الفنادق (مجمّع)|داكن|فاتح|مساعد المساعدة|اسأل|حسابي|المحاسبة والمالية|الولائم والفعاليات|الفوترة والفوليو|مدير القنوات|السلسلة والفنادق|مكتب الاستقبال|النزلاء وإدارة العلاقات|التدبير المنزلي والمغسلة|الموارد البشرية والتوظيف|المخزون والمستودعات|المطبخ والمطعم|الصيانة والأصول|التسويق|الرسائل والمكالمات|الشبكة والإحالات|المشتريات والموردون|التقارير والتحليلات|الحجوزات|إدارة الإيرادات|الغرف والأسعار|الأمن|معايير الخدمة|السبا والترفيه|الاشتراك والفوترة|النقل|المستخدمون والصلاحيات|ملف الفندق|النشاط
+ur|خوش آمدید|پاس ورڈ تبدیل کریں|ترتیبات|لاگ آؤٹ|واپس|ہوم|تمام ہوٹل (مجموعی)|گہرا|ہلکا|مدد معاون|پوچھیں|میرا اکاؤنٹ|اکاؤنٹنگ اور مالیات|ضیافتیں اور تقریبات|بلنگ اور فولیو|چینل مینیجر|چین اور پراپرٹیز|فرنٹ ڈیسک|مہمان اور سی آر ایم|ہاؤس کیپنگ اور لانڈری|ایچ آر اور بھرتی|انوینٹری اور اسٹورز|کچن اور ریستوراں|دیکھ بھال اور اثاثے|مارکیٹنگ|پیغامات اور کالز|نیٹ ورک اور حوالہ جات|خریداری اور سپلائرز|رپورٹس اور تجزیہ|ریزرویشنز|ریونیو مینجمنٹ|کمرے اور نرخ|سیکیورٹی|سروس معیارات|اسپا اور تفریح|سبسکرپشن اور بلنگ|ٹرانسپورٹ|صارفین اور رسائی|ہوٹل پروفائل|سرگرمی
+pa-Arab|جی آیاں نوں|پاس ورڈ بدلو|سیٹنگاں|لاگ آؤٹ|پِچھے|مُکھ صفحہ|سارے ہوٹل (اکٹھے)|گوڑھا|ہلکا|مدد سہائک|پُچھو|میرا کھاتہ|حساب تے مالیات|دعوتاں تے تقریباں|بلنگ تے فولیو|چینل منیجر|چین تے جائیداداں|فرنٹ ڈیسک|مہمان تے سی آر ایم|ہاؤس کیپنگ تے لانڈری|ایچ آر تے بھرتی|ذخیرہ تے سٹور|رسوئی تے ریستوراں|سانبھ سنبھال تے اثاثے|مارکیٹنگ|سنیہے تے کالاں|نیٹ ورک تے حوالے|خرید تے سپلائر|رپورٹاں تے تجزیہ|ریزرویشناں|آمدن پربندھ|کمرے تے ریٹ|سیکیورٹی|سروس معیار|سپا تے تفریح|سبسکرپشن تے بلنگ|ٹرانسپورٹ|ورتوں والے تے رسائی|ہوٹل پروفائل|سرگرمی
+fa|خوش آمدید|تغییر گذرواژه|تنظیمات|خروج|بازگشت|خانه|همه هتل‌ها (تجمیعی)|تیره|روشن|دستیار راهنما|بپرس|حساب من|حسابداری و مالی|ضیافت و رویدادها|صورتحساب و فولیو|مدیر کانال|زنجیره و هتل‌ها|پذیرش|مهمانان و CRM|خانه‌داری و لباسشویی|منابع انسانی و استخدام|انبار و موجودی|آشپزخانه و رستوران|نگهداری و دارایی‌ها|بازاریابی|پیام‌ها و تماس‌ها|شبکه و معرفی|خرید و تأمین‌کنندگان|گزارش‌ها و تحلیل|رزروها|مدیریت درآمد|اتاق‌ها و نرخ‌ها|امنیت|استانداردهای خدمات|اسپا و تفریح|اشتراک و صورتحساب|حمل‌ونقل|کاربران و دسترسی|مشخصات هتل|فعالیت
+ps|ښه راغلاست|پټنوم بدل کړئ|ترتیبات|وتل|شاته|کور|ټول هوټلونه (یو ځای)|تیاره|رڼا|د مرستې مرستیال|وپوښتئ|زما حساب|محاسبه او مالي|ضیافتونه او مراسم|بلینګ او فولیو|د چینل مدیر|زنځیر او ملکیتونه|مخکینی میز|میلمانه او CRM|هاوس کیپینګ او کالي مینځل|بشري سرچینې او استخدام|زېرمه او ګودامونه|پخلنځی او رستورانت|ساتنه او شتمنۍ|بازارموندنه|پیغامونه او زنګونه|شبکه او معرفي|پېرود او عرضه کوونکي|راپورونه او تحلیل|ریزرویشنونه|د عوایدو مدیریت|خونې او نرخونه|امنیت|د خدمتونو معیارونه|سپا او ساتیرۍ|ګډون او بلینګ|ترانسپورت|کاروونکي او لاسرسی|د هوټل پروفایل|فعالیت
+sw|Karibu|Badilisha nenosiri|Mipangilio|Toka|Nyuma|Mwanzo|Hoteli zote (kwa pamoja)|Giza|Mwanga|Msaidizi wa msaada|Uliza|Akaunti yangu|Uhasibu na fedha|Karamu na matukio|Bili na folio|Msimamizi wa njia|Mnyororo na mali|Dawati la mapokezi|Wageni na CRM|Usafi wa vyumba na ufuaji|Rasilimali watu na ajira|Hesabu ya bidhaa na stoo|Jikoni na mgahawa|Matengenezo na mali|Masoko|Ujumbe na simu|Mtandao na rufaa|Manunuzi na wasambazaji|Ripoti na uchambuzi|Uhifadhi|Usimamizi wa mapato|Vyumba na viwango|Usalama|Viwango vya huduma|Spa na burudani|Usajili na bili|Usafiri|Watumiaji na ufikiaji|Wasifu wa hoteli|Shughuli
+ha|Barka da zuwa|Canja kalmar sirri|Saituna|Fita|Baya|Gida|Dukkan otal (a haɗe)|Duhu|Haske|Mataimakin taimako|Tambaya|Asusuna|Lissafi da kuɗi|Liyafa da taruka|Biyan kuɗi da folio|Manajan tashoshi|Sarkar da kadarori|Teburin liyafar baƙi|Baƙi da CRM|Tsaftar ɗakuna da wanki|Albarkatun ma'aikata da ɗaukar aiki|Kaya da ɗakunan ajiya|Kicin da gidan abinci|Gyara da kadarori|Talla|Saƙonni da kira|Hanyar sadarwa da shawarwari|Sayayya da masu kaya|Rahotanni da bincike|Ajiyar ɗakuna|Sarrafa kuɗin shiga|Ɗakuna da farashi|Tsaro|Ma'aunin hidima|Spa da nishaɗi|Biyan kuɗin shiga da lissafi|Sufuri|Masu amfani da shiga|Bayanan otal|Ayyuka
+fil|Maligayang pagdating|Palitan ang password|Mga setting|Mag-logout|Bumalik|Home|Lahat ng property (pinagsama)|Madilim|Maliwanag|Katulong sa tulong|Magtanong|Aking account|Accounting at pananalapi|Salu-salo at mga kaganapan|Billing at folio|Tagapamahala ng channel|Chain at mga property|Front desk|Mga bisita at CRM|Housekeeping at laundry|HR at recruitment|Imbentaryo at mga bodega|Kusina at restaurant|Maintenance at mga asset|Marketing|Mga mensahe at tawag|Network at referral|Pagbili at mga supplier|Mga ulat at analytics|Mga reserbasyon|Pamamahala ng kita|Mga kuwarto at rate|Seguridad|Pamantayan ng serbisyo|Spa at libangan|Subscription at billing|Transportasyon|Mga user at access|Profile ng hotel|Aktibidad
+TR;
+}
+ST_EOF, 'Data: starting screen texts for 30 languages (machine-made, flagged for review)');
+
+    dah_put('app/Support/Nav.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+use App\Models\User;
+use App\Services\AssistantService;
+
+/**
+ * The sections a person may open, with their sub-features, sorted A-Z in the person's language.
+ * One list feeds both looks: the Home tiles (tile view) and the left menu (web view).
+ */
+class Nav
+{
+    /** @return array<int,array{key:string,label:string,url:string,features:array,phase:string,svg:string,hue:int,count:int}> */
+    public static function tree(User $u): array
+    {
+        $out = [];
+        foreach (app(AssistantService::class)->structure($u) as $key => $m) {
+            $out[] = [
+                'key' => (string) $key,
+                'label' => $m['label'],
+                'url' => $m['url'],
+                'features' => $m['features'],
+                'phase' => (string) $m['phase'],
+                'svg' => Modules::svg((string) $key),
+                'hue' => Modules::hue((string) $key),
+                'count' => count($m['features']),
+            ];
+        }
+        return self::sort($out);
+    }
+
+    /** Alphabetical order in the person's language (PHP intl collation when it is installed, plain order otherwise). */
+    public static function sort(array $items): array
+    {
+        $coll = null;
+        if (class_exists(\Collator::class)) {
+            try {
+                $coll = new \Collator(str_replace('-', '_', T::locale()));
+            } catch (\Throwable $e) {
+                $coll = null;
+            }
+        }
+        usort($items, function ($a, $b) use ($coll) {
+            return $coll ? (int) $coll->compare($a['label'], $b['label']) : strcmp(mb_strtolower($a['label']), mb_strtolower($b['label']));
+        });
+        return $items;
+    }
+
+    /** Small icons of the look switch and the menu. */
+    public static function icon(string $name): string
+    {
+        $p = [
+            'tiles' => '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+            'web' => '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M5.5 8h1.5M5.5 11h1.5M5.5 14h1.5"/>',
+            'home' => '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+            'menu' => '<path d="M4 6h16M4 12h16M4 18h16"/>',
+            'console' => '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+        ];
+        return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';
+    }
+}
+ST_EOF, 'Helper: sections of a person for the Home tiles and the left menu (A-Z), icons');
+
+    dah_put('app/Support/HelpIndex.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * The built-in keyword help (used when there is no API key, the assistant is off in AI mode, or the call fails).
+ * It only ever points to screens the person may open.
+ */
+class HelpIndex
+{
+    /** Topics that exist from sub-phases 1.1 to 1.3: [keywords, label, route, screen needed (null = everybody)]. */
+    public static function topics(): array
+    {
+        return [
+            [['password', 'passwords', 'forgot', 'change password', 'sign in', 'login', 'log in'], 'Change Password', 'account.password', null],
+            [['account', 'profile', 'name', 'email', 'phone', 'language', 'time zone', 'timezone', 'theme', 'dark', 'light'], 'My Account (language, time zone, theme)', 'account.show', null],
+            [['settings', 'preset', 'tree', 'features', 'tick', 'lock', 'locked', 'option', 'options', 'default'], 'Settings (features, presets and options)', 'settings.index', 'settings'],
+            [['user', 'users', 'staff', 'employee', 'person', 'people', 'add user', 'status', 'block', 'suspend'], 'Users & Access', 'access.users.index', 'users'],
+            [['role', 'roles', 'permission', 'permissions', 'access', 'rights', 'who can'], 'Roles & Permissions', 'access.roles.index', 'roles'],
+            [['history', 'sign-in', 'signin', 'logins', 'devices', 'ip'], 'Sign-in history', 'access.history.index', 'login_history'],
+            [['property', 'properties', 'hotel', 'hotels', 'branch', 'chain', 'outlet', 'department', 'store'], 'Chain & Properties', 'properties.index', 'properties'],
+        ];
+    }
+
+    /** @param array<int,array{label:string,words:string,url:string}> $items extra searchable items (modules and sub-features) */
+    public static function search(string $question, array $items, int $limit = 3): array
+    {
+        $q = mb_strtolower($question);
+        $tokens = array_values(array_unique(array_filter(preg_split('/[^\p{L}\p{N}\-]+/u', $q) ?: [], fn ($t) => mb_strlen($t) >= 3)));
+        $scored = [];
+        foreach ($items as $it) {
+            $hay = mb_strtolower($it['label'] . ' ' . $it['words']);
+            $score = 0;
+            foreach ($tokens as $t) {
+                if (mb_strpos($hay, $t) !== false) {
+                    $score += mb_strpos(mb_strtolower($it['label']), $t) !== false ? 3 : 1;
+                }
+            }
+            foreach (explode('|', (string) ($it['phrases'] ?? '')) as $ph) {
+                if ($ph !== '' && mb_strpos($q, $ph) !== false) {
+                    $score += 4;
+                }
+            }
+            if ($score > 0) {
+                $scored[] = [$score, $it];
+            }
+        }
+        usort($scored, fn ($a, $b) => $b[0] <=> $a[0]);
+        return array_map(fn ($s) => ['label' => $s[1]['label'], 'url' => $s[1]['url']], array_slice($scored, 0, $limit));
+    }
+}
+ST_EOF, 'Helper: built-in keyword help for the assistant');
+
+    dah_put('app/Services/FeatureService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Setting;
+use App\Models\User;
+use App\Support\Modules;
+use App\Support\Presets;
+use App\Support\SettingsMerge;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The Settings tree: which sub-features are switched on, per chain and per property, with presets and head-office locks.
+ * Stored as settings rows  "features.<module>" (a list of sub-feature keys) and "hotel.preset".
+ * Nothing is stored until somebody changes something: until then the preset of the hotel type decides.
+ * A tile shows on Home only when the tree, the plan and the person's role all allow it; the same check guards the pages.
+ */
+class FeatureService
+{
+    private static array $memo = [];
+    private static array $accountMemo = [];
+
+    public static function flush(): void
+    {
+        self::$memo = [];
+        self::$accountMemo = [];
+    }
+
+    /** The row of the hotel account that matters here: preset, plan modules, plan AI switch. */
+    public function accountInfo(?string $accountId): array
+    {
+        if ($accountId === null) {
+            return ['preset' => Presets::DEFAULT, 'plan_name' => null, 'modules' => null, 'ai' => true];
+        }
+        if (!isset(self::$accountMemo[$accountId])) {
+            $r = DB::table('hotel_accounts as a')->leftJoin('plans as p', 'p.id', '=', 'a.plan_id')
+                ->where('a.id', $accountId)->first(['a.hotel_type_preset', 'a.default_language', 'a.default_timezone', 'p.name as plan_name', 'p.features as plan_features']);
+            $feat = $r && $r->plan_features ? (json_decode((string) $r->plan_features, true) ?: []) : [];
+            self::$accountMemo[$accountId] = [
+                'preset' => ($r && Presets::exists((string) $r->hotel_type_preset)) ? (string) $r->hotel_type_preset : Presets::DEFAULT,
+                'plan_name' => $r->plan_name ?? null,
+                'modules' => (isset($feat['modules']) && is_array($feat['modules'])) ? array_values($feat['modules']) : null, // null = every module
+                'ai' => !array_key_exists('ai', $feat) || (bool) $feat['ai'],
+                'language' => $r->default_language ?? 'en',
+                'timezone' => $r->default_timezone ?? 'UTC',
+            ];
+        }
+        return self::$accountMemo[$accountId];
+    }
+
+    /** The preset in force for these levels (a stored choice beats the hotel type column). */
+    public static function presetFrom(array $levels, array $rows, string $columnPreset): string
+    {
+        $m = SettingsMerge::merge($levels, $rows, 'hotel.preset', $columnPreset);
+        return (is_string($m['value']) && Presets::exists($m['value'])) ? $m['value'] : $columnPreset;
+    }
+
+    /**
+     * Pure rule. @return array<string,array{keys:array,source:string,locked:bool,lockedBy:?string}> module => state
+     */
+    public static function compute(array $levels, array $rows, string $preset): array
+    {
+        $out = [];
+        foreach (array_keys(Modules::tree()) as $m) {
+            $valid = Modules::featureKeys($m);
+            $default = Presets::features($preset, $m);
+            $r = SettingsMerge::merge($levels, $rows, 'features.' . $m, $default);
+            $keys = is_array($r['value']) ? $r['value'] : $default;
+            $keys = array_values(array_filter($valid, fn ($k) => in_array($k, $keys, true))); // catalogue order, unknown keys dropped
+            $out[$m] = ['keys' => $keys, 'source' => $r['source'] === 'default' ? 'preset' : $r['source'], 'locked' => $r['locked'], 'lockedBy' => $r['lockedBy']];
+        }
+        return $out;
+    }
+
+    /** Effective tree for a set of ids. */
+    public function effective(?string $accountId, ?string $regionId, ?string $propertyId): array
+    {
+        $sig = ($accountId ?? '-') . '|' . ($regionId ?? '-') . '|' . ($propertyId ?? '-');
+        if (!isset(self::$memo[$sig])) {
+            $levels = SettingsMerge::levels($accountId, $regionId, $propertyId);
+            $rows = SettingsMerge::load($levels, ['features.', 'hotel.preset']);
+            $preset = self::presetFrom($levels, $rows, $this->accountInfo($accountId)['preset']);
+            self::$memo[$sig] = ['preset' => $preset, 'modules' => self::compute($levels, $rows, $preset)];
+        }
+        return self::$memo[$sig];
+    }
+
+    /** Effective tree of what the person is looking at now. */
+    public function forContext(): array
+    {
+        $c = SettingsMerge::contextIds();
+        return $this->effective($c['account'], $c['region'], $c['property']) + ['ids' => $c];
+    }
+
+    /** Why a person cannot open a module (and sub-feature), or null when he can. */
+    public function denial(User $u, string $module, ?string $featureKey = null): ?string
+    {
+        if (!Modules::has($module)) {
+            return 'unknown';
+        }
+        $all = Modules::all()[$module];
+        $perm = app(PermissionService::class);
+        $ctx = app(\App\Support\TenantContext::class);
+
+        if ($ctx->accountId() === null) {
+            // Network admins have no hotel: only the Network tile (its screens arrive in 6.2).
+            return ($module === 'network' && $u->scope === 'network') ? null : 'permission';
+        }
+
+        if (!empty($all['admin'])) {
+            $ok = match ($module) {
+                'access' => $perm->can($u, 'users', 'view') || $perm->can($u, 'roles', 'view') || $perm->can($u, 'login_history', 'view'),
+                'settings' => $perm->can($u, 'settings', 'view'),
+                default => $perm->can($u, 'mod_' . $module, 'view'),
+            };
+            return $ok ? null : 'permission';
+        }
+
+        $screen = Modules::screenFor($module);
+        if ($screen === null || !$perm->can($u, $screen, 'view')) {
+            return 'permission';
+        }
+
+        $info = $this->accountInfo($ctx->accountId());
+        if ($info['modules'] !== null && !in_array($module, $info['modules'], true)) {
+            return 'plan';
+        }
+
+        $state = $this->forContext()['modules'][$module] ?? null;
+        if ($state === null || !$state['keys']) {
+            return 'off';
+        }
+        if ($featureKey !== null && !in_array($featureKey, $state['keys'], true)) {
+            return 'off';
+        }
+        return null;
+    }
+
+    /** Module keys for the Home grid (unsorted). */
+    public function visibleModules(User $u): array
+    {
+        $out = [];
+        foreach (array_keys(Modules::all()) as $m) {
+            if ($this->denial($u, $m) === null) {
+                $out[] = $m;
+            }
+        }
+        return $out;
+    }
+
+    /* ---------------------------------------------------------------- saving ---------------------------------------------------------------- */
+
+    private function ref(string $scope, array $ids): string
+    {
+        return $scope === 'platform' ? 'platform' : $scope . ':' . ($ids[$scope] ?? '');
+    }
+
+    /**
+     * Saves the ticked tree at one scope ('account' or 'property').
+     * Only differences from the level above are stored, so later changes at head office keep flowing down.
+     * Modules that a higher level has locked are never touched. Returns ['changed' => [...], 'skipped' => [...]].
+     */
+    public function save(string $scope, array $ids, array $submitted, ?array $locks, bool $mayLock): array
+    {
+        $levels = SettingsMerge::levelsUpTo($scope, $ids);
+        $parentLevels = array_slice($levels, 0, -1);
+        $rows = SettingsMerge::load($levels, ['features.', 'hotel.preset']);
+        $column = $this->accountInfo($ids['account'] ?? null)['preset'];
+        $preset = self::presetFrom($levels, $rows, $column);
+        $current = self::compute($levels, $rows, $preset);
+        // The level above a property is the chain (with the chain's preset); the level above a chain is its own preset.
+        $parent = self::compute($parentLevels, $rows, $scope === 'account' ? $preset : self::presetFrom($parentLevels, $rows, $column));
+        $resolver = app(SettingsResolver::class);
+        $ref = $this->ref($scope, $ids);
+
+        $changed = [];
+        $skipped = [];
+        foreach (array_keys(Modules::tree()) as $m) {
+            if ($current[$m]['locked'] && $current[$m]['lockedBy'] !== $scope) {
+                $skipped[] = $m;
+                continue;
+            }
+            $valid = Modules::featureKeys($m);
+            $want = array_values(array_filter($valid, fn ($k) => in_array($k, (array) ($submitted[$m] ?? []), true)));
+            $own = $rows[$ref]['features.' . $m] ?? null;
+            $keep = $locks === null || !$mayLock;
+            $wantLock = $scope === 'account' && ($keep ? (bool) ($own['locked'] ?? false) : !empty($locks[$m]));
+
+            $same = $want === $parent[$m]['keys'];
+            if ($same && !$wantLock) {
+                if ($own !== null) {
+                    Setting::query()->where('scope_ref', $ref)->where('setting_key', 'features.' . $m)->delete();
+                    $changed[] = $m;
+                }
+                continue;
+            }
+            if ($own === null || $own['value'] !== $want || (bool) $own['locked'] !== $wantLock) {
+                $resolver->set($scope, $ids, 'features.' . $m, $want, $wantLock);
+                $changed[] = $m;
+            }
+        }
+        self::flush();
+        return ['changed' => $changed, 'skipped' => $skipped];
+    }
+
+    /**
+     * "Default" and "Apply preset": the hotel-type preset becomes the choice of this chain or property and its tree is set to
+     * the preset's feature list. Modules locked by a higher level stay as they are. Own locks are kept.
+     * @return array{changed:array,skipped:array}
+     */
+    public function applyPreset(string $scope, array $ids, string $preset, bool $mayLock): array
+    {
+        if (!Presets::exists($preset)) {
+            throw new \InvalidArgumentException('Unknown preset.');
+        }
+        app(SettingsResolver::class)->set($scope, $ids, 'hotel.preset', $preset);
+        self::flush();
+        return $this->save($scope, $ids, Presets::all($preset), null, $mayLock);
+    }
+}
+ST_EOF, 'Service: Settings tree (presets, inheritance, locks, plan and role check for every tile)');
+
+    dah_put('app/Services/OptionService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Language;
+use App\Models\Setting;
+use App\Support\SettingOptions;
+use App\Support\SettingsMerge;
+
+/**
+ * System options of the Settings page (language, time zone, theme, AI assistant, offline, print, PDF, export, import,
+ * sensitive export, retention, tax mode). Same inheritance and locks as the tree.
+ */
+class OptionService
+{
+    private static array $memo = [];
+
+    public static function flush(): void
+    {
+        self::$memo = [];
+    }
+
+    /** @return array<string,array{value:string,source:string,locked:bool,lockedBy:?string}> */
+    public function effective(?string $accountId, ?string $regionId, ?string $propertyId): array
+    {
+        $sig = ($accountId ?? '-') . '|' . ($regionId ?? '-') . '|' . ($propertyId ?? '-');
+        if (!isset(self::$memo[$sig])) {
+            $levels = SettingsMerge::levels($accountId, $regionId, $propertyId);
+            $rows = SettingsMerge::load($levels, ['opt.']);
+            $info = app(FeatureService::class)->accountInfo($accountId);
+            $out = [];
+            foreach (SettingOptions::all() as $name => $o) {
+                $default = SettingOptions::defaultOf($name);
+                // The hotel account carries its own starting language and time zone (set at registration).
+                if ($name === 'language' && $accountId !== null) {
+                    $default = (string) ($info['language'] ?? $default);
+                }
+                if ($name === 'timezone' && $accountId !== null) {
+                    $default = (string) ($info['timezone'] ?? $default);
+                }
+                $m = SettingsMerge::merge($levels, $rows, SettingOptions::key($name), $default);
+                $v = SettingOptions::clean($name, $m['value']);
+                $out[$name] = ['value' => $v ?? $default, 'source' => $m['source'], 'locked' => $m['locked'], 'lockedBy' => $m['lockedBy']];
+            }
+            self::$memo[$sig] = $out;
+        }
+        return self::$memo[$sig];
+    }
+
+    /** One option for what the person is looking at now. */
+    public function get(string $name): string
+    {
+        $c = SettingsMerge::contextIds();
+        return $this->effective($c['account'], $c['region'], $c['property'])[$name]['value'] ?? SettingOptions::defaultOf($name);
+    }
+
+    /** The value somebody SAVED in Settings for this option (account, region or property), or null when nothing was saved. */
+    public function chosen(string $name): ?string
+    {
+        $c = SettingsMerge::contextIds();
+        $e = $this->effective($c['account'], $c['region'], $c['property'])[$name] ?? null;
+        return ($e !== null && $e['source'] !== 'default') ? (string) $e['value'] : null;
+    }
+
+    /** True when an on/off option is on. */
+    public function on(string $name): bool
+    {
+        return $this->get($name) === 'on';
+    }
+
+    /**
+     * Saves options at one scope. Only differences from the level above are stored.
+     * Returns ['changed' => [names], 'skipped' => [names locked above], 'invalid' => [names]].
+     */
+    public function save(string $scope, array $ids, array $values, array $locks, bool $mayLock): array
+    {
+        $levels = SettingsMerge::levelsUpTo($scope, $ids);
+        $parentLevels = array_slice($levels, 0, -1);
+        $rows = SettingsMerge::load($levels, ['opt.']);
+        $accountId = $ids['account'] ?? null;
+        $info = app(FeatureService::class)->accountInfo($accountId);
+        $current = $this->effective($accountId, $scope === 'property' ? ($ids['region'] ?? null) : null, $scope === 'property' ? ($ids['property'] ?? null) : null);
+        $parent = $scope === 'property'
+            ? $this->effective($accountId, $ids['region'] ?? null, null)
+            : $this->effective(null, null, null);
+        $ref = $scope . ':' . ($ids[$scope] ?? '');
+        $resolver = app(SettingsResolver::class);
+
+        $changed = [];
+        $skipped = [];
+        $invalid = [];
+        foreach (SettingOptions::all() as $name => $o) {
+            if (!array_key_exists($name, $values)) {
+                continue;
+            }
+            if ($current[$name]['locked'] && $current[$name]['lockedBy'] !== $scope) {
+                $skipped[] = $name;
+                continue;
+            }
+            $v = SettingOptions::clean($name, $values[$name]);
+            if ($v !== null && $name === 'language' && !Language::query()->where('code', $v)->where('is_enabled', true)->exists()) {
+                $v = null;
+            }
+            if ($v === null) {
+                $invalid[] = $name;
+                continue;
+            }
+            $key = SettingOptions::key($name);
+            $own = $rows[$ref][$key] ?? null;
+            $wantLock = $scope === 'account' && ($mayLock ? !empty($locks[$name]) : (bool) ($own['locked'] ?? false));
+
+            $pv = $parent[$name]['value'];
+            if ($scope === 'account' && in_array($name, ['language', 'timezone'], true)) {
+                $pv = (string) ($info[$name] ?? $pv); // a chain's own starting language and zone come from its registration
+            }
+            if ($v === $pv && !$wantLock) {
+                if ($own !== null) {
+                    Setting::query()->where('scope_ref', $ref)->where('setting_key', $key)->delete();
+                    $changed[] = $name;
+                }
+                continue;
+            }
+            if ($own === null || (string) $own['value'] !== $v || (bool) $own['locked'] !== $wantLock) {
+                $resolver->set($scope, $ids, $key, $v, $wantLock);
+                $changed[] = $name;
+            }
+        }
+        self::flush();
+        return ['changed' => $changed, 'skipped' => $skipped, 'invalid' => $invalid];
+    }
+}
+ST_EOF, 'Service: system options with inheritance and locks');
+
+    dah_put('app/Services/FormatService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use App\Support\SettingsMerge;
+use App\Support\T;
+use DateTimeImmutable;
+use DateTimeInterface;
+use DateTimeZone;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Dates, times and numbers as the person expects to see them.
+ * Everything is stored in UTC; it is shown in the person's own time zone:
+ * person's zone -> property zone -> chain default -> UTC. Date format, 12/24-hour clock and week start come from Settings.
+ */
+class FormatService
+{
+    /** The time zone for a person (IANA name). */
+    public function zoneFor(?User $user): string
+    {
+        $candidates = [];
+        if ($user && !empty($user->timezone)) {
+            $candidates[] = (string) $user->timezone;
+        }
+        $c = SettingsMerge::contextIds();
+        $pid = $c['property'] ?? ($user->home_property_id ?? null);
+        if ($pid) {
+            $candidates[] = (string) DB::table('properties')->where('id', $pid)->value('timezone');
+        }
+        $candidates[] = app(OptionService::class)->get('timezone');
+        foreach ($candidates as $z) {
+            if ($z !== '' && in_array($z, DateTimeZone::listIdentifiers(), true)) {
+                return $z;
+            }
+        }
+        return 'UTC';
+    }
+
+    /** Pure: formats a UTC moment. $clock is '24' or '12'. */
+    public static function render($utc, string $zone, string $dateFormat, string $clock, bool $withTime = true, bool $withZone = true): string
+    {
+        if ($utc === null || $utc === '') {
+            return '-';
+        }
+        $d = $utc instanceof DateTimeInterface
+            ? DateTimeImmutable::createFromInterface($utc)
+            : new DateTimeImmutable((string) $utc, new DateTimeZone('UTC'));
+        $d = $d->setTimezone(new DateTimeZone($zone));
+        $out = $d->format($dateFormat);
+        if ($withTime) {
+            $out .= ' ' . $d->format($clock === '12' ? 'g:i a' : 'H:i');
+            if ($withZone) {
+                $out .= ' ' . $d->format('T');
+            }
+        }
+        return $out;
+    }
+
+    public function dateTime($utc, ?User $user = null, bool $withZone = true): string
+    {
+        $o = app(OptionService::class);
+        return self::render($utc, $this->zoneFor($user), $o->get('date_format'), $o->get('clock'), true, $withZone);
+    }
+
+    public function date($utc, ?User $user = null): string
+    {
+        return self::render($utc, $this->zoneFor($user), app(OptionService::class)->get('date_format'), '24', false, false);
+    }
+
+    /** Number with the grouping and decimal marks of the person's language (needs the PHP intl extension; plain format otherwise). */
+    public function number(float|int $n, int $decimals = 2): string
+    {
+        if (class_exists(\NumberFormatter::class)) {
+            try {
+                $f = new \NumberFormatter(str_replace('-', '_', T::locale()), \NumberFormatter::DECIMAL);
+                $f->setAttribute(\NumberFormatter::FRACTION_DIGITS, $decimals);
+                $s = $f->format($n);
+                if ($s !== false) {
+                    return $s;
+                }
+            } catch (\Throwable $e) {
+                // fall through
+            }
+        }
+        return number_format((float) $n, $decimals, '.', ',');
+    }
+}
+ST_EOF, 'Service: dates in the zone of the person, 12/24-hour clock, numbers by language');
+
+    dah_put('app/Services/AssistantService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use App\Support\HelpIndex;
+use App\Support\Modules;
+use App\Support\T;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * The help assistant (basic, sub-phase 1.3). It answers "where do I find ..." questions about the screens this person may use.
+ * It sends the Claude API only the question and the NAMES of the person's allowed sections - never guest, reservation,
+ * payment, HR or financial data - and falls back to a built-in keyword help when there is no key or the call fails.
+ * Drafting replies, suggesting rates and reports come in sub-phase 7.2; anything with money or messages will need a confirm button.
+ */
+class AssistantService
+{
+    /** The question with e-mail addresses, long numbers and long strings of digits removed, cut to 300 characters. */
+    public static function clean(string $q): string
+    {
+        $q = preg_replace('/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/', '[e-mail removed]', $q) ?? $q;
+        $q = preg_replace('/\+?\d[\d\s().\-]{4,}\d/', '[number removed]', $q) ?? $q;
+        $q = trim(preg_replace('/\s+/u', ' ', $q) ?? $q);
+        return mb_substr($q, 0, 300);
+    }
+
+    /** [module key => ['label' => translated name, 'url' => ..., 'features' => [[label, url|null, built]], 'phase' => x]] for this person. */
+    public function structure(User $u): array
+    {
+        $features = app(FeatureService::class);
+        $state = $features->forContext()['modules'];
+        $out = [];
+        foreach ($features->visibleModules($u) as $m) {
+            $meta = Modules::all()[$m];
+            $list = [];
+            if (!empty($meta['admin'])) {
+                $keys = Modules::featureKeys($m);
+            } else {
+                $keys = $state[$m]['keys'] ?? [];
+            }
+            foreach ($keys as $k) {
+                $label = Modules::features($m)[$k] ?? $k;
+                $built = isset(Modules::BUILT[$k]);
+                $list[] = ['label' => $label, 'url' => $built ? route(Modules::BUILT[$k]) : route('module.feature', ['module' => $m, 'feature' => substr($k, strlen($m) + 1)]), 'built' => $built];
+            }
+            $out[$m] = [
+                'label' => T::module($m),
+                'url' => isset($meta['direct']) ? route($meta['direct']) : route('module.show', ['module' => $m]),
+                'features' => $list,
+                'phase' => $meta['phase'],
+            ];
+        }
+        return $out;
+    }
+
+    /** Items for the keyword help: the fixed topics the person may use, then his modules and sub-features. */
+    public function items(User $u, array $structure): array
+    {
+        $perm = app(PermissionService::class);
+        $items = [];
+        foreach (HelpIndex::topics() as [$words, $label, $route, $screen]) {
+            if ($screen === null || $perm->can($u, $screen, 'view')) {
+                $items[] = ['label' => $label, 'words' => implode(' ', $words), 'phrases' => implode('|', array_filter($words, fn ($w) => str_contains($w, ' '))), 'url' => route($route)];
+            }
+        }
+        foreach ($structure as $m) {
+            $items[] = ['label' => $m['label'], 'words' => implode(' ', array_column($m['features'], 'label')), 'url' => $m['url']];
+            foreach ($m['features'] as $f) {
+                $items[] = ['label' => $f['label'], 'words' => $m['label'], 'url' => $f['url']];
+            }
+        }
+        return $items;
+    }
+
+    /** The system prompt: rules, language and the list of allowed sections. */
+    public function systemPrompt(array $structure, string $languageName): string
+    {
+        $lines = [];
+        foreach ($structure as $m) {
+            $names = array_map(fn ($f) => $f['label'] . ($f['built'] ? '' : ' (not available yet, arrives in sub-phase ' . $m['phase'] . ')'), $m['features']);
+            $lines[] = '- ' . $m['label'] . ($names ? ': ' . implode('; ', $names) : '');
+        }
+        return "You are the help assistant of Dahiinn, a hotel management system.\n"
+            . "Answer only about the sections listed below. They are the only sections this person may use.\n"
+            . "Answer in " . $languageName . ". Use 150 words or fewer. Do not invent features. If a section is marked not available yet, say so.\n"
+            . "Do not give legal or tax advice. You cannot see guest, reservation, payment, staff or financial data; if asked for it, say so and name the screen where the person can look it up.\n"
+            . "Sections:\n" . implode("\n", $lines);
+    }
+
+    /** @return array{answer:string,links:array,source:string} source is 'ai' or 'help' */
+    public function ask(User $u, string $question, string $languageName): array
+    {
+        $q = self::clean($question);
+        $structure = $this->structure($u);
+        $links = HelpIndex::search($q, $this->items($u, $structure));
+
+        $key = (string) config('dahiinn.anthropic.key', '');
+        $plan = app(FeatureService::class)->accountInfo(app(\App\Support\TenantContext::class)->accountId());
+        if ($key !== '' && $q !== '' && $plan['ai']) {
+            try {
+                $res = Http::withHeaders(['x-api-key' => $key, 'anthropic-version' => '2023-06-01'])
+                    ->timeout(20)
+                    ->post('https://api.anthropic.com/v1/messages', [
+                        'model' => (string) config('dahiinn.anthropic.model', 'claude-sonnet-5-5'),
+                        'max_tokens' => 500,
+                        'system' => $this->systemPrompt($structure, $languageName),
+                        'messages' => [['role' => 'user', 'content' => $q]],
+                    ]);
+                if ($res->successful()) {
+                    $text = trim((string) ($res->json('content.0.text') ?? ''));
+                    if ($text !== '') {
+                        return ['answer' => $text, 'links' => $links, 'source' => 'ai'];
+                    }
+                }
+            } catch (\Throwable $e) {
+                // fall back to the built-in help below; the key is never written to a log
+            }
+        }
+
+        $answer = $links
+            ? 'These sections may help:'
+            : 'I could not find that in your sections. Try the Settings page, My Account or the tiles on Home.';
+        return ['answer' => $answer, 'links' => $links, 'source' => 'help'];
+    }
+}
+ST_EOF, 'Service: help assistant (Claude API with privacy rules, keyword help as fallback)');
+
+    dah_put('app/Http/Middleware/ApplyLocale.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Services\FeatureService;
+use App\Services\OptionService;
+use App\Support\T;
+use App\Support\TenantContext;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\View;
+
+/**
+ * Sets the language of the screens (person -> language saved in Settings -> English), the writing direction (right-to-left for
+ * Arabic, Urdu, Persian, Pashto and Shahmukhi), the theme and the help assistant switch for every signed-in page.
+ */
+class ApplyLocale
+{
+    public function handle(Request $request, Closure $next)
+    {
+        $user = Auth::user();
+        if ($user) {
+            $ctx = app(TenantContext::class);
+            $opts = app(OptionService::class);
+            $hasAccount = $ctx->accountId() !== null;
+
+            // English is the default. Only the person's own choice (My Account), or a language that head office or the
+            // hotel has saved in Settings, changes it. The address book language of a property never switches the screens.
+            $chain = [$user->locale, $hasAccount ? $opts->chosen('language') : null, 'en'];
+            T::setChain($chain);
+
+            $theme = (string) ($user->theme ?: ($hasAccount ? $opts->get('theme') : 'auto'));
+            if (!in_array($theme, ['auto', 'light', 'dark'], true)) {
+                $theme = 'auto';
+            }
+
+            $ai = $hasAccount && $opts->on('ai_assistant') && app(FeatureService::class)->accountInfo($ctx->accountId())['ai'];
+
+            View::share('ui', [
+                'locale' => T::locale(),
+                'dir' => T::direction(),
+                'theme' => $theme,
+                'layout' => in_array((string) $user->layout, ['tiles', 'sidebar'], true) ? (string) $user->layout : 'tiles',
+                'ai' => $ai,
+            ]);
+        }
+        return $next($request);
+    }
+}
+ST_EOF, 'Middleware: language, writing direction, theme and assistant switch for every page');
+
+    dah_put('app/Http/Middleware/EnsureModuleAccess.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Services\FeatureService;
+use App\Support\Modules;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * Server-side block for the module pages: the tile, the sub-feature, the plan and the person's permission are all checked
+ * here, so hiding a tile is never the only protection. Later modules use the same alias on their own routes
+ * (dahiinn.module with the route parameters {module} and {feature}).
+ */
+class EnsureModuleAccess
+{
+    public function handle(Request $request, Closure $next)
+    {
+        $params = $request->route()->parameters();
+        $module = (string) ($params['module'] ?? '');
+        $feature = $params['feature'] ?? null;
+
+        if (!Modules::has($module)) {
+            abort(404);
+        }
+        $fkey = null;
+        if ($feature !== null && $feature !== '') {
+            $fkey = $module . '.' . $feature;
+            if (!isset(Modules::features($module)[$fkey])) {
+                abort(404);
+            }
+        }
+
+        $why = app(FeatureService::class)->denial(Auth::user(), $module, $fkey);
+        if ($why !== null) {
+            abort(403, match ($why) {
+                'off' => 'This section is switched off in Settings.',
+                'plan' => 'Your plan does not include this section.',
+                default => 'You do not have permission for this section.',
+            });
+        }
+        return $next($request);
+    }
+}
+ST_EOF, 'Middleware: server-side guard of module and sub-feature pages');
+
+    dah_ok(count($GLOBALS['DAH']['manifest']) . ' files recorded so far.');
+}
+
+/* ===================== END OF PART 1 of 3 - continue with part 2 ===================== */

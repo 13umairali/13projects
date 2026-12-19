@@ -1,0 +1,18 @@
+Dahiinn P3.S2 ID-0003 LOCKED R1 - manifest of generated files
+Version 3.2, written (UTC) 2026-11-05 14:40:20
+ID-0001  Dahiinn_P3_S2_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: Items, Stores, Stock Movements (ledger), Stock Counts
+ID-0005  app/Services/StockService.php  -  Service: stock ledger, balances, receive, issue, transfer, adjustments, count, batches, alerts
+ID-0006  app/Http/Controllers/StockController.php  -  Controller: stock balance, receive, issue, transfer, adjust, count, batches, alerts pages
+ID-0007  app/Http/Controllers/ModuleController.php  -  Controller: module dashboards (Inventory facts)
+ID-0008  resources/views/inventory/balance.blade.php  -  Page: stock balance and latest movements
+ID-0009  resources/views/inventory/move.blade.php  -  Page: receive, issue, transfer and adjustment form
+ID-0010  resources/views/inventory/count.blade.php  -  Page: stock count sheet
+ID-0011  resources/views/inventory/batches.blade.php  -  Page: batches and expiry
+ID-0012  resources/views/inventory/alerts.blade.php  -  Page: reorder alerts
+ID-0013  routes/web.php  -  Routes (3.2 adds the Inventory pages)
+ID-0014  app/Support/Modules.php  -  Catalogue (3.2: the ten Inventory features are real screens)
+ID-0015  app/Console/Commands/DahiinnSelftest.php  -  Self-test (3.2 adds groups 34 and 35)
+
+12 generated files.

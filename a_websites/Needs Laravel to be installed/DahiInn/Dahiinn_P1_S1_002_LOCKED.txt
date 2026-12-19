@@ -1,0 +1,116 @@
+DAHIINN P1.S1 ID-0002 LOCKED R1
+COMMAND GUIDE - Phase 1, Sub-phase 1.1 (Foundation)
+Project folder: C:\Laragon\www\DahiInn
+
+You do NOT edit any file by hand. You only copy the boxes below, one at a time.
+Every box says: STEP, TOOL, FOLDER, what it does, what you should see, what to do if it fails.
+
+
+=====================================================================
+STEP 1 - Start the services
+TOOL:   Laragon window
+FOLDER: (not needed)
+What it does: starts MySQL and the web server.
+Do this: press the "Start All" button. Wait until MySQL shows as running.
+You should see: Apache (or Nginx) and MySQL both running (green).
+If it fails: close Laragon completely, open it again as Administrator, press Start All.
+
+
+=====================================================================
+STEP 2 - Open the terminal in the project folder
+TOOL:   Laragon Terminal (Laragon window > Menu > Terminal)
+FOLDER: any (the next box moves you to the right folder)
+What it does: moves the terminal into your project folder.
+
+cd /d C:\Laragon\www\DahiInn
+
+You should see: the prompt now ends with  C:\Laragon\www\DahiInn>
+If it fails ("The system cannot find the path"): create the folder DahiInn inside C:\Laragon\www in Windows Explorer, then run the box again.
+
+
+=====================================================================
+STEP 3 - Put the installer in the folder
+TOOL:   Windows Explorer
+FOLDER: C:\Laragon\www\DahiInn
+What it does: you need ONE file here: Dahiinn_P1_S1_001_LOCKED.php
+Option A (easiest): copy the file Dahiinn_P1_S1_001_LOCKED.php that I sent into the folder.
+Option B (join the 8 part files yourself): copy the part files into the folder, then run the next box.
+
+copy /b Dahiinn_P1_S1_001_LOCKED_part1of6.txt + Dahiinn_P1_S1_001_LOCKED_part2of6.txt + Dahiinn_P1_S1_001_LOCKED_part3of6.txt + Dahiinn_P1_S1_001_LOCKED_part4of6.txt + Dahiinn_P1_S1_001_LOCKED_part4bof6.txt + Dahiinn_P1_S1_001_LOCKED_part5of6.txt + Dahiinn_P1_S1_001_LOCKED_part5bof6.txt + Dahiinn_P1_S1_001_LOCKED_part6of6.txt Dahiinn_P1_S1_001_LOCKED.php
+
+You should see (Option B): "1 file(s) copied."
+If it fails ("cannot find the file"): one part file is missing or has another name. Check that all 8 part files are in this folder.
+
+
+=====================================================================
+STEP 4 - Check the installer file is not damaged
+TOOL:   Laragon Terminal
+FOLDER: C:\Laragon\www\DahiInn
+What it does: PHP reads the file and tells you if it is broken. It changes nothing.
+
+php -l Dahiinn_P1_S1_001_LOCKED.php
+
+You should see: No syntax errors detected in Dahiinn_P1_S1_001_LOCKED.php
+If it fails ("Parse error ..."): copy the whole message and send it to me with the word "installer". I will send a complete corrected file.
+If it says 'php' is not recognized: you are not in the Laragon Terminal. Open it from the Laragon window (Menu > Terminal).
+
+
+=====================================================================
+STEP 5 - Run the installer
+TOOL:   Laragon Terminal
+FOLDER: C:\Laragon\www\DahiInn
+What it does: checks your PC, creates the database Dahiinn_v1, builds Laravel, writes all files, creates the tables, loads the reference data and the demo hotels, then runs its own checks and the self-test. The first run downloads packages and can take 5 to 15 minutes. Let it finish.
+
+php Dahiinn_P1_S1_001_LOCKED.php
+
+You should see: a series of [OK] lines, then the "Key logins" table, then three PASS results, then "DAHIINN P1.S1 - FINAL REPORT".
+If it fails: read the line that starts with [FAIL]. The installer tells you what to do. It is safe to run it again: it never deletes your data and never changes an existing password. If you are unsure, send me the whole screen.
+If MySQL needs a password (rare), run it with:  php Dahiinn_P1_S1_001_LOCKED.php --db-user=root --db-pass=YOURPASSWORD
+
+
+=====================================================================
+STEP 6 - Open the site
+TOOL:   your browser
+FOLDER: (not needed)
+What it does: shows the public front page.
+Open: http://dahiinn.test
+If that address does not open: in the terminal run the next box and open http://127.0.0.1:8000
+
+php artisan serve
+
+You should see: the Dahiinn front page with 4 plans and the Key Features.
+Sign in at /login. The platform owner (platform.owner) lands in the Platform Console.
+The key logins (User ID and password) were printed at the end of STEP 5 and saved in CREDENTIALS_P1_S1.txt in the project folder. Keep that file private.
+
+
+=====================================================================
+STEP 7 (any time) - Run the self-test again
+TOOL:   Laragon Terminal
+FOLDER: C:\Laragon\www\DahiInn
+What it does: proves again that one hotel can never see another, that a property user sees one property only, the rank rule, plan limits, locks and the audit chain. Everything it writes is rolled back.
+
+php artisan Dahiinn:selftest
+
+You should see: many [PASS] lines and at the end "ALL CHECKS PASSED".
+If something fails: copy the "Failed checks" list and send it to me with the word "selftest".
+
+
+=====================================================================
+STEP 8 (optional) - Check the files without installing
+TOOL:   Laragon Terminal
+FOLDER: C:\Laragon\www\DahiInn
+What it does: syntax check of every generated file, the list of route names, missing views. It changes nothing.
+
+php Dahiinn_P1_S1_001_LOCKED.php --check
+
+You should see: "CHECK RESULT: PASS (no problems found)".
+
+
+=====================================================================
+OTHER OPTIONS (only if you need them)
+--no-demo            no demo hotels, only the two platform owners
+--random-passwords   random passwords for every new demo account
+--files-only         write the files only (no Composer, no database)
+--help               list all options
+
+The installer also writes Dahiinn_P1_S1_003_LOCKED.txt in the project folder: the list of every generated file with its locked ID.

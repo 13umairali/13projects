@@ -1,0 +1,13 @@
+Dahiinn P10.S3 ID-0003 LOCKED R2 - manifest of generated files
+Version 10.3, written (UTC) 2026-12-04 07:17:37
+ID-0001  Dahiinn_P10_S3_001_LOCKED.php  -  the installer itself
+
+ID-0004  database/migrations/2026_12_04_100300_create_agent_drafts_table.php  -  Table agent_drafts (drafts waiting for approval)
+ID-0005  app/Services/AgentDraftService.php  -  Service: Assistant drafts (prepare, approve, reject; nothing saved before Approve)
+ID-0006  app/Services/AgentService.php  -  Service: Dahiinn Assistant (chat + analysis + drafts, limits, test mode, Claude API)
+ID-0007  app/Http/Controllers/AgentController.php  -  Controller: Dahiinn Assistant (chat, settings, drafts)
+ID-0008  resources/views/agent/index.blade.php  -  Page: Dahiinn Assistant chat (figures tables and drafts to approve)
+ID-0009  resources/views/agent/drafts.blade.php  -  Page: My drafts
+ID-0010  app/Console/Commands/DahiinnSelftest.php  -  Self-test (10.3 adds group 97)
+
+7 generated files.

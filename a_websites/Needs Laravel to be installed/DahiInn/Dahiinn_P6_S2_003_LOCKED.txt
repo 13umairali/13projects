@@ -1,0 +1,27 @@
+Dahiinn P6.S2 ID-0003 LOCKED R1 - manifest of generated files
+Version 6.2, written (UTC) 2026-11-12 11:41:38
+ID-0001  Dahiinn_P6_S2_001_LOCKED.php  -  the installer itself
+
+ID-0004  database/migrations/2026_11_22_100100_create_dahiinn_network_tables.php  -  Database: new tables for payments, wallet, payout requests, tasks and points; referral and invitation codes
+ID-0005  app/Services/NetworkService.php  -  Service: the rules of referrals, subscription payments, wallet, payouts, tasks and points
+ID-0006  app/Http/Controllers/NetworkController.php  -  Controller: Network & Referrals pages for a hotel owner and a Network Admin
+ID-0007  app/Http/Controllers/Platform/NetworkController.php  -  Controller: Platform Owner pages (payments, referrers, payouts, tasks)
+ID-0008  app/Http/Controllers/ModuleController.php  -  Controller: the Network dashboard shows real counts
+ID-0009  resources/views/network/_tabs.blade.php  -  Part of a page: Network tabs
+ID-0010  resources/views/network/links.blade.php  -  Page: invitation link and code
+ID-0011  resources/views/network/tasks.blade.php  -  Page: tasks and points
+ID-0012  resources/views/network/hotels.blade.php  -  Page: my hotels
+ID-0013  resources/views/network/earnings.blade.php  -  Page: network earnings
+ID-0014  resources/views/network/wallet.blade.php  -  Page: wallet
+ID-0015  resources/views/network/payouts.blade.php  -  Page: payout requests
+ID-0016  resources/views/platform/_nav.blade.php  -  Part of a page: platform tabs (adds Network)
+ID-0017  resources/views/platform/network/_tabs.blade.php  -  Part of a page: platform Network tabs
+ID-0018  resources/views/platform/network/payments.blade.php  -  Page: record subscription payments
+ID-0019  resources/views/platform/network/referrals.blade.php  -  Page: set the referrer and network of a hotel
+ID-0020  resources/views/platform/network/payouts.blade.php  -  Page: pay or reject payout requests
+ID-0021  resources/views/platform/network/tasks.blade.php  -  Page: tasks and awards
+ID-0022  routes/web.php  -  Routes (6.2 adds the Network pages and the platform Network pages)
+ID-0023  app/Support/Modules.php  -  Catalogue (6.2: the six Network features are real screens)
+ID-0024  app/Console/Commands/DahiinnSelftest.php  -  Self-test (6.2 adds groups 64 and 65)
+
+21 generated files.

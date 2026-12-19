@@ -1,0 +1,21 @@
+Dahiinn P3.S3 ID-0003 LOCKED R1 - manifest of generated files
+Version 3.3, written (UTC) 2026-11-06 07:43:01
+ID-0001  Dahiinn_P3_S3_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: Suppliers, Purchase Requests, Purchase Orders, Order Lines, Goods Receipts, Supplier Bills, Supplier Payments
+ID-0005  app/Services/PurchasingService.php  -  Service: requests, orders, approvals, goods receipt into stock, bills (3-way match), payments, supplier portal
+ID-0006  app/Http/Controllers/PurchasingController.php  -  Controller: approvals, order lines and buttons, goods receipt, payments, portal management
+ID-0007  app/Http/Controllers/SupplierPortalController.php  -  Controller: public supplier portal (private link, no login)
+ID-0008  app/Http/Controllers/ModuleController.php  -  Controller: module dashboards (Purchasing facts)
+ID-0009  resources/views/purchasing/approvals.blade.php  -  Page: approvals (requests and orders waiting)
+ID-0010  resources/views/purchasing/receipt.blade.php  -  Page: goods receipt
+ID-0011  resources/views/purchasing/portal.blade.php  -  Page: supplier portal links (management)
+ID-0012  resources/views/purchasing/supplier_portal.blade.php  -  Page: public supplier portal
+ID-0013  resources/views/purchasing/_request.blade.php  -  Partial: request buttons (approve, reject, make order)
+ID-0014  resources/views/purchasing/_order.blade.php  -  Partial: order lines and buttons
+ID-0015  resources/views/purchasing/_bill.blade.php  -  Partial: bill balance and payment form
+ID-0016  routes/web.php  -  Routes (3.3 adds the Purchasing pages and the public supplier page)
+ID-0017  app/Support/Modules.php  -  Catalogue (3.3: the eight Purchasing features are real screens)
+ID-0018  app/Console/Commands/DahiinnSelftest.php  -  Self-test (3.3 adds groups 36 and 37)
+
+15 generated files.

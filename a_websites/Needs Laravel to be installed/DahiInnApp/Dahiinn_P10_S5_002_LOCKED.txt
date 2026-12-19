@@ -1,0 +1,27 @@
+DAHIINN 10.5 - PHONE RECEPTIONIST - GUIDE (R2)
+
+WHAT IT DOES
+The Dahiinn phone receptionist answers a hotel phone line through Twilio. It says clearly that it is an automated assistant and that a written note of the call is kept. It takes messages and booking requests, and puts the caller through to a person when asked or in an emergency. It never confirms a booking, never records audio, and never stores card numbers (digits are removed from what is heard).
+
+WHAT YOU CAN DO NOW (no keys needed)
+1. Open Assistant, then Phone.
+2. Add a phone line (any number such as +15551234567, a label, a hand-over number).
+3. Press Start a test call and type what a caller would say, for example:
+   - I want to leave a message
+   - I would like to book a room
+   - I want to speak to a person
+4. Messages appear under New messages. Press Mark as handled when done.
+5. Open any call to read the written transcript.
+
+LIMITS AND PRIVACY
+- Monthly call limit per line (default 200). Past it, callers go to the hand-over number or hear a polite goodbye.
+- Calls end after 25 turns or 10 minutes.
+- Call notes are deleted after 30 days (changeable per line).
+- Only the owner level and above can add or delete lines; front desk can see messages.
+- The Twilio address checks Twilio's signature before doing anything.
+
+REAL CALLS (step 10.6)
+You will paste into .env: ANTHROPIC_API_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WEBHOOK_BASE (public https address). Then run: php artisan config:clear
+In Twilio, set the number's voice webhook to TWILIO_WEBHOOK_BASE/twilio/voice (HTTP POST).
+
+WITHOUT AN ANTHROPIC KEY the receptionist follows a fixed script; with a key it uses Claude and falls back to the script if Claude does not answer.

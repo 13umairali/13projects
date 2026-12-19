@@ -1,0 +1,22 @@
+Dahiinn P2.S1 ID-0003 LOCKED R2 - manifest of generated files
+Version 2.1, written (UTC) 2026-11-02 09:45:03
+ID-0001  Dahiinn_P2_S1_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/FormSpec.php  -  Form engine: new field type "lookup" (pick from another register), tick-by-default flag
+ID-0005  app/Support/Registers.php  -  Registers: Address Book, Reminders and the six Rooms & Rates registers
+ID-0006  app/Services/RecordService.php  -  Service: register engine (lookups, unique values, delete guard, one-property registers, import mapping)
+ID-0007  app/Services/RateService.php  -  Service: rate calculation and price check
+ID-0008  app/Services/InventoryService.php  -  Service: room inventory by room type and date
+ID-0009  app/Http/Controllers/RoomsController.php  -  Controller: inventory calendar and price check
+ID-0010  app/Http/Controllers/RecordController.php  -  Controller: lists, forms, print, PDF, Excel/CSV, import (hidden registers, delete guard)
+ID-0011  app/Http/Controllers/SyncController.php  -  Controller: single sync endpoint
+ID-0012  app/Http/Controllers/ModuleController.php  -  Controller: module dashboards (Rooms & Rates facts)
+ID-0013  resources/views/rooms/calendar.blade.php  -  Page: inventory calendar
+ID-0014  resources/views/rooms/quote.blade.php  -  Page: price check
+ID-0015  resources/views/engine/_field.blade.php  -  Partial: one form field (lookup and default-ticked boxes)
+ID-0016  resources/views/engine/index.blade.php  -  Page: register list (extra link buttons)
+ID-0017  routes/web.php  -  Routes (2.1 adds the calendar and the price check; hidden registers get no pages)
+ID-0018  app/Support/Modules.php  -  Catalogue (2.1: the seven Rooms & Rates features are real screens)
+ID-0019  app/Console/Commands/DahiinnSelftest.php  -  Self-test (2.1 adds groups 22 and 23)
+
+16 generated files.

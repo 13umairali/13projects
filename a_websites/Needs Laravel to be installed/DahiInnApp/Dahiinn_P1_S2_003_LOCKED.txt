@@ -1,0 +1,53 @@
+Dahiinn P1.S2 ID-0003 LOCKED R1 - manifest of generated files
+Version 1.2, written (UTC) 2026-10-26 05:20:03
+ID-0001  Dahiinn_P1_S2_001_LOCKED.php  -  the installer itself
+ID-0002  Dahiinn_P1_S2_002_LOCKED.txt  -  the command guide
+
+ID-0004  database/migrations/2026_10_24_100100_create_dahiinn_identity_tables.php  -  Migration: login_history, permission_grants, password age and lock columns on users
+ID-0005  app/Support/Screens.php  -  Helper: catalogue of screens and actions (permissions are per screen and action)
+ID-0006  app/Support/ScopeLevel.php  -  Helper: property reach levels (none, this, selected, all)
+ID-0007  app/Support/PermissionDefaults.php  -  Helper: default permissions of every role
+ID-0008  app/Support/PasswordPolicy.php  -  Helper: password rules and temporary password generator
+ID-0009  app/Services/PermissionService.php  -  Service: permission engine (screen, action, property reach, grants per role and per person)
+ID-0010  app/Services/AccessPolicy.php  -  Service: rank rule and property reach for people (who may be seen and changed)
+ID-0011  app/Services/LoginHistoryService.php  -  Service: sign-in history (address, browser, device) and its lists
+ID-0012  app/Services/LoginService.php  -  Service: sign-in decision (throttle, temporary lock, status reason after correct password)
+ID-0013  app/Services/IdentityService.php  -  Service: create user, edit user, reset password, change own password
+ID-0014  app/Http/Middleware/IdleTimeout.php  -  Middleware: sign out after idle time
+ID-0015  app/Http/Middleware/EnforcePasswordChange.php  -  Middleware: forced password change for temporary passwords
+ID-0016  app/Http/Middleware/RequirePermission.php  -  Middleware: section guard (dahiinn.can:screen,action)
+ID-0017  app/Models/User.php  -  Model: User (adds password age, lock, home property and access relations)
+ID-0018  config/dahiinn.php  -  Config: defaults plus sign-in and password rules (version 1.2)
+ID-0019  bootstrap/app.php  -  Bootstrap: registers the Dahiinn middleware aliases (adds idle, password, can)
+ID-0020  app/Http/Controllers/AuthController.php  -  Controller: sign in and sign out with history
+ID-0021  app/Http/Controllers/MyAccountController.php  -  Controller: Account page and password change
+ID-0022  app/Http/Controllers/UserAccessController.php  -  Controller: Users & Access (add, edit, status, reset password, remove, restore)
+ID-0023  app/Http/Controllers/PermissionController.php  -  Controller: Roles & Permissions matrix per role and per person
+ID-0024  app/Http/Controllers/LoginHistoryController.php  -  Controller: sign-in history and CSV export
+ID-0025  app/Http/Controllers/Platform/SignInController.php  -  Controller: platform-wide sign-ins
+ID-0026  app/Http/Controllers/Platform/UserController.php  -  Controller: all logins on the platform (adds password reset)
+ID-0027  app/Http/Controllers/HomeController.php  -  Controller: signed-in home (administration links follow permissions) and property switcher
+ID-0028  app/Http/Controllers/PropertyController.php  -  Controller: Chain & Properties, now guarded by permissions
+ID-0029  app/Http/Controllers/StructureController.php  -  Controller: outlets, departments, stores, now guarded by permissions
+ID-0030  routes/web.php  -  Routes: public, signed-in (with permission guards), platform console
+ID-0031  resources/views/partials/flash.blade.php  -  Partial: success, warning and error messages
+ID-0032  resources/views/layouts/app.blade.php  -  Layout: signed-in shell (Change Password now live)
+ID-0033  resources/views/app/home.blade.php  -  Page: signed-in home with administration links
+ID-0034  resources/views/properties/index.blade.php  -  Page: Chain & Properties (buttons follow permissions)
+ID-0035  resources/views/platform/_nav.blade.php  -  Partial: platform console tabs (adds Sign-ins)
+ID-0036  resources/views/platform/users/index.blade.php  -  Page: platform logins (adds Reset password)
+ID-0037  resources/views/platform/signins/index.blade.php  -  Page: platform sign-ins
+ID-0038  resources/views/account/show.blade.php  -  Page: My Account
+ID-0039  resources/views/account/password.blade.php  -  Page: Change Password
+ID-0040  resources/views/access/users/index.blade.php  -  Page: Users & Access list
+ID-0041  resources/views/access/users/form.blade.php  -  Page: add or edit a person
+ID-0042  resources/views/access/users/created.blade.php  -  Page: temporary password shown once
+ID-0043  resources/views/access/roles/index.blade.php  -  Page: roles list
+ID-0044  resources/views/access/roles/matrix.blade.php  -  Page: permission matrix (role or person)
+ID-0045  resources/views/access/history/index.blade.php  -  Page: sign-in history
+ID-0046  public/css/dahiinn.css  -  Stylesheet: theme tokens plus 1.2 additions (tiles, matrix)
+ID-0047  public/js/dahiinn.js  -  Script: back button, switcher, role fields, copy button
+ID-0048  app/Console/Commands/DahiinnInstall.php  -  Command: Dahiinn:install (adds the identity upgrade step)
+ID-0049  app/Console/Commands/DahiinnSelftest.php  -  Command: Dahiinn:selftest (1.1 checks plus permissions, sign-in, passwords, history, pages)
+
+46 generated files.

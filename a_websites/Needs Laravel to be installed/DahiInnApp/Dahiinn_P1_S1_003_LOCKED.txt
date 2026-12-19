@@ -1,0 +1,86 @@
+Dahiinn P1.S1 ID-0003 LOCKED R1 - manifest of generated files
+Version 1.1, written (UTC) 2026-10-16 04:39:38
+ID-0001  Dahiinn_P1_S1_001_LOCKED.php  -  the installer itself
+
+ID-0002  database/migrations/0001_01_01_000000_create_users_table.php  -  Migration: users (UUID), password reset tokens, sessions
+ID-0003  database/migrations/2026_10_09_100010_create_dahiinn_reference_tables.php  -  Migration: languages, countries, timezones, plans
+ID-0004  database/migrations/2026_10_09_100020_create_dahiinn_tenancy_tables.php  -  Migration: partner networks, hotel accounts, regions, properties, outlets, departments, stores, user property access
+ID-0005  database/migrations/2026_10_09_100030_create_dahiinn_platform_tables.php  -  Migration: subscriptions, settings (with locks), audit log (hash chain), domain events
+ID-0006  config/dahiinn.php  -  Config: default numbers (trial days, referral %, discount, grace days)
+ID-0007  app/Providers/AppServiceProvider.php  -  Provider: registers the TenantContext singleton
+ID-0008  bootstrap/app.php  -  Bootstrap: registers the Dahiinn middleware aliases
+ID-0009  app/Support/TenantContext.php  -  TenantContext: current account, property or "all", allowed property ids
+ID-0010  app/Models/Concerns/BelongsToTenant.php  -  Trait: tenant (hotel account) global scope
+ID-0011  app/Models/Concerns/BelongsToProperty.php  -  Trait: property global scope
+ID-0012  app/Models/Concerns/IsTenantRoot.php  -  Trait: scope for hotel_accounts
+ID-0013  app/Models/Concerns/IsPropertyRoot.php  -  Trait: scope for properties
+ID-0014  app/Models/DahiinnModel.php  -  Base model for all Dahiinn tables
+ID-0015  app/Models/User.php  -  Model: User (login by User ID, rank, scope, status)
+ID-0016  app/Models/Language.php  -  Model: Language (30 seeded)
+ID-0017  app/Models/Country.php  -  Model: Country (currency, time zones, tax starting points)
+ID-0018  app/Models/Plan.php  -  Model: Plan (editable by the Platform Owner)
+ID-0019  app/Models/PartnerNetwork.php  -  Model: PartnerNetwork
+ID-0020  app/Models/HotelAccount.php  -  Model: HotelAccount (the tenant; independent hotel or chain)
+ID-0021  app/Models/Region.php  -  Model: Region / cluster
+ID-0022  app/Models/Property.php  -  Model: Property (one hotel in one city)
+ID-0023  app/Models/Outlet.php  -  Model: Outlet (restaurant, spa, banquet and similar outlets)
+ID-0024  app/Models/Department.php  -  Model: Department (departments)
+ID-0025  app/Models/Store.php  -  Model: Store (stores (main, kitchen, housekeeping, minibar))
+ID-0026  app/Models/Subscription.php  -  Model: Subscription
+ID-0027  app/Models/Setting.php  -  Model: Setting (platform, account, region, property scopes; locks)
+ID-0028  app/Models/AuditLog.php  -  Model: AuditLog (append-only, hash chain)
+ID-0029  app/Models/DomainEvent.php  -  Model: DomainEvent (stored, replayable)
+ID-0030  app/Services/AuditService.php  -  Service: audit log writer and hash-chain verifier
+ID-0031  app/Services/EventService.php  -  Service: domain event store
+ID-0032  app/Services/SettingsResolver.php  -  Service: settings inheritance with locks and source tracking
+ID-0033  app/Services/StatusService.php  -  Service: status actions (activate, deactivate, suspend, block, remove, restore) with rank rule
+ID-0034  app/Services/PlanLimitService.php  -  Service: plan limits (properties, rooms, users)
+ID-0035  app/Http/Middleware/EnsureActiveUser.php  -  Middleware: sign out users whose account, property or hotel is not active
+ID-0036  app/Http/Middleware/ResolveTenantContext.php  -  Middleware: builds the tenant context (account, property switcher) per request
+ID-0037  app/Http/Middleware/PlatformOwnerOnly.php  -  Middleware: platform owner guard
+ID-0038  app/Support/Money.php  -  Helper: money as integer minor units
+ID-0039  app/Support/Roles.php  -  Helper: role catalogue with rank and scope
+ID-0040  app/Support/Shell.php  -  Helper: page header data (hotel name, switcher list, current view)
+ID-0041  app/Http/Controllers/PublicController.php  -  Controller: public front page and registration availability check
+ID-0042  app/Http/Controllers/AuthController.php  -  Controller: sign in and sign out
+ID-0043  app/Http/Controllers/HomeController.php  -  Controller: signed-in home and property switcher
+ID-0044  app/Http/Controllers/PropertyController.php  -  Controller: Chain and Properties (add, edit, status actions, remove, restore)
+ID-0045  app/Http/Controllers/StructureController.php  -  Controller: outlets, departments, stores of a property
+ID-0046  app/Http/Controllers/Platform/PlatformController.php  -  Base controller for the platform console
+ID-0047  app/Http/Controllers/Platform/DashboardController.php  -  Controller: platform dashboard
+ID-0048  app/Http/Controllers/Platform/AccountController.php  -  Controller: hotel accounts in the platform console
+ID-0049  app/Http/Controllers/Platform/PlanController.php  -  Controller: plans (editable by the Platform Owner)
+ID-0050  app/Http/Controllers/Platform/UserController.php  -  Controller: all logins (search, filter, status actions)
+ID-0051  app/Http/Controllers/Platform/ActivityController.php  -  Controller: activity log and audit chain check
+ID-0052  app/Http/Controllers/Platform/SettingsController.php  -  Controller: platform settings (trial days, referral %, discount, front page features)
+ID-0053  routes/web.php  -  Routes: public, signed-in, platform console
+ID-0054  public/css/dahiinn.css  -  Stylesheet: theme tokens (dark and light), shell, forms, tables, public pages
+ID-0055  public/js/dahiinn.js  -  Script: back button, switcher auto-submit, address preview, country autofill
+ID-0056  resources/views/layouts/public.blade.php  -  Layout: public pages
+ID-0057  resources/views/layouts/app.blade.php  -  Layout: signed-in shell (welcome line, property switcher, Change Password / Settings / Logout, Back and Home)
+ID-0058  resources/views/partials/flash.blade.php  -  Partial: success and error messages
+ID-0059  resources/views/public/home.blade.php  -  Page: public front page (key features, plans, Start Trial)
+ID-0060  resources/views/public/register.blade.php  -  Page: registration form with availability check and address preview
+ID-0061  resources/views/auth/login.blade.php  -  Page: sign in
+ID-0062  resources/views/app/home.blade.php  -  Page: signed-in home
+ID-0063  resources/views/properties/index.blade.php  -  Page: properties list with status actions, remove and restore
+ID-0064  resources/views/properties/form.blade.php  -  Page: add and edit a property, with outlets, departments and stores
+ID-0065  resources/views/platform/_nav.blade.php  -  Partial: platform console tabs
+ID-0066  resources/views/platform/dashboard.blade.php  -  Page: platform dashboard
+ID-0067  resources/views/platform/accounts/index.blade.php  -  Page: hotel accounts list
+ID-0068  resources/views/platform/accounts/form.blade.php  -  Page: add and edit a hotel account
+ID-0069  resources/views/platform/accounts/created.blade.php  -  Page: hotel account created (owner login shown once)
+ID-0070  resources/views/platform/accounts/show.blade.php  -  Page: hotel account details, status actions, remove and restore
+ID-0071  resources/views/platform/plans/index.blade.php  -  Page: plans list
+ID-0072  resources/views/platform/plans/form.blade.php  -  Page: add and edit a plan
+ID-0073  resources/views/platform/users/index.blade.php  -  Page: all logins with filters and status actions
+ID-0074  resources/views/platform/activity/index.blade.php  -  Page: platform-wide activity and audit chain check
+ID-0075  resources/views/platform/settings/index.blade.php  -  Page: platform settings (trial days, referral %, discount, address pattern, key features)
+ID-0076  app/Support/SeedData.php  -  Seed data: 31 language rows, countries (all marked verify), 4 plans
+ID-0077  app/Services/ReferenceSeeder.php  -  Seeder: languages, countries, time zones, plans (never overwrites)
+ID-0078  app/Services/DemoSeeder.php  -  Seeder: platform owners and the demo skeleton (networks, chains, hotels, users)
+ID-0079  database/seeders/DatabaseSeeder.php  -  Seeder: database seeder (reference data)
+ID-0080  app/Console/Commands/DahiinnInstall.php  -  Command: Dahiinn:install (reference data, owners, demo skeleton, --check)
+ID-0081  app/Console/Commands/DahiinnSelftest.php  -  Command: Dahiinn:selftest (isolation, switcher, rank rule, limits, settings locks, audit chain, pages)
+
+80 generated files.

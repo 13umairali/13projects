@@ -1,0 +1,2666 @@
+/* ====================================================================== */
+/* PART 2 of 3 - controllers, routes, pages, stylesheet, script (Dahiinn P1.S2) */
+/* ====================================================================== */
+
+function dah_files_web(): void
+{
+    dah_head('Writing controllers, routes, pages, stylesheet and script');
+
+    dah_put('app/Http/Controllers/AuthController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\LoginHistoryService;
+use App\Services\LoginService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * Sign in and sign out. The decision (password, throttle, temporary lock, account status) is in LoginService.
+ * Every outcome is written to the sign-in history. Two-factor sign-in arrives in Phase 7.
+ */
+class AuthController extends Controller
+{
+    public function showLogin()
+    {
+        if (Auth::check()) {
+            return redirect()->route('home');
+        }
+        return view('auth.login');
+    }
+
+    public function login(Request $request, LoginService $login)
+    {
+        $request->validate([
+            'login' => ['required', 'string', 'max:190'],
+            'password' => ['required', 'string', 'max:200'],
+        ]);
+
+        $result = $login->attempt($request, (string) $request->input('login'), (string) $request->input('password'));
+        if (!$result['ok']) {
+            return back()->withInput($request->only('login'))->withErrors(['login' => $result['message']]);
+        }
+
+        $user = $result['user'];
+        Auth::login($user, $request->boolean('remember'));
+        $request->session()->regenerate();
+        $request->session()->put('dahiinn.last_activity', time());
+        $request->session()->put('dahiinn.remembered', $request->boolean('remember'));
+
+        // A person with a temporary password goes straight to the page where he chooses his own.
+        if ($user->must_change_password) {
+            return redirect()->route('account.password')->with('warn', 'Please choose your own password before you continue.');
+        }
+        return redirect()->intended($user->isPlatformOwner() ? route('platform.dashboard') : route('home'));
+    }
+
+    public function logout(Request $request, LoginHistoryService $history)
+    {
+        $user = Auth::user();
+        if ($user) {
+            $history->record('logout', $user, (string) $user->user_code, $request);
+        }
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+        return redirect()->route('public.home');
+    }
+}
+ST_EOF, 'Controller: sign in and sign out with history');
+
+    dah_put('app/Http/Controllers/MyAccountController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Language;
+use App\Services\AuditService;
+use App\Services\IdentityService;
+use App\Services\LoginHistoryService;
+use App\Support\PasswordPolicy;
+use App\Support\Roles;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
+
+/**
+ * The Account page: every signed-in person manages his own profile and password here and nowhere else
+ * (nobody manages himself through the people screens).
+ */
+class MyAccountController extends Controller
+{
+    public function show(LoginHistoryService $history)
+    {
+        $user = Auth::user();
+        return view('account.show', [
+            'user' => $user,
+            'roleLabel' => Roles::label((string) $user->role_key),
+            'languages' => Language::query()->where('is_enabled', true)->orderBy('sort_order')->get(['code', 'name']),
+            'timezones' => \DateTimeZone::listIdentifiers(),
+            'events' => $history->recentFor($user, 15),
+            'eventNames' => LoginHistoryService::EVENTS,
+        ]);
+    }
+
+    public function update(Request $request, AuditService $audit)
+    {
+        $user = Auth::user();
+        $d = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['nullable', 'email', 'max:190', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => ['nullable', 'string', 'max:40', Rule::unique('users', 'phone')->ignore($user->id)],
+            'locale' => ['nullable', 'exists:languages,code'],
+            'timezone' => ['nullable', 'timezone'],
+        ]);
+
+        $user->forceFill([
+            'name' => trim($d['name']),
+            'email' => ($d['email'] ?? null) ?: null,
+            'phone' => ($d['phone'] ?? null) ?: null,
+            'locale' => ($d['locale'] ?? null) ?: $user->locale,
+            'timezone' => ($d['timezone'] ?? null) ?: $user->timezone,
+        ]);
+        $changed = array_keys($user->getDirty());
+        $user->save();
+
+        if ($changed) {
+            $audit->log('user.profile_updated', $user, ['changed' => $changed], $user->hotel_account_id, $user->home_property_id);
+        }
+        return redirect()->route('account.show')->with('ok', 'Your details were saved.');
+    }
+
+    public function passwordForm()
+    {
+        $user = Auth::user();
+        return view('account.password', ['forced' => (bool) $user->must_change_password, 'hint' => PasswordPolicy::hint()]);
+    }
+
+    public function passwordUpdate(Request $request, IdentityService $identity)
+    {
+        $d = $request->validate([
+            'current_password' => ['required', 'string', 'max:200'],
+            'password' => ['required', 'string', 'max:100', 'confirmed'],
+        ]);
+
+        $identity->changeOwnPassword(Auth::user(), $d['current_password'], $d['password'], $request, $request->session()->getId());
+
+        return redirect()->route('home')->with('ok', 'Your password was changed. Your other sign-ins on other devices were ended.');
+    }
+}
+ST_EOF, 'Controller: Account page and password change');
+
+    dah_put('app/Http/Controllers/UserAccessController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use App\Services\AccessPolicy;
+use App\Services\IdentityService;
+use App\Services\PermissionService;
+use App\Services\StatusService;
+use App\Support\Roles;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use InvalidArgumentException;
+use RuntimeException;
+
+/**
+ * Users & Access: the people of one hotel account (or of the hotel workspace a platform owner has opened).
+ * Who is listed, and who may be changed, is decided by AccessPolicy (rank below yours, inside your property reach).
+ */
+class UserAccessController extends Controller
+{
+    public function __construct(
+        private AccessPolicy $policy,
+        private PermissionService $perm,
+        private IdentityService $identity
+    ) {
+    }
+
+    /** Finds one person this actor may act on. Anybody else is "not found", so nothing about other hotels leaks. */
+    private function target(string $id, string $action, bool $withTrashed = false): User
+    {
+        $user = User::withTrashed()->find($id);
+        abort_unless($user && $this->policy->canManageUser(Auth::user(), $user, $action, $withTrashed), 404);
+        return $user;
+    }
+
+    private function hotelRoles(): array
+    {
+        $out = [];
+        foreach (Roles::all() as $key => $def) {
+            if (!in_array($def['scope'], ['platform', 'network'], true)) {
+                $out[$key] = $def['label'];
+            }
+        }
+        return $out;
+    }
+
+    private function formData(string $action, ?User $target = null): array
+    {
+        $actor = Auth::user();
+        $roles = $this->policy->assignableRoles($actor, $action);
+        if ($target && !isset($roles[$target->role_key]) && isset(Roles::all()[$target->role_key])) {
+            $roles[$target->role_key] = Roles::all()[$target->role_key];
+        }
+        $scopes = [];
+        foreach ($roles as $key => $def) {
+            $scopes[$key] = $def['scope'];
+        }
+
+        return [
+            'roles' => $roles,
+            'roleScopes' => $scopes,
+            'properties' => $this->policy->propertyChoices($actor, $action),
+            'selectedIds' => $target ? DB::table('user_property_access')->where('user_id', $target->id)->pluck('property_id')->map(fn ($i) => (string) $i)->all() : [],
+        ];
+    }
+
+    public function index(Request $request)
+    {
+        $actor = Auth::user();
+        $trashed = $request->boolean('trashed') && $this->perm->level($actor, 'users', 'delete') !== 'none';
+        $q = trim((string) $request->query('q', ''));
+        $status = (string) $request->query('status', '');
+        $role = (string) $request->query('role', '');
+
+        $query = $this->policy->visibleUsers($actor, 'users', 'view', $trashed)->with('homeProperty')->withCount('accessProperties as access_count');
+        if ($trashed) {
+            $query->whereNotNull('users.deleted_at');
+        }
+        if ($q !== '') {
+            $query->where(function ($w) use ($q) {
+                $w->where('users.user_code', 'like', '%' . $q . '%')
+                    ->orWhere('users.name', 'like', '%' . $q . '%')
+                    ->orWhere('users.email', 'like', '%' . $q . '%')
+                    ->orWhere('users.phone', 'like', '%' . $q . '%');
+            });
+        }
+        if (in_array($status, StatusService::STATUSES, true)) {
+            $query->where('users.status', $status);
+        }
+        if ($role !== '' && isset(Roles::all()[$role])) {
+            $query->where('users.role_key', $role);
+        }
+
+        $users = $query->orderByDesc('users.rank')->orderBy('users.name')->paginate(25)->withQueryString();
+
+        $can = [
+            'add' => $this->perm->level($actor, 'users', 'add') !== 'none',
+            'edit' => $this->perm->level($actor, 'users', 'edit') !== 'none',
+            'delete' => $this->perm->level($actor, 'users', 'delete') !== 'none',
+        ];
+        $rowCan = [];
+        foreach ($users as $u) {
+            $rowCan[$u->id] = [
+                'edit' => $can['edit'] && !$trashed && $this->policy->canManageUser($actor, $u, 'edit'),
+                'delete' => $can['delete'] && $this->policy->canManageUser($actor, $u, 'delete', $trashed),
+            ];
+        }
+
+        return view('access.users.index', [
+            'users' => $users,
+            'q' => $q,
+            'status' => $status,
+            'role' => $role,
+            'trashed' => $trashed,
+            'roles' => $this->hotelRoles(),
+            'roleDefs' => Roles::all(),
+            'statuses' => StatusService::STATUSES,
+            'can' => $can,
+            'rowCan' => $rowCan,
+        ]);
+    }
+
+    public function create()
+    {
+        return view('access.users.form', $this->formData('add') + ['person' => null]);
+    }
+
+    private function rules(array $roleKeys, ?string $ignoreId, bool $withCode): array
+    {
+        $rules = [
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['nullable', 'email', 'max:190', Rule::unique('users', 'email')->ignore($ignoreId)],
+            'phone' => ['nullable', 'string', 'max:40', Rule::unique('users', 'phone')->ignore($ignoreId)],
+            'role_key' => ['required', Rule::in($roleKeys)],
+            'home_property_id' => ['nullable', 'string', 'max:36'],
+            'property_ids' => ['nullable', 'array'],
+            'property_ids.*' => ['string', 'max:36'],
+        ];
+        if ($withCode) {
+            $rules['user_code'] = ['required', 'regex:/^[A-Za-z0-9._-]{3,40}$/', Rule::unique('users', 'user_code')];
+        }
+        return $rules;
+    }
+
+    public function store(Request $request)
+    {
+        $actor = Auth::user();
+        $roles = $this->policy->assignableRoles($actor, 'add');
+        $d = $request->validate($this->rules(array_keys($roles), null, true), [
+            'user_code.regex' => 'The User ID needs 3 to 40 letters, digits, dots, dashes or underscores.',
+        ]);
+
+        try {
+            [$user, $password] = $this->identity->createUser($actor, $d);
+        } catch (AuthorizationException|InvalidArgumentException|RuntimeException $e) {
+            return back()->withInput()->withErrors(['person' => $e->getMessage()]);
+        }
+
+        return view('access.users.created', [
+            'person' => $user,
+            'password' => $password,
+            'heading' => 'Person created',
+            'backUrl' => route('access.users.index'),
+            'backLabel' => 'Back to Users & Access',
+        ]);
+    }
+
+    public function edit(string $id)
+    {
+        $person = $this->target($id, 'edit');
+        return view('access.users.form', $this->formData('edit', $person) + ['person' => $person]);
+    }
+
+    public function update(Request $request, string $id)
+    {
+        $actor = Auth::user();
+        $person = $this->target($id, 'edit');
+        $roles = $this->formData('edit', $person)['roles'];
+        $d = $request->validate($this->rules(array_keys($roles), (string) $person->id, false));
+
+        try {
+            $changed = $this->identity->updateUser($actor, $person, $d);
+        } catch (AuthorizationException|InvalidArgumentException|RuntimeException $e) {
+            return back()->withInput()->withErrors(['person' => $e->getMessage()]);
+        }
+
+        return redirect()->route('access.users.index')->with('ok', $changed ? 'Saved: ' . $person->name . '.' : 'Nothing was changed.');
+    }
+
+    public function status(Request $request, string $id, StatusService $status)
+    {
+        $person = $this->target($id, 'edit');
+        $d = $request->validate([
+            'status' => ['required', Rule::in(StatusService::STATUSES)],
+            'reason' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        try {
+            $status->change($person, $d['status'], $d['reason'] ?? null, Auth::user());
+        } catch (AuthorizationException $e) {
+            return back()->withErrors(['action' => $e->getMessage()]);
+        }
+        return back()->with('ok', $person->name . ' is now ' . $d['status'] . '.');
+    }
+
+    public function resetPassword(Request $request, string $id)
+    {
+        $person = $this->target($id, 'edit');
+        try {
+            $password = $this->identity->resetPassword(Auth::user(), $person, $request);
+        } catch (AuthorizationException $e) {
+            return back()->withErrors(['action' => $e->getMessage()]);
+        }
+
+        return view('access.users.created', [
+            'person' => $person,
+            'password' => $password,
+            'heading' => 'Password reset',
+            'backUrl' => route('access.users.index'),
+            'backLabel' => 'Back to Users & Access',
+        ]);
+    }
+
+    public function destroy(string $id, StatusService $status)
+    {
+        $person = $this->target($id, 'delete');
+        try {
+            $status->remove($person, Auth::user());
+        } catch (AuthorizationException $e) {
+            return back()->withErrors(['action' => $e->getMessage()]);
+        }
+        return back()->with('ok', $person->name . ' was removed. The login can be restored from the removed list.');
+    }
+
+    public function restore(string $id, StatusService $status)
+    {
+        $person = $this->target($id, 'delete', true);
+        try {
+            $status->restore($person, Auth::user());
+        } catch (AuthorizationException $e) {
+            return back()->withErrors(['action' => $e->getMessage()]);
+        }
+        return back()->with('ok', $person->name . ' was restored.');
+    }
+}
+ST_EOF, 'Controller: Users & Access (add, edit, status, reset password, remove, restore)');
+
+    dah_put('app/Http/Controllers/PermissionController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use App\Services\AccessPolicy;
+use App\Services\AuditService;
+use App\Services\PermissionService;
+use App\Support\Roles;
+use App\Support\ScopeLevel;
+use App\Support\Screens;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Roles & Permissions: the matrix of screens and actions with a property reach, per role and per person.
+ * A person can only tick what he holds himself, and only for people and roles ranked below him.
+ */
+class PermissionController extends Controller
+{
+    public function __construct(private AccessPolicy $policy, private PermissionService $perm)
+    {
+    }
+
+    private function accountId(): string
+    {
+        $id = $this->perm->accountOf(Auth::user());
+        abort_if($id === null, 403, 'Open a hotel workspace first.');
+        return $id;
+    }
+
+    /** The rows of the matrix screen: for every screen, every action with its state and whether this actor may change it. */
+    private function matrix(string $roleKey, ?User $target, string $naturalMax, bool $editable): array
+    {
+        $actor = Auth::user();
+        $accountId = $this->accountId();
+        $rows = [];
+
+        foreach (Screens::all() as $screen => $def) {
+            $cells = [];
+            $shown = null;
+            $widestMine = 'none';
+
+            foreach ($def['actions'] as $action) {
+                $cell = $this->perm->cell($roleKey, $target, $screen, $action, $accountId);
+                $mine = $this->perm->level($actor, $screen, $action);
+                $cur = ScopeLevel::min(ScopeLevel::valid($cell['scope']) ? $cell['scope'] : 'none', $naturalMax);
+
+                $cells[$action] = [
+                    'allowed' => (bool) $cell['allowed'],
+                    'source' => $cell['source'],
+                    'editable' => $editable && $mine !== 'none' && !($cell['allowed'] && ScopeLevel::rank($cur) > ScopeLevel::rank($mine)),
+                ];
+                if ($cell['allowed'] && ($shown === null || ScopeLevel::rank($cur) > ScopeLevel::rank($shown))) {
+                    $shown = $cur;
+                }
+                if (ScopeLevel::rank($mine) > ScopeLevel::rank($widestMine)) {
+                    $widestMine = $mine;
+                }
+            }
+
+            $choices = [];
+            foreach (ScopeLevel::LABELS as $level => $label) {
+                if (ScopeLevel::rank($level) <= ScopeLevel::rank($naturalMax) && ScopeLevel::rank($level) <= ScopeLevel::rank($widestMine)) {
+                    $choices[$level] = $label;
+                }
+            }
+
+            $rows[$screen] = [
+                'label' => $def['label'],
+                'note' => $def['note'],
+                'actions' => $def['actions'],
+                'cells' => $cells,
+                'scope' => ($shown !== null && $shown !== 'none') ? $shown : ($choices ? array_key_last($choices) : $naturalMax),
+                'choices' => $choices,
+            ];
+        }
+        return $rows;
+    }
+
+    /* ---------------- roles ---------------- */
+
+    public function roles()
+    {
+        $actor = Auth::user();
+        $accountId = $this->accountId();
+
+        $counts = DB::table('users')->where('hotel_account_id', $accountId)->whereNull('deleted_at')
+            ->selectRaw('role_key, count(*) as n')->groupBy('role_key')->pluck('n', 'role_key')->all();
+
+        $roles = $this->policy->editableRoles($actor);
+        uasort($roles, fn ($a, $b) => [$b['rank'], $a['label']] <=> [$a['rank'], $b['label']]);
+
+        return view('access.roles.index', [
+            'roles' => $roles,
+            'counts' => $counts,
+            'canEdit' => $this->perm->level($actor, 'roles', 'edit') === 'all',
+            'overrides' => DB::table('permission_grants')->where('hotel_account_id', $accountId)->where('subject_type', 'role')
+                ->selectRaw('subject, count(*) as n')->groupBy('subject')->pluck('n', 'subject')->all(),
+        ]);
+    }
+
+    public function role(string $role)
+    {
+        $actor = Auth::user();
+        abort_unless(isset($this->policy->editableRoles($actor)[$role]), 404);
+        $def = Roles::all()[$role];
+        $canEdit = $this->policy->canEditRole($actor, $role);
+
+        return view('access.roles.matrix', [
+            'title' => $def['label'],
+            'subtitle' => 'Everybody with this role in your hotel account gets these permissions.',
+            'rows' => $this->matrix($role, null, ScopeLevel::forScope($def['scope']), $canEdit),
+            'canEdit' => $canEdit,
+            'formAction' => route('access.roles.update', $role),
+            'resetAction' => route('access.roles.reset', $role),
+            'backUrl' => route('access.roles.index'),
+            'backLabel' => 'All roles',
+        ]);
+    }
+
+    public function updateRole(Request $request, string $role, AuditService $audit)
+    {
+        $actor = Auth::user();
+        abort_unless($this->policy->canEditRole($actor, $role), 403, 'You cannot change this role.');
+        $accountId = $this->accountId();
+
+        try {
+            $n = $this->perm->saveMatrix($actor, $accountId, 'role', $role, (array) $request->input('perm', []));
+        } catch (AuthorizationException $e) {
+            return back()->withErrors(['perm' => $e->getMessage()]);
+        }
+        $audit->log('permission.role_changed', null, ['role' => $role, 'changed' => $n], $accountId, null);
+        return redirect()->route('access.roles.show', $role)->with('ok', $n . ' permission setting(s) changed for this role.');
+    }
+
+    public function resetRole(string $role, AuditService $audit)
+    {
+        $actor = Auth::user();
+        abort_unless($this->policy->canEditRole($actor, $role), 403, 'You cannot change this role.');
+        $accountId = $this->accountId();
+
+        try {
+            $n = $this->perm->resetSubject($actor, $accountId, 'role', $role);
+        } catch (AuthorizationException $e) {
+            return back()->withErrors(['perm' => $e->getMessage()]);
+        }
+        $audit->log('permission.role_reset', null, ['role' => $role, 'removed' => $n], $accountId, null);
+        return redirect()->route('access.roles.show', $role)->with('ok', 'The role is back to its standard permissions.');
+    }
+
+    /* ---------------- one person ---------------- */
+
+    private function person(string $id): User
+    {
+        $person = User::query()->find($id);
+        abort_unless($person && $this->policy->canManageUser(Auth::user(), $person, 'edit'), 404);
+        return $person;
+    }
+
+    public function user(string $id)
+    {
+        $person = $this->person($id);
+
+        return view('access.roles.matrix', [
+            'title' => 'Personal permissions: ' . $person->name,
+            'subtitle' => 'Role: ' . Roles::label((string) $person->role_key) . '. Ticks here are added to, or taken away from, what the role gives. "from role" means nothing was changed for this person.',
+            'rows' => $this->matrix((string) $person->role_key, $person, $this->perm->userMax($person), true),
+            'canEdit' => true,
+            'formAction' => route('access.users.permissions.update', $person->id),
+            'resetAction' => route('access.users.permissions.reset', $person->id),
+            'backUrl' => route('access.users.index'),
+            'backLabel' => 'Back to Users & Access',
+        ]);
+    }
+
+    public function updateUser(Request $request, string $id, AuditService $audit)
+    {
+        $person = $this->person($id);
+        $accountId = $this->accountId();
+
+        try {
+            $n = $this->perm->saveMatrix(Auth::user(), $accountId, 'user', (string) $person->id, (array) $request->input('perm', []));
+        } catch (AuthorizationException $e) {
+            return back()->withErrors(['perm' => $e->getMessage()]);
+        }
+        $audit->log('permission.user_changed', $person, ['changed' => $n], $accountId, $person->home_property_id);
+        return redirect()->route('access.users.permissions', $person->id)->with('ok', $n . ' permission setting(s) changed for ' . $person->name . '.');
+    }
+
+    public function resetUser(string $id, AuditService $audit)
+    {
+        $person = $this->person($id);
+        $accountId = $this->accountId();
+
+        try {
+            $n = $this->perm->resetSubject(Auth::user(), $accountId, 'user', (string) $person->id);
+        } catch (AuthorizationException $e) {
+            return back()->withErrors(['perm' => $e->getMessage()]);
+        }
+        $audit->log('permission.user_reset', $person, ['removed' => $n], $accountId, $person->home_property_id);
+        return redirect()->route('access.users.permissions', $person->id)->with('ok', $person->name . ' now has exactly the permissions of the role.');
+    }
+}
+ST_EOF, 'Controller: Roles & Permissions matrix per role and per person');
+
+    dah_put('app/Http/Controllers/LoginHistoryController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\LoginHistoryService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** Sign-in history of the people a manager may see: time (UTC), event, network address, browser and device. */
+class LoginHistoryController extends Controller
+{
+    private function filters(Request $request): array
+    {
+        return [
+            'q' => (string) $request->query('q', ''),
+            'event' => (string) $request->query('event', ''),
+            'from' => (string) $request->query('from', ''),
+            'to' => (string) $request->query('to', ''),
+        ];
+    }
+
+    public function index(Request $request, LoginHistoryService $history)
+    {
+        $f = $this->filters($request);
+        $rows = $history->listFor(Auth::user(), $f)->paginate(30)->withQueryString();
+
+        return view('access.history.index', ['rows' => $rows, 'f' => $f, 'events' => LoginHistoryService::EVENTS]);
+    }
+
+    /** CSV download (the newest 5000 rows that match the filters). */
+    public function export(Request $request, LoginHistoryService $history)
+    {
+        $f = $this->filters($request);
+        $rows = $history->listFor(Auth::user(), $f)->limit(5000)->get();
+
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Time (UTC)', 'User ID', 'Name', 'Event', 'Reason', 'IP address', 'Browser', 'System', 'Device']);
+            foreach ($rows as $r) {
+                fputcsv($out, [$r->created_at, $r->user_code, $r->user_name, $r->event, $r->reason, $r->ip, $r->browser, $r->os, $r->device]);
+            }
+            fclose($out);
+        }, 'sign-in-history-' . gmdate('Ymd-His') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+}
+ST_EOF, 'Controller: sign-in history and CSV export');
+
+    dah_put('app/Http/Controllers/Platform/SignInController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers\Platform;
+
+use App\Services\LoginHistoryService;
+use Illuminate\Http\Request;
+
+/** Every sign-in and failed attempt on the platform, newest first (platform owners only). */
+class SignInController extends PlatformController
+{
+    public function index(Request $request, LoginHistoryService $history)
+    {
+        $f = [
+            'q' => (string) $request->query('q', ''),
+            'event' => (string) $request->query('event', ''),
+            'from' => (string) $request->query('from', ''),
+            'to' => (string) $request->query('to', ''),
+        ];
+        $rows = $history->listAll($f)->paginate(40)->withQueryString();
+
+        return view('platform.signins.index', ['rows' => $rows, 'f' => $f, 'events' => LoginHistoryService::EVENTS]);
+    }
+}
+ST_EOF, 'Controller: platform-wide sign-ins');
+
+    dah_put('app/Http/Controllers/Platform/UserController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers\Platform;
+
+use App\Models\User;
+use App\Services\IdentityService;
+use App\Services\StatusService;
+use App\Support\Roles;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+/** All logins on the platform: search, filter, status actions, remove, restore. Rank rule is enforced by StatusService. */
+class UserController extends PlatformController
+{
+    public function index(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        $status = (string) $request->query('status', '');
+        $role = (string) $request->query('role', '');
+        $trashed = $request->boolean('trashed');
+
+        // A plain query for display: it joins hotel and property names without any tenant scope.
+        $query = DB::table('users as u')
+            ->leftJoin('hotel_accounts as a', 'a.id', '=', 'u.hotel_account_id')
+            ->leftJoin('properties as p', 'p.id', '=', 'u.home_property_id')
+            ->select('u.id', 'u.user_code', 'u.name', 'u.email', 'u.phone', 'u.role_key', 'u.rank', 'u.status', 'u.status_reason',
+                'u.last_login_at', 'u.deleted_at', 'a.name as account_name', 'p.name as property_name');
+
+        $trashed ? $query->whereNotNull('u.deleted_at') : $query->whereNull('u.deleted_at');
+
+        if ($q !== '') {
+            $query->where(function ($w) use ($q) {
+                $w->where('u.user_code', 'like', '%' . $q . '%')
+                    ->orWhere('u.name', 'like', '%' . $q . '%')
+                    ->orWhere('u.email', 'like', '%' . $q . '%')
+                    ->orWhere('u.phone', 'like', '%' . $q . '%')
+                    ->orWhere('a.name', 'like', '%' . $q . '%');
+            });
+        }
+        if (in_array($status, StatusService::STATUSES, true)) {
+            $query->where('u.status', $status);
+        }
+        if ($role !== '' && isset(Roles::all()[$role])) {
+            $query->where('u.role_key', $role);
+        }
+
+        $users = $query->orderByDesc('u.rank')->orderBy('u.name')->paginate(25)->withQueryString();
+
+        return view('platform.users.index', [
+            'users' => $users,
+            'q' => $q,
+            'status' => $status,
+            'role' => $role,
+            'trashed' => $trashed,
+            'roles' => Roles::all(),
+            'statuses' => StatusService::STATUSES,
+        ]);
+    }
+
+    private function act(string $id, callable $do, string $message)
+    {
+        try {
+            $user = User::withTrashed()->findOrFail($id);
+            $do($user);
+        } catch (AuthorizationException $e) {
+            return back()->withErrors(['action' => $e->getMessage()]);
+        }
+        return back()->with('ok', $message);
+    }
+
+    public function status(Request $request, string $id, StatusService $status)
+    {
+        $d = $request->validate([
+            'status' => ['required', Rule::in(StatusService::STATUSES)],
+            'reason' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        return $this->act($id, fn (User $u) => $status->change($u, $d['status'], $d['reason'] ?? null, Auth::user()), 'The login is now ' . $d['status'] . '.');
+    }
+
+    /** A new temporary password for a login ranked below the signed-in owner. The person must change it at the next sign-in. */
+    public function reset(Request $request, string $id, IdentityService $identity)
+    {
+        $user = User::query()->findOrFail($id);
+        try {
+            $password = $identity->forceReset(Auth::user(), $user, $request);
+        } catch (AuthorizationException $e) {
+            return back()->withErrors(['action' => $e->getMessage()]);
+        }
+
+        return view('access.users.created', [
+            'person' => $user,
+            'password' => $password,
+            'heading' => 'Password reset',
+            'backUrl' => route('platform.users.index'),
+            'backLabel' => 'Back to logins',
+        ]);
+    }
+
+    public function destroy(string $id, StatusService $status)
+    {
+        return $this->act($id, fn (User $u) => $status->remove($u, Auth::user()), 'The login was removed. It can be restored from the removed list.');
+    }
+
+    public function restore(string $id, StatusService $status)
+    {
+        return $this->act($id, fn (User $u) => $status->restore($u, Auth::user()), 'The login was restored.');
+    }
+}
+ST_EOF, 'Controller: all logins on the platform (adds password reset)');
+
+    dah_put('app/Http/Controllers/HomeController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\HotelAccount;
+use App\Models\Property;
+use App\Services\PermissionService;
+use App\Services\PlanLimitService;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** The signed-in start page (links follow the permissions) and the property switcher. The Home tile grid arrives in 1.3. */
+class HomeController extends Controller
+{
+    public function index()
+    {
+        $user = Auth::user();
+        $ctx = app(TenantContext::class);
+
+        if ($user->isPlatformOwner() && !$ctx->isWorkspace()) {
+            return redirect()->route('platform.dashboard');
+        }
+
+        $account = $ctx->accountId() ? HotelAccount::query()->with('plan')->find($ctx->accountId()) : null;
+        $properties = Property::query()->orderBy('name')->get();
+
+        $usage = null;
+        $limits = null;
+        if ($account) {
+            $svc = app(PlanLimitService::class);
+            $usage = $svc->usage((string) $account->id);
+            $limits = $svc->limits((string) $account->id);
+        }
+
+        // The administration links follow the permissions of the person (the module tiles arrive in sub-phase 1.3).
+        $perm = app(PermissionService::class);
+        $links = [['route' => 'account.show', 'label' => 'My Account', 'text' => 'Your details, language, time zone and password']];
+        foreach ([
+            ['properties', 'properties.index', 'Chain & Properties', 'Hotels of the chain: add, edit, status, structure'],
+            ['users', 'access.users.index', 'Users & Access', 'People, roles, status and passwords'],
+            ['roles', 'access.roles.index', 'Roles & Permissions', 'Who may do what, and on which properties'],
+            ['login_history', 'access.history.index', 'Sign-in history', 'Who signed in, from where and on which device'],
+        ] as [$screen, $route, $label, $text]) {
+            if ($ctx->accountId() !== null && $perm->can($user, $screen, 'view')) {
+                $links[] = ['route' => $route, 'label' => $label, 'text' => $text];
+            }
+        }
+
+        return view('app.home', compact('account', 'properties', 'usage', 'limits', 'links'));
+    }
+
+    /** Property switcher. The choice is checked against the allowed properties and kept in the session. */
+    public function switchProperty(Request $request)
+    {
+        $value = (string) $request->input('property', 'all');
+        if ($value === '') {
+            $value = 'all';
+        }
+
+        $ctx = app(TenantContext::class);
+        if (!$ctx->switchProperty($value)) {
+            abort(403, 'You cannot use that property.');
+        }
+
+        $request->session()->put('dahiinn.property', $value);
+        return back();
+    }
+}
+ST_EOF, 'Controller: signed-in home (administration links follow permissions) and property switcher');
+
+    dah_put('app/Http/Controllers/PropertyController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Country;
+use App\Models\Language;
+use App\Models\Property;
+use App\Models\Region;
+use App\Services\AuditService;
+use App\Services\EventService;
+use App\Services\PermissionService;
+use App\Services\PlanLimitService;
+use App\Services\StatusService;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+/** Chain and Properties: add, edit, activate, deactivate, suspend, block, remove and restore a property. Guarded by the permissions (screen "properties"). */
+class PropertyController extends Controller
+{
+    /**
+     * Permission check for the Chain & Properties screen: the person needs the action "properties.<action>", inside the
+     * property reach of that permission. Adding a property needs the widest reach (a new property belongs to the whole chain).
+     * A platform owner needs a hotel workspace first.
+     */
+    private function authorizeManage(string $action = 'view', ?string $propertyId = null): TenantContext
+    {
+        $user = Auth::user();
+        $ctx = app(TenantContext::class);
+        abort_unless($user, 403);
+        abort_if($ctx->accountId() === null, 403, 'Open a hotel workspace first.');
+
+        $perm = app(PermissionService::class);
+        $level = $perm->level($user, 'properties', $action);
+        abort_if($level === 'none', 403, 'You do not have permission for this.');
+        if ($action === 'add') {
+            abort_unless($level === 'all', 403, 'Adding a property needs permission for all properties of the chain.');
+        }
+        if ($propertyId !== null) {
+            abort_unless($perm->allowsProperty($user, 'properties', $action, $propertyId), 403, 'This property is outside your permission.');
+        }
+        return $ctx;
+    }
+
+    /** What the screen may show as buttons. The server checks again on every request. */
+    private function abilities(): array
+    {
+        $perm = app(PermissionService::class);
+        $user = Auth::user();
+        return [
+            'add' => $perm->level($user, 'properties', 'add') === 'all',
+            'edit' => $perm->level($user, 'properties', 'edit') !== 'none',
+            'approve' => $perm->level($user, 'properties', 'approve') !== 'none',
+            'delete' => $perm->level($user, 'properties', 'delete') !== 'none',
+        ];
+    }
+
+    private function rules(string $accountId, ?string $ignoreId): array
+    {
+        return [
+            'code' => ['required', 'alpha_dash', 'max:30', Rule::unique('properties', 'code')->where('hotel_account_id', $accountId)->ignore($ignoreId)],
+            'name' => ['required', 'string', 'max:120'],
+            'region' => ['nullable', 'string', 'max:80'],
+            'country_code' => ['required', 'exists:countries,code'],
+            'city' => ['required', 'string', 'max:80'],
+            'state' => ['nullable', 'string', 'max:80'],
+            'postal_code' => ['nullable', 'string', 'max:20'],
+            'address_line1' => ['required', 'string', 'max:160'],
+            'address_line2' => ['nullable', 'string', 'max:160'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'email' => ['nullable', 'email', 'max:190'],
+            'currency_code' => ['required', 'alpha', 'size:3'],
+            'timezone' => ['required', 'timezone'],
+            'language' => ['required', 'exists:languages,code'],
+            'tax_country' => ['nullable', 'exists:countries,code'],
+            'star_rating' => ['nullable', 'integer', 'between:1,5'],
+            'declared_rooms' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            'monogram' => ['nullable', 'string', 'max:4'],
+        ];
+    }
+
+    private function formData(): array
+    {
+        return [
+            'countries' => Country::query()->orderBy('name')->get(['code', 'name', 'currency_code', 'default_timezone']),
+            'languages' => Language::query()->where('is_enabled', true)->orderBy('sort_order')->get(['code', 'name']),
+            'timezones' => \DateTimeZone::listIdentifiers(),
+        ];
+    }
+
+    private function regionId(string $accountId, ?string $name): ?string
+    {
+        $name = trim((string) $name);
+        if ($name === '') {
+            return null;
+        }
+        $code = Str::limit(Str::slug($name), 30, '');
+        $region = Region::query()->firstOrCreate(
+            ['hotel_account_id' => $accountId, 'code' => $code],
+            ['name' => $name]
+        );
+        return (string) $region->id;
+    }
+
+    /**
+     * Finds one property of this account for a management screen. Done here, not by route-model binding:
+     * binding runs before the tenant context exists (it would find nothing), and the property switcher must
+     * not hide the other properties of the chain from the Chain & Properties screen.
+     */
+    private function managed(string $id): Property
+    {
+        $ctx = app(TenantContext::class);
+        return $ctx->runCombined(fn () => Property::query()->findOrFail($id));
+    }
+
+    public function index()
+    {
+        $ctx = $this->authorizeManage('view');
+        $perm = app(PermissionService::class);
+        $visible = $perm->propertyIds(Auth::user(), 'properties', 'view');
+
+        $properties = $ctx->runCombined(fn () => Property::query()->with('region')->whereIn('id', $visible)->orderBy('name')->get());
+        $removed = $perm->level(Auth::user(), 'properties', 'delete') === 'all'
+            ? Property::withoutGlobalScopes()->onlyTrashed()->where('hotel_account_id', $ctx->accountId())->orderBy('name')->get()
+            : collect();
+
+        $svc = app(PlanLimitService::class);
+        $usage = $svc->usage((string) $ctx->accountId());
+        $limits = $svc->limits((string) $ctx->accountId());
+
+        return view('properties.index', [
+            'properties' => $properties,
+            'removed' => $removed,
+            'usage' => $usage,
+            'limits' => $limits,
+            'statuses' => StatusService::STATUSES,
+            'can' => $this->abilities(),
+        ]);
+    }
+
+    public function create()
+    {
+        $this->authorizeManage('add');
+        return view('properties.form', $this->formData() + ['property' => null, 'regionName' => '']);
+    }
+
+    public function store(Request $request, PlanLimitService $limits, AuditService $audit, EventService $events)
+    {
+        $ctx = $this->authorizeManage('add');
+        $accountId = (string) $ctx->accountId();
+        $d = $request->validate($this->rules($accountId, null));
+
+        try {
+            $limits->assertCanAddProperty($accountId);
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->withErrors(['plan' => $e->getMessage()]);
+        }
+
+        $property = Property::create([
+            'hotel_account_id' => $accountId,
+            'region_id' => $this->regionId($accountId, $d['region'] ?? null),
+            'code' => strtoupper($d['code']),
+            'name' => $d['name'],
+            'status' => 'active',
+            'country_code' => $d['country_code'],
+            'city' => $d['city'],
+            'state' => $d['state'] ?? null,
+            'postal_code' => $d['postal_code'] ?? null,
+            'address_line1' => $d['address_line1'],
+            'address_line2' => $d['address_line2'] ?? null,
+            'phone' => $d['phone'] ?? null,
+            'email' => $d['email'] ?? null,
+            'currency_code' => strtoupper($d['currency_code']),
+            'timezone' => $d['timezone'],
+            'language' => $d['language'],
+            'tax_country' => $d['tax_country'] ?? $d['country_code'],
+            'star_rating' => $d['star_rating'] ?? null,
+            'declared_rooms' => (int) ($d['declared_rooms'] ?? 0),
+            'monogram' => ($d['monogram'] ?? null) ?: null,
+            'activated_at' => now()->utc(),
+        ]);
+
+        $audit->log('property.added', $property, ['name' => $property->name], $accountId, (string) $property->id);
+        $events->record('property.added', ['id' => (string) $property->id, 'name' => $property->name], $accountId, (string) $property->id);
+
+        return redirect()->route('properties.index')->with('ok', 'Property "' . $property->name . '" was added. It appears in the property switcher from your next click.');
+    }
+
+    public function edit(string $property)
+    {
+        $ctx = $this->authorizeManage('edit', $property);
+        $property = $this->managed($property);
+
+        // Outlets, departments and stores are property-scoped too: read them in the combined view.
+        $extra = $ctx->runCombined(fn () => [
+            'regionName' => $property->region ? $property->region->name : '',
+            'outlets' => $property->outlets()->orderBy('name')->get(),
+            'departments' => $property->departments()->orderBy('name')->get(),
+            'stores' => $property->stores()->orderBy('name')->get(),
+        ]);
+
+        return view('properties.form', $this->formData() + ['property' => $property] + $extra);
+    }
+
+    public function update(Request $request, string $property, AuditService $audit)
+    {
+        $ctx = $this->authorizeManage('edit', $property);
+        $accountId = (string) $ctx->accountId();
+        $d = $request->validate($this->rules($accountId, $property));   // $property is the id here
+        $property = $this->managed($property);
+
+        $property->update([
+            'region_id' => $this->regionId($accountId, $d['region'] ?? null),
+            'code' => strtoupper($d['code']),
+            'name' => $d['name'],
+            'country_code' => $d['country_code'],
+            'city' => $d['city'],
+            'state' => $d['state'] ?? null,
+            'postal_code' => $d['postal_code'] ?? null,
+            'address_line1' => $d['address_line1'],
+            'address_line2' => $d['address_line2'] ?? null,
+            'phone' => $d['phone'] ?? null,
+            'email' => $d['email'] ?? null,
+            'currency_code' => strtoupper($d['currency_code']),
+            'timezone' => $d['timezone'],
+            'language' => $d['language'],
+            'tax_country' => $d['tax_country'] ?? $d['country_code'],
+            'star_rating' => $d['star_rating'] ?? null,
+            'declared_rooms' => (int) ($d['declared_rooms'] ?? 0),
+            'monogram' => ($d['monogram'] ?? null) ?: null,
+        ]);
+
+        $audit->log('property.updated', $property, ['changed' => array_keys($property->getChanges())], $accountId, (string) $property->id);
+
+        return redirect()->route('properties.index')->with('ok', 'Property "' . $property->name . '" was saved.');
+    }
+
+    public function status(Request $request, string $property, StatusService $status)
+    {
+        $this->authorizeManage('approve', $property);
+        $d = $request->validate([
+            'status' => ['required', Rule::in(StatusService::STATUSES)],
+            'reason' => ['nullable', 'string', 'max:200'],
+        ]);
+        $property = $this->managed($property);
+
+        $status->change($property, $d['status'], $d['reason'] ?? null, Auth::user());
+
+        return back()->with('ok', '"' . $property->name . '" is now ' . $d['status'] . '.');
+    }
+
+    public function destroy(string $property, StatusService $status)
+    {
+        $this->authorizeManage('delete', $property);
+        $property = $this->managed($property);
+        $status->remove($property, Auth::user());
+        return back()->with('ok', '"' . $property->name . '" was removed. You can restore it from the list of removed properties.');
+    }
+
+    public function restore(string $id, StatusService $status)
+    {
+        $ctx = $this->authorizeManage('delete');
+        abort_unless(app(PermissionService::class)->level(Auth::user(), 'properties', 'delete') === 'all', 403, 'Restoring needs permission for all properties.');
+        $property = Property::withoutGlobalScopes()->onlyTrashed()
+            ->where('hotel_account_id', $ctx->accountId())->findOrFail($id);
+        $status->restore($property, Auth::user());
+        return back()->with('ok', '"' . $property->name . '" was restored.');
+    }
+}
+ST_EOF, 'Controller: Chain & Properties, now guarded by permissions');
+
+    dah_put('app/Http/Controllers/StructureController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Department;
+use App\Models\Outlet;
+use App\Models\Property;
+use App\Models\Store;
+use App\Services\AuditService;
+use App\Services\PermissionService;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** Outlets (restaurant, spa ...), departments and stores of one property. Simple lists with add and remove. */
+class StructureController extends Controller
+{
+    private const TYPES = [
+        'outlets' => [Outlet::class, 'outlet_type', 'Outlet'],
+        'departments' => [Department::class, 'department_type', 'Department'],
+        'stores' => [Store::class, 'store_type', 'Store'],
+    ];
+
+    private function config(string $type): array
+    {
+        abort_unless(isset(self::TYPES[$type]), 404);
+        abort_unless(app(PermissionService::class)->level(Auth::user(), 'properties', 'edit') !== 'none', 403, 'You do not have permission to change the structure of a property.');
+        return self::TYPES[$type];
+    }
+
+    public function store(Request $request, string $property, string $type, AuditService $audit)
+    {
+        [$class, $typeColumn, $label] = $this->config($type);
+
+        // Looked up here, not by route-model binding (binding runs before the tenant context exists), and in the
+        // combined view so that the property switcher does not hide the property being edited.
+        $property = app(TenantContext::class)->runCombined(fn () => Property::query()->findOrFail($property));
+        abort_unless(app(PermissionService::class)->allowsProperty(Auth::user(), 'properties', 'edit', (string) $property->id), 403, 'This property is outside your permission.');
+
+        $d = $request->validate([
+            'code' => ['required', 'alpha_dash', 'max:30'],
+            'name' => ['required', 'string', 'max:100'],
+            'kind' => ['nullable', 'string', 'max:30'],
+        ]);
+        $code = strtoupper($d['code']);
+
+        $exists = $class::query()->withoutGlobalScopes()->where('property_id', $property->id)->where('code', $code)->exists();
+        if ($exists) {
+            return back()->withInput()->withErrors(['code' => 'This code is already used in this property.']);
+        }
+
+        $row = $class::create([
+            'hotel_account_id' => $property->hotel_account_id,
+            'property_id' => $property->id,
+            'code' => $code,
+            'name' => $d['name'],
+            $typeColumn => ($d['kind'] ?? null) ?: 'other',
+            'status' => 'active',
+        ]);
+
+        $audit->log(strtolower($label) . '.added', $row, ['name' => $row->name], (string) $property->hotel_account_id, (string) $property->id);
+
+        return back()->with('ok', $label . ' "' . $row->name . '" was added.');
+    }
+
+    public function destroy(string $type, string $id, AuditService $audit)
+    {
+        [$class, , $label] = $this->config($type);
+
+        // The global scopes still decide what this user may reach; the combined view only lifts the switcher's narrowing.
+        $row = app(TenantContext::class)->runCombined(fn () => $class::query()->findOrFail($id));
+        abort_unless(app(PermissionService::class)->allowsProperty(Auth::user(), 'properties', 'edit', (string) $row->property_id), 403, 'This property is outside your permission.');
+        $name = $row->name;
+        $accountId = (string) $row->hotel_account_id;
+        $propertyId = (string) $row->property_id;
+        $row->delete();
+
+        $audit->log(strtolower($label) . '.removed', $row, ['name' => $name], $accountId, $propertyId);
+
+        return back()->with('ok', $label . ' "' . $name . '" was removed.');
+    }
+}
+ST_EOF, 'Controller: outlets, departments, stores, now guarded by permissions');
+
+    dah_put('routes/web.php', <<<'ST_EOF'
+<?php
+
+use App\Http\Controllers\MyAccountController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Platform\AccountController;
+use App\Http\Controllers\Platform\ActivityController;
+use App\Http\Controllers\Platform\DashboardController;
+use App\Http\Controllers\LoginHistoryController;
+use App\Http\Controllers\PermissionController;
+use App\Http\Controllers\Platform\PlanController;
+use App\Http\Controllers\Platform\SettingsController;
+use App\Http\Controllers\Platform\SignInController;
+use App\Http\Controllers\Platform\UserController;
+use App\Http\Controllers\PropertyController;
+use App\Http\Controllers\PublicController;
+use App\Http\Controllers\StructureController;
+use App\Http\Controllers\UserAccessController;
+use Illuminate\Support\Facades\Route;
+
+// Ids in the address are UUIDs.
+Route::pattern('id', '[0-9a-fA-F\-]{36}');
+
+// ---- Public: front page, registration availability check, sign in -------------------------------------------
+Route::get('/', [PublicController::class, 'home'])->name('public.home');
+Route::get('/register', [PublicController::class, 'registerForm'])->name('public.register');
+Route::post('/register/check', [PublicController::class, 'registerCheck'])->middleware('throttle:20,1')->name('public.register.check');
+
+Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
+
+// ---- Signed in: idle timeout, forced password change, tenant context, then the permission of each screen ---------
+Route::middleware(['auth', 'dahiinn.active', 'dahiinn.idle', 'dahiinn.context', 'dahiinn.password'])->group(function () {
+    Route::get('/home', [HomeController::class, 'index'])->name('home');
+    Route::post('/switch-property', [HomeController::class, 'switchProperty'])->name('property.switch');
+
+    // Your own account: every signed-in person, no permission needed (nobody manages himself anywhere else).
+    Route::get('/account', [MyAccountController::class, 'show'])->name('account.show');
+    Route::put('/account', [MyAccountController::class, 'update'])->name('account.update');
+    Route::get('/account/password', [MyAccountController::class, 'passwordForm'])->name('account.password');
+    Route::put('/account/password', [MyAccountController::class, 'passwordUpdate'])->name('account.password.update');
+
+    // Chain & Properties
+    Route::middleware('dahiinn.can:properties,view')->group(function () {
+        Route::get('/properties', [PropertyController::class, 'index'])->name('properties.index');
+    });
+    Route::middleware('dahiinn.can:properties,add')->group(function () {
+        Route::get('/properties/create', [PropertyController::class, 'create'])->name('properties.create');
+        Route::post('/properties', [PropertyController::class, 'store'])->name('properties.store');
+    });
+    Route::middleware('dahiinn.can:properties,edit')->group(function () {
+        Route::get('/properties/{property}/edit', [PropertyController::class, 'edit'])->name('properties.edit');
+        Route::put('/properties/{property}', [PropertyController::class, 'update'])->name('properties.update');
+        Route::post('/properties/{property}/structure/{type}', [StructureController::class, 'store'])
+            ->where('type', 'outlets|departments|stores')->name('structure.store');
+        Route::delete('/structure/{type}/{id}', [StructureController::class, 'destroy'])
+            ->where('type', 'outlets|departments|stores')->name('structure.destroy');
+    });
+    Route::post('/properties/{property}/status', [PropertyController::class, 'status'])->middleware('dahiinn.can:properties,approve')->name('properties.status');
+    Route::middleware('dahiinn.can:properties,delete')->group(function () {
+        Route::delete('/properties/{property}', [PropertyController::class, 'destroy'])->name('properties.destroy');
+        Route::post('/properties/{id}/restore', [PropertyController::class, 'restore'])->name('properties.restore');
+    });
+
+    // Users & Access
+    Route::get('/access/users', [UserAccessController::class, 'index'])->middleware('dahiinn.can:users,view')->name('access.users.index');
+    Route::middleware('dahiinn.can:users,add')->group(function () {
+        Route::get('/access/users/create', [UserAccessController::class, 'create'])->name('access.users.create');
+        Route::post('/access/users', [UserAccessController::class, 'store'])->name('access.users.store');
+    });
+    Route::middleware('dahiinn.can:users,edit')->group(function () {
+        Route::get('/access/users/{id}/edit', [UserAccessController::class, 'edit'])->name('access.users.edit');
+        Route::put('/access/users/{id}', [UserAccessController::class, 'update'])->name('access.users.update');
+        Route::post('/access/users/{id}/status', [UserAccessController::class, 'status'])->name('access.users.status');
+        Route::post('/access/users/{id}/reset-password', [UserAccessController::class, 'resetPassword'])->name('access.users.reset');
+        Route::get('/access/users/{id}/permissions', [PermissionController::class, 'user'])->name('access.users.permissions');
+        Route::put('/access/users/{id}/permissions', [PermissionController::class, 'updateUser'])->name('access.users.permissions.update');
+        Route::post('/access/users/{id}/permissions/reset', [PermissionController::class, 'resetUser'])->name('access.users.permissions.reset');
+    });
+    Route::middleware('dahiinn.can:users,delete')->group(function () {
+        Route::delete('/access/users/{id}', [UserAccessController::class, 'destroy'])->name('access.users.destroy');
+        Route::post('/access/users/{id}/restore', [UserAccessController::class, 'restore'])->name('access.users.restore');
+    });
+
+    // Roles & Permissions
+    Route::middleware('dahiinn.can:roles,view')->group(function () {
+        Route::get('/access/roles', [PermissionController::class, 'roles'])->name('access.roles.index');
+        Route::get('/access/roles/{role}', [PermissionController::class, 'role'])->where('role', '[a-z_]+')->name('access.roles.show');
+    });
+    Route::middleware('dahiinn.can:roles,edit')->group(function () {
+        Route::put('/access/roles/{role}', [PermissionController::class, 'updateRole'])->where('role', '[a-z_]+')->name('access.roles.update');
+        Route::post('/access/roles/{role}/reset', [PermissionController::class, 'resetRole'])->where('role', '[a-z_]+')->name('access.roles.reset');
+    });
+
+    // Sign-in history
+    Route::get('/access/history', [LoginHistoryController::class, 'index'])->middleware('dahiinn.can:login_history,view')->name('access.history.index');
+    Route::get('/access/history/export', [LoginHistoryController::class, 'export'])->middleware('dahiinn.can:login_history,export')->name('access.history.export');
+});
+
+// ---- Platform console: Platform Owner (Original) and (Staff) only ---------------------------------------------
+Route::middleware(['auth', 'dahiinn.active', 'dahiinn.idle', 'dahiinn.context', 'dahiinn.password', 'dahiinn.platform'])
+    ->prefix('platform')->name('platform.')->group(function () {
+        Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+
+        Route::get('/accounts', [AccountController::class, 'index'])->name('accounts.index');
+        Route::get('/accounts/create', [AccountController::class, 'create'])->name('accounts.create');
+        Route::post('/accounts', [AccountController::class, 'store'])->name('accounts.store');
+        Route::get('/accounts/{id}', [AccountController::class, 'show'])->name('accounts.show');
+        Route::get('/accounts/{id}/edit', [AccountController::class, 'edit'])->name('accounts.edit');
+        Route::put('/accounts/{id}', [AccountController::class, 'update'])->name('accounts.update');
+        Route::post('/accounts/{id}/status', [AccountController::class, 'status'])->name('accounts.status');
+        Route::delete('/accounts/{id}', [AccountController::class, 'destroy'])->name('accounts.destroy');
+        Route::post('/accounts/{id}/restore', [AccountController::class, 'restore'])->name('accounts.restore');
+        Route::post('/accounts/{id}/workspace', [AccountController::class, 'workspace'])->name('accounts.workspace');
+        Route::post('/workspace/close', [AccountController::class, 'closeWorkspace'])->name('workspace.close');
+
+        Route::get('/plans', [PlanController::class, 'index'])->name('plans.index');
+        Route::get('/plans/create', [PlanController::class, 'create'])->name('plans.create');
+        Route::post('/plans', [PlanController::class, 'store'])->name('plans.store');
+        Route::get('/plans/{id}/edit', [PlanController::class, 'edit'])->name('plans.edit');
+        Route::put('/plans/{id}', [PlanController::class, 'update'])->name('plans.update');
+        Route::delete('/plans/{id}', [PlanController::class, 'destroy'])->name('plans.destroy');
+
+        Route::get('/users', [UserController::class, 'index'])->name('users.index');
+        Route::post('/users/{id}/status', [UserController::class, 'status'])->name('users.status');
+        Route::post('/users/{id}/reset-password', [UserController::class, 'reset'])->name('users.reset');
+        Route::delete('/users/{id}', [UserController::class, 'destroy'])->name('users.destroy');
+        Route::post('/users/{id}/restore', [UserController::class, 'restore'])->name('users.restore');
+
+        Route::get('/sign-ins', [SignInController::class, 'index'])->name('signins');
+
+        Route::get('/activity', [ActivityController::class, 'index'])->name('activity');
+        Route::post('/activity/verify', [ActivityController::class, 'verify'])->name('activity.verify');
+
+        Route::get('/settings', [SettingsController::class, 'edit'])->name('settings');
+        Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
+    });
+ST_EOF, 'Routes: public, signed-in (with permission guards), platform console');
+
+    dah_put('resources/views/partials/flash.blade.php', <<<'ST_EOF'
+@if (session('ok'))
+    <div class="alert alert-ok">{{ session('ok') }}</div>
+@endif
+@if (session('warn'))
+    <div class="alert alert-warn">{{ session('warn') }}</div>
+@endif
+@if (session('login_error'))
+    <div class="alert alert-error">{{ session('login_error') }}</div>
+@endif
+@if ($errors->any())
+    <div class="alert alert-error">
+        <ul>
+            @foreach ($errors->all() as $message)
+                <li>{{ $message }}</li>
+            @endforeach
+        </ul>
+    </div>
+@endif
+ST_EOF, 'Partial: success, warning and error messages');
+
+    dah_put('resources/views/layouts/app.blade.php', <<<'ST_EOF'
+@php
+    $shell = \App\Support\Shell::data();
+    $u = $shell['user'];
+@endphp
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@yield('title', 'Dahiinn') - Dahiinn</title>
+    <link rel="stylesheet" href="{{ asset('css/dahiinn.css') }}">
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-left">
+        <a class="brand" href="{{ route('home') }}">Dahiinn</a>
+        <div class="welcome">Welcome, <strong><a href="{{ route('account.show') }}">{{ $u->name }}</a></strong> <span class="muted">- {{ $shell['title'] }}</span></div>
+        @if ($shell['showSwitcher'])
+            <form method="POST" action="{{ route('property.switch') }}" class="switcher">
+                @csrf
+                <label for="property-switch" class="sr-only">Property</label>
+                <select id="property-switch" name="property" data-autosubmit>
+                    <option value="all" @selected($shell['currentId'] === 'all')>All properties (combined)</option>
+                    @foreach ($shell['properties'] as $p)
+                        <option value="{{ $p->id }}" @selected($shell['currentId'] === (string) $p->id)>{{ $p->name }}{{ $p->city ? ' - ' . $p->city : '' }}</option>
+                    @endforeach
+                </select>
+                <noscript><button class="btn btn-sm" type="submit">Go</button></noscript>
+            </form>
+        @endif
+    </div>
+    <nav class="topright">
+        <a class="toplink" href="{{ route('account.password') }}">Change Password</a>
+        @if ((int) $u->rank >= 50)
+            <span class="toplink disabled" title="Arrives in sub-phase 1.3">Settings</span>
+        @endif
+        <form method="POST" action="{{ route('logout') }}">
+            @csrf
+            <button class="toplink" type="submit">Logout</button>
+        </form>
+    </nav>
+</header>
+
+@if ($shell['workspace'])
+    <div class="banner">
+        <span>You are working inside this hotel as a platform owner.</span>
+        <form method="POST" action="{{ route('platform.workspace.close') }}">
+            @csrf
+            <button class="btn btn-sm" type="submit">Close workspace</button>
+        </form>
+    </div>
+@endif
+
+@if (trim($__env->yieldContent('is_home')) === '')
+    <div class="pagebar">
+        <a class="btn btn-ghost" href="{{ route('home') }}" data-back>Back</a>
+        <a class="btn btn-ghost" href="{{ route('home') }}">Home</a>
+    </div>
+@endif
+
+<main class="container">
+    @include('partials.flash')
+    @yield('content')
+</main>
+
+<script src="{{ asset('js/dahiinn.js') }}"></script>
+</body>
+</html>
+ST_EOF, 'Layout: signed-in shell (Change Password now live)');
+
+    dah_put('resources/views/app/home.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Home')
+@section('is_home', '1')
+
+@section('content')
+<div class="head">
+    <h1>Home</h1>
+</div>
+
+<h2>Administration</h2>
+<div class="grid cols-5 tiles">
+    @foreach ($links as $l)
+        <a class="card tile" href="{{ route($l['route']) }}">
+            <strong>{{ $l['label'] }}</strong>
+            <span class="muted">{{ $l['text'] }}</span>
+        </a>
+    @endforeach
+</div>
+
+@if (! $account)
+    <div class="card">
+        <p>Your account is not linked to a hotel. The Network console (your hotels and earnings) opens in sub-phase 6.2.</p>
+    </div>
+@else
+    <div class="grid cols-3">
+        <div class="card stat">
+            <div class="num">{{ $properties->count() }}</div>
+            <div class="label">Properties you can see</div>
+        </div>
+        <div class="card stat">
+            <div class="num">{{ $account->plan ? $account->plan->name : '-' }}</div>
+            <div class="label">Plan</div>
+        </div>
+        <div class="card stat">
+            <div class="num">{{ $account->trial_ends_at ? $account->trial_ends_at->format('Y-m-d') : '-' }}</div>
+            <div class="label">Trial ends (UTC)</div>
+        </div>
+    </div>
+
+    @if ($usage && $limits)
+        <h2>Plan usage</h2>
+        <div class="card">
+            <dl class="facts">
+                <dt>Properties</dt><dd>{{ $usage['properties'] }} of {{ $limits['properties'] ?? 'unlimited' }}</dd>
+                <dt>Rooms (declared)</dt><dd>{{ $usage['rooms'] }} of {{ $limits['rooms'] ?? 'unlimited' }}</dd>
+                <dt>Users</dt><dd>{{ $usage['users'] }} of {{ $limits['users'] ?? 'unlimited' }}</dd>
+            </dl>
+        </div>
+    @endif
+
+    <h2>Your properties</h2>
+    <div class="table-wrap">
+        <table class="list">
+            <thead><tr><th>Code</th><th>Name</th><th>City</th><th>Currency</th><th>Time zone</th><th>Status</th></tr></thead>
+            <tbody>
+            @forelse ($properties as $property)
+                <tr>
+                    <td>{{ $property->code }}</td>
+                    <td>{{ $property->name }}</td>
+                    <td>{{ $property->city }}{{ $property->country_code ? ', ' . $property->country_code : '' }}</td>
+                    <td>{{ $property->currency_code }}</td>
+                    <td>{{ $property->timezone }}</td>
+                    <td><span class="badge badge-{{ $property->status }}">{{ $property->status }}</span></td>
+                </tr>
+            @empty
+                <tr><td colspan="6" class="muted">No property is assigned to you yet.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+@endif
+
+<p class="muted" style="margin-top:18px">The module tiles (reservations, front desk, housekeeping and the rest) are added to this page from sub-phase 1.3 onward.</p>
+@endsection
+ST_EOF, 'Page: signed-in home with administration links');
+
+    dah_put('resources/views/properties/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Chain & Properties')
+
+@section('content')
+<div class="head">
+    <h1>Chain &amp; Properties</h1>
+    @if ($can['add'])
+        <a class="btn btn-primary" href="{{ route('properties.create') }}">+ Add property</a>
+    @endif
+</div>
+
+<p class="muted">
+    Plan limit: {{ $usage['properties'] }} of {{ $limits['properties'] ?? 'unlimited' }} properties used.
+    Inactive properties stay readable (history is kept). Suspended and blocked properties cannot be used by their staff.
+</p>
+
+<div class="table-wrap">
+    <table class="list">
+        <thead>
+        <tr><th>Code</th><th>Name</th><th>City</th><th>Region</th><th>Rooms</th><th>Status</th><th>Change status</th><th></th></tr>
+        </thead>
+        <tbody>
+        @forelse ($properties as $property)
+            <tr>
+                <td>{{ $property->code }}</td>
+                <td>@if ($can['edit'])<a href="{{ route('properties.edit', $property->id) }}">{{ $property->name }}</a>@else{{ $property->name }}@endif</td>
+                <td>{{ $property->city }}{{ $property->country_code ? ', ' . $property->country_code : '' }}</td>
+                <td>{{ $property->region ? $property->region->name : '-' }}</td>
+                <td>{{ $property->declared_rooms }}</td>
+                <td>
+                    <span class="badge badge-{{ $property->status }}">{{ $property->status }}</span>
+                    @if ($property->status_reason)<div class="muted">{{ $property->status_reason }}</div>@endif
+                </td>
+                <td>
+                    @if ($can['approve'])
+                    <form class="inline" method="POST" action="{{ route('properties.status', $property->id) }}">
+                        @csrf
+                        <select name="status" aria-label="New status">
+                            @foreach ($statuses as $s)
+                                <option value="{{ $s }}" @selected($s === $property->status)>{{ $s }}</option>
+                            @endforeach
+                        </select>
+                        <input type="text" name="reason" placeholder="Reason (optional)" maxlength="200">
+                        <button class="btn btn-sm" type="submit">Apply</button>
+                    </form>
+                    @endif
+                </td>
+                <td class="right nowrap">
+                    @if ($can['edit'])
+                        <a class="btn btn-sm" href="{{ route('properties.edit', $property->id) }}">Edit</a>
+                    @endif
+                    @if ($can['delete'])
+                    <form class="inline" method="POST" action="{{ route('properties.destroy', $property->id) }}" onsubmit="return confirm('Remove this property? It can be restored later.')">
+                        @csrf
+                        @method('DELETE')
+                        <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+                    </form>
+                    @endif
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="8" class="muted">No properties yet.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+
+@if ($removed->count() > 0)
+    <h2>Removed properties</h2>
+    <div class="table-wrap">
+        <table class="list">
+            <thead><tr><th>Code</th><th>Name</th><th>City</th><th></th></tr></thead>
+            <tbody>
+            @foreach ($removed as $property)
+                <tr>
+                    <td>{{ $property->code }}</td>
+                    <td>{{ $property->name }}</td>
+                    <td>{{ $property->city }}</td>
+                    <td class="right">
+                        <form class="inline" method="POST" action="{{ route('properties.restore', $property->id) }}">
+                            @csrf
+                            <button class="btn btn-sm" type="submit">Restore</button>
+                        </form>
+                    </td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+    </div>
+@endif
+@endsection
+ST_EOF, 'Page: Chain & Properties (buttons follow permissions)');
+
+    dah_put('resources/views/platform/_nav.blade.php', <<<'ST_EOF'
+@php $active = $active ?? ''; @endphp
+<nav class="tabs">
+    <a href="{{ route('platform.dashboard') }}" class="{{ $active === 'dashboard' ? 'active' : '' }}">Dashboard</a>
+    <a href="{{ route('platform.accounts.index') }}" class="{{ $active === 'accounts' ? 'active' : '' }}">Hotels</a>
+    <a href="{{ route('platform.plans.index') }}" class="{{ $active === 'plans' ? 'active' : '' }}">Plans</a>
+    <a href="{{ route('platform.users.index') }}" class="{{ $active === 'users' ? 'active' : '' }}">Logins</a>
+    <a href="{{ route('platform.signins') }}" class="{{ $active === 'signins' ? 'active' : '' }}">Sign-ins</a>
+    <a href="{{ route('platform.activity') }}" class="{{ $active === 'activity' ? 'active' : '' }}">Activity</a>
+    <a href="{{ route('platform.settings') }}" class="{{ $active === 'settings' ? 'active' : '' }}">Settings</a>
+</nav>
+ST_EOF, 'Partial: platform console tabs (adds Sign-ins)');
+
+    dah_put('resources/views/platform/users/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Logins')
+
+@section('content')
+<h1>Logins</h1>
+@include('platform._nav', ['active' => 'users'])
+
+<form method="GET" action="{{ route('platform.users.index') }}" class="toolbar">
+    <div class="grow">
+        <label for="q">Search</label>
+        <input type="search" id="q" name="q" value="{{ $q }}" placeholder="User ID, name, e-mail, phone or hotel">
+    </div>
+    <div>
+        <label for="role">Role</label>
+        <select id="role" name="role">
+            <option value="">All</option>
+            @foreach ($roles as $key => $info)
+                <option value="{{ $key }}" @selected($role === $key)>{{ $info['label'] }}</option>
+            @endforeach
+        </select>
+    </div>
+    <div>
+        <label for="status">Status</label>
+        <select id="status" name="status">
+            <option value="">All</option>
+            @foreach ($statuses as $s)
+                <option value="{{ $s }}" @selected($status === $s)>{{ $s }}</option>
+            @endforeach
+        </select>
+    </div>
+    <div><label class="check"><input type="checkbox" name="trashed" value="1" @checked($trashed)> Removed only</label></div>
+    <div><button class="btn" type="submit">Filter</button></div>
+</form>
+
+<div class="table-wrap">
+    <table class="list">
+        <thead>
+        <tr><th>User ID</th><th>Name</th><th>Role</th><th>Hotel / property</th><th>Status</th><th>Last sign-in (UTC)</th><th>Change</th></tr>
+        </thead>
+        <tbody>
+        @forelse ($users as $u)
+            <tr>
+                <td><code>{{ $u->user_code }}</code></td>
+                <td>{{ $u->name }}<div class="muted">{{ $u->email ?: $u->phone }}</div></td>
+                <td>{{ \App\Support\Roles::label((string) $u->role_key) }}</td>
+                <td>{{ $u->account_name ?: '-' }}<div class="muted">{{ $u->property_name }}</div></td>
+                <td>
+                    <span class="badge badge-{{ $u->deleted_at ? 'removed' : $u->status }}">{{ $u->deleted_at ? 'removed' : $u->status }}</span>
+                    @if ($u->status_reason)<div class="muted">{{ $u->status_reason }}</div>@endif
+                </td>
+                <td>{{ $u->last_login_at ?: '-' }}</td>
+                <td>
+                    @if ($u->deleted_at)
+                        <form class="inline" method="POST" action="{{ route('platform.users.restore', $u->id) }}">
+                            @csrf
+                            <button class="btn btn-sm" type="submit">Restore</button>
+                        </form>
+                    @else
+                        <form class="inline" method="POST" action="{{ route('platform.users.status', $u->id) }}">
+                            @csrf
+                            <select name="status" aria-label="New status">
+                                @foreach ($statuses as $s)
+                                    <option value="{{ $s }}" @selected($s === $u->status)>{{ $s }}</option>
+                                @endforeach
+                            </select>
+                            <input type="text" name="reason" placeholder="Reason" maxlength="200">
+                            <button class="btn btn-sm" type="submit">Apply</button>
+                        </form>
+                        <form class="inline" method="POST" action="{{ route('platform.users.reset', $u->id) }}" onsubmit="return confirm('Set a new temporary password for this login? The person must change it at the next sign-in.')">
+                            @csrf
+                            <button class="btn btn-sm" type="submit">Reset password</button>
+                        </form>
+                        <form class="inline" method="POST" action="{{ route('platform.users.destroy', $u->id) }}" onsubmit="return confirm('Remove this login? It can be restored later.')">
+                            @csrf
+                            @method('DELETE')
+                            <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+                        </form>
+                    @endif
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="7" class="muted">No logins match.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+
+{{ $users->links('pagination::bootstrap-4') }}
+<p class="muted" style="margin-top:10px">You can change only logins ranked below you, and never your own (use Change Password at the top for that). A reset password is shown once and must be changed at the next sign-in.</p>
+@endsection
+ST_EOF, 'Page: platform logins (adds Reset password)');
+
+    dah_put('resources/views/platform/signins/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Sign-ins')
+
+@section('content')
+<h1>Sign-ins</h1>
+@include('platform._nav', ['active' => 'signins'])
+
+<form method="GET" action="{{ route('platform.signins') }}" class="toolbar">
+    <div class="grow">
+        <label for="q">User ID or name</label>
+        <input type="search" id="q" name="q" value="{{ $f['q'] }}">
+    </div>
+    <div>
+        <label for="event">What happened</label>
+        <select id="event" name="event">
+            <option value="">All</option>
+            @foreach ($events as $key => $label)
+                <option value="{{ $key }}" @selected($f['event'] === $key)>{{ $label }}</option>
+            @endforeach
+        </select>
+    </div>
+    <div>
+        <label for="from">From</label>
+        <input type="text" id="from" name="from" value="{{ $f['from'] }}" placeholder="YYYY-MM-DD" maxlength="10">
+    </div>
+    <div>
+        <label for="to">To</label>
+        <input type="text" id="to" name="to" value="{{ $f['to'] }}" placeholder="YYYY-MM-DD" maxlength="10">
+    </div>
+    <div><button class="btn" type="submit">Filter</button></div>
+</form>
+
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Time (UTC)</th><th>User</th><th>Hotel</th><th>What happened</th><th>IP address</th><th>Browser / system</th><th>Device</th></tr></thead>
+        <tbody>
+        @forelse ($rows as $r)
+            <tr>
+                <td class="nowrap">{{ $r->created_at }}</td>
+                <td><code>{{ $r->user_code }}</code>@if ($r->user_name)<div class="muted">{{ $r->user_name }}</div>@endif</td>
+                <td>{{ $r->account_name ?: '-' }}</td>
+                <td>{{ $events[$r->event] ?? $r->event }}@if ($r->reason)<div class="muted">{{ $r->reason }}</div>@endif</td>
+                <td>{{ $r->ip ?: '-' }}</td>
+                <td>{{ $r->browser ?: '-' }} / {{ $r->os ?: '-' }}</td>
+                <td>{{ $r->device ?: '-' }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="7" class="muted">No sign-ins recorded yet.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+
+{{ $rows->links('pagination::bootstrap-4') }}
+@endsection
+ST_EOF, 'Page: platform sign-ins');
+
+    dah_put('resources/views/account/show.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'My Account')
+
+@section('content')
+<div class="head">
+    <h1>My Account</h1>
+    <a class="btn btn-primary" href="{{ route('account.password') }}">Change Password</a>
+</div>
+
+<div class="grid cols-2">
+    <div class="card">
+        <h2 style="margin-top:0">Who you are</h2>
+        <dl class="facts">
+            <dt>User ID</dt><dd><code>{{ $user->user_code }}</code></dd>
+            <dt>Role</dt><dd>{{ $roleLabel }}</dd>
+            <dt>Hotel</dt><dd>{{ $user->account ? $user->account->name : '-' }}</dd>
+            <dt>Property</dt><dd>{{ $user->homeProperty ? $user->homeProperty->name : ($user->scope === 'account' ? 'The whole chain' : '-') }}</dd>
+            <dt>Status</dt><dd><span class="badge badge-{{ $user->status }}">{{ $user->status }}</span></dd>
+            <dt>Password changed</dt><dd>{{ $user->password_changed_at ? $user->password_changed_at->format('Y-m-d H:i') . ' UTC' : 'never (you still have the first password)' }}</dd>
+            <dt>Last sign-in</dt><dd>{{ $user->last_login_at ? $user->last_login_at->format('Y-m-d H:i') . ' UTC' : '-' }}</dd>
+        </dl>
+        <p class="muted" style="margin-top:12px">Your User ID, role and status are set by your manager. Only they can change them.</p>
+    </div>
+
+    <form method="POST" action="{{ route('account.update') }}" class="card">
+        @csrf
+        @method('PUT')
+        <h2 style="margin-top:0">My details</h2>
+        <div class="field">
+            <label for="name">Name</label>
+            <input type="text" id="name" name="name" value="{{ old('name', $user->name) }}" maxlength="120" required>
+        </div>
+        <div class="field">
+            <label for="email">E-mail</label>
+            <input type="email" id="email" name="email" value="{{ old('email', $user->email) }}" maxlength="190">
+        </div>
+        <div class="field">
+            <label for="phone">Phone</label>
+            <input type="text" id="phone" name="phone" value="{{ old('phone', $user->phone) }}" maxlength="40">
+            <div class="hint">You can sign in with your User ID, your e-mail or your phone number.</div>
+        </div>
+        <div class="field">
+            <label for="locale">Language</label>
+            <select id="locale" name="locale">
+                @foreach ($languages as $lang)
+                    <option value="{{ $lang->code }}" @selected(old('locale', $user->locale) === $lang->code)>{{ $lang->name }}</option>
+                @endforeach
+            </select>
+            <div class="hint">The screens switch to your language in sub-phase 1.3.</div>
+        </div>
+        <div class="field">
+            <label for="timezone">Time zone</label>
+            <select id="timezone" name="timezone">
+                @foreach ($timezones as $tz)
+                    <option value="{{ $tz }}" @selected(old('timezone', $user->timezone) === $tz)>{{ $tz }}</option>
+                @endforeach
+            </select>
+        </div>
+        <button class="btn btn-primary" type="submit">Save</button>
+    </form>
+</div>
+
+<h2>My recent sign-ins</h2>
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Time (UTC)</th><th>What happened</th><th>IP address</th><th>Browser</th><th>Device</th></tr></thead>
+        <tbody>
+        @forelse ($events as $e)
+            <tr>
+                <td class="nowrap">{{ $e->created_at }}</td>
+                <td>{{ $eventNames[$e->event] ?? $e->event }}@if ($e->reason)<div class="muted">{{ $e->reason }}</div>@endif</td>
+                <td>{{ $e->ip ?: '-' }}</td>
+                <td>{{ $e->browser ?: '-' }} / {{ $e->os ?: '-' }}</td>
+                <td>{{ $e->device ?: '-' }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+<p class="muted" style="margin-top:10px">If you see a sign-in here that was not you, change your password now and tell your manager.</p>
+@endsection
+ST_EOF, 'Page: My Account');
+
+    dah_put('resources/views/account/password.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Change Password')
+
+@section('content')
+<div class="narrow-wide">
+    <h1>Change Password</h1>
+
+    @if ($forced)
+        <div class="alert alert-warn">Your password was set by someone else. Choose your own password now. You can use nothing else until you do.</div>
+    @endif
+
+    <form method="POST" action="{{ route('account.password.update') }}" class="card">
+        @csrf
+        @method('PUT')
+        <div class="field">
+            <label for="current_password">Current password</label>
+            <input type="password" id="current_password" name="current_password" autocomplete="current-password" required autofocus>
+        </div>
+        <div class="field">
+            <label for="password">New password</label>
+            <input type="password" id="password" name="password" autocomplete="new-password" required>
+            <div class="hint">{{ $hint }}</div>
+        </div>
+        <div class="field">
+            <label for="password_confirmation">New password again</label>
+            <input type="password" id="password_confirmation" name="password_confirmation" autocomplete="new-password" required>
+        </div>
+        <button class="btn btn-primary" type="submit">Save new password</button>
+    </form>
+    <p class="muted" style="margin-top:10px">When you save, your other sign-ins on other devices end. This one stays open.</p>
+</div>
+@endsection
+ST_EOF, 'Page: Change Password');
+
+    dah_put('resources/views/access/users/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Users & Access')
+
+@section('content')
+<div class="head">
+    <h1>Users &amp; Access</h1>
+    @if ($can['add'])
+        <a class="btn btn-primary" href="{{ route('access.users.create') }}">+ Add person</a>
+    @endif
+</div>
+
+<p class="muted">You see and manage only people ranked below you, inside the properties you may reach. Nobody manages himself here: use My Account for that.</p>
+
+<form method="GET" action="{{ route('access.users.index') }}" class="toolbar">
+    <div class="grow">
+        <label for="q">Search</label>
+        <input type="search" id="q" name="q" value="{{ $q }}" placeholder="User ID, name, e-mail or phone">
+    </div>
+    <div>
+        <label for="role">Role</label>
+        <select id="role" name="role">
+            <option value="">All</option>
+            @foreach ($roles as $key => $label)
+                <option value="{{ $key }}" @selected($role === $key)>{{ $label }}</option>
+            @endforeach
+        </select>
+    </div>
+    <div>
+        <label for="status">Status</label>
+        <select id="status" name="status">
+            <option value="">All</option>
+            @foreach ($statuses as $s)
+                <option value="{{ $s }}" @selected($status === $s)>{{ $s }}</option>
+            @endforeach
+        </select>
+    </div>
+    @if ($can['delete'])
+        <div><label class="check"><input type="checkbox" name="trashed" value="1" @checked($trashed)> Removed only</label></div>
+    @endif
+    <div><button class="btn" type="submit">Filter</button></div>
+</form>
+
+<div class="table-wrap">
+    <table class="list">
+        <thead>
+        <tr><th>User ID</th><th>Name</th><th>Role</th><th>Property</th><th>Status</th><th>Last sign-in (UTC)</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+        @forelse ($users as $u)
+            <tr>
+                <td><code>{{ $u->user_code }}</code>@if ($u->must_change_password)<div class="muted">must change password</div>@endif</td>
+                <td>{{ $u->name }}<div class="muted">{{ $u->email ?: $u->phone }}</div></td>
+                <td>{{ \App\Support\Roles::label((string) $u->role_key) }}</td>
+                <td>
+                    @if ($u->scope === 'account')
+                        The whole chain
+                    @elseif ($u->scope === 'properties')
+                        {{ $u->access_count }} propert{{ (int) $u->access_count === 1 ? 'y' : 'ies' }}
+                    @else
+                        {{ $u->homeProperty ? $u->homeProperty->name : '-' }}
+                    @endif
+                </td>
+                <td>
+                    <span class="badge badge-{{ $u->deleted_at ? 'removed' : $u->status }}">{{ $u->deleted_at ? 'removed' : $u->status }}</span>
+                    @if ($u->status_reason)<div class="muted">{{ $u->status_reason }}</div>@endif
+                    @if ($u->locked_until && $u->locked_until->isFuture())<div class="muted">locked until {{ $u->locked_until->format('H:i') }} UTC</div>@endif
+                </td>
+                <td class="nowrap">{{ $u->last_login_at ? $u->last_login_at->format('Y-m-d H:i') : '-' }}</td>
+                <td>
+                    @if ($u->deleted_at)
+                        @if ($rowCan[$u->id]['delete'])
+                            <form class="inline" method="POST" action="{{ route('access.users.restore', $u->id) }}">
+                                @csrf
+                                <button class="btn btn-sm" type="submit">Restore</button>
+                            </form>
+                        @endif
+                    @else
+                        @if ($rowCan[$u->id]['edit'])
+                            <a class="btn btn-sm" href="{{ route('access.users.edit', $u->id) }}">Edit</a>
+                            <a class="btn btn-sm" href="{{ route('access.users.permissions', $u->id) }}">Permissions</a>
+                            <form class="inline" method="POST" action="{{ route('access.users.reset', $u->id) }}" onsubmit="return confirm('Set a new temporary password for this person? He must change it at the next sign-in.')">
+                                @csrf
+                                <button class="btn btn-sm" type="submit">Reset password</button>
+                            </form>
+                            <form class="inline" method="POST" action="{{ route('access.users.status', $u->id) }}">
+                                @csrf
+                                <select name="status" aria-label="New status">
+                                    @foreach ($statuses as $s)
+                                        <option value="{{ $s }}" @selected($s === $u->status)>{{ $s }}</option>
+                                    @endforeach
+                                </select>
+                                <input type="text" name="reason" placeholder="Reason" maxlength="200">
+                                <button class="btn btn-sm" type="submit">Apply</button>
+                            </form>
+                        @endif
+                        @if ($rowCan[$u->id]['delete'])
+                            <form class="inline" method="POST" action="{{ route('access.users.destroy', $u->id) }}" onsubmit="return confirm('Remove this person? The login can be restored later.')">
+                                @csrf
+                                @method('DELETE')
+                                <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+                            </form>
+                        @endif
+                    @endif
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="7" class="muted">No people match.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+
+{{ $users->links('pagination::bootstrap-4') }}
+@endsection
+ST_EOF, 'Page: Users & Access list');
+
+    dah_put('resources/views/access/users/form.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', $person ? 'Edit person' : 'Add person')
+
+@section('content')
+<div class="head">
+    <h1>{{ $person ? 'Edit ' . $person->name : 'Add person' }}</h1>
+</div>
+
+@if (count($roles) === 0)
+    <div class="alert alert-warn">You may not give any role. Only people ranked below you can be created, and only inside your own reach.</div>
+@else
+<form method="POST" action="{{ $person ? route('access.users.update', $person->id) : route('access.users.store') }}" class="card">
+    @csrf
+    @if ($person)
+        @method('PUT')
+    @endif
+
+    <div class="form-grid">
+        <div class="field">
+            <label for="user_code">User ID</label>
+            @if ($person)
+                <input type="text" id="user_code" value="{{ $person->user_code }}" disabled>
+                <div class="hint">The User ID cannot be changed.</div>
+            @else
+                <input type="text" id="user_code" name="user_code" value="{{ old('user_code') }}" maxlength="40" required placeholder="e.g. isb.reception2">
+                <div class="hint">3 to 40 letters, digits, dots, dashes or underscores. The person signs in with it.</div>
+            @endif
+        </div>
+        <div class="field">
+            <label for="name">Name</label>
+            <input type="text" id="name" name="name" value="{{ old('name', $person ? $person->name : '') }}" maxlength="120" required>
+        </div>
+        <div class="field">
+            <label for="role_key">Role</label>
+            <select id="role_key" name="role_key" data-role-select data-scopes='@json($roleScopes)' required>
+                @foreach ($roles as $key => $def)
+                    <option value="{{ $key }}" @selected(old('role_key', $person ? $person->role_key : '') === $key)>{{ $def['label'] }}</option>
+                @endforeach
+            </select>
+            <div class="hint">Only roles ranked below yours are listed.</div>
+        </div>
+        <div class="field">
+            <label for="email">E-mail (optional)</label>
+            <input type="email" id="email" name="email" value="{{ old('email', $person ? $person->email : '') }}" maxlength="190">
+        </div>
+        <div class="field">
+            <label for="phone">Phone (optional)</label>
+            <input type="text" id="phone" name="phone" value="{{ old('phone', $person ? $person->phone : '') }}" maxlength="40">
+        </div>
+
+        <div class="field" data-show-for="property">
+            <label for="home_property_id">Property</label>
+            <select id="home_property_id" name="home_property_id">
+                <option value="">- choose -</option>
+                @foreach ($properties as $p)
+                    <option value="{{ $p->id }}" @selected(old('home_property_id', $person ? $person->home_property_id : '') === (string) $p->id)>{{ $p->name }}{{ $p->city ? ' - ' . $p->city : '' }}</option>
+                @endforeach
+            </select>
+            <div class="hint">The one property this person works in.</div>
+        </div>
+
+        <div class="field span-3" data-show-for="properties">
+            <label>Properties</label>
+            <div class="checks">
+                @foreach ($properties as $p)
+                    <label class="check">
+                        <input type="checkbox" name="property_ids[]" value="{{ $p->id }}" @checked(in_array((string) $p->id, array_map('strval', (array) old('property_ids', $selectedIds)), true))>
+                        {{ $p->name }}{{ $p->city ? ' - ' . $p->city : '' }}
+                    </label>
+                @endforeach
+            </div>
+            <div class="hint">This role works in several properties: tick every one.</div>
+        </div>
+
+        <div class="field span-3" data-show-for="account">
+            <div class="hint">This role covers the whole chain. No property is chosen.</div>
+        </div>
+    </div>
+
+    @if (!$person)
+        <p class="muted">The system makes a temporary password and shows it once after you save. The person must choose his own password at the first sign-in.</p>
+    @endif
+
+    <button class="btn btn-primary" type="submit">{{ $person ? 'Save' : 'Create person' }}</button>
+    <a class="btn btn-ghost" href="{{ route('access.users.index') }}">Cancel</a>
+</form>
+@endif
+@endsection
+ST_EOF, 'Page: add or edit a person');
+
+    dah_put('resources/views/access/users/created.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', $heading)
+
+@section('content')
+<div class="narrow-wide">
+    <h1>{{ $heading }}</h1>
+
+    <div class="card">
+        <dl class="facts">
+            <dt>Name</dt><dd>{{ $person->name }}</dd>
+            <dt>User ID</dt><dd><code>{{ $person->user_code }}</code></dd>
+            <dt>Role</dt><dd>{{ \App\Support\Roles::label((string) $person->role_key) }}</dd>
+            <dt>Temporary password</dt>
+            <dd>
+                <code class="secret" id="temp-password">{{ $password }}</code>
+                <button type="button" class="btn btn-sm" data-copy="#temp-password">Copy</button>
+            </dd>
+        </dl>
+    </div>
+
+    <div class="alert alert-warn" style="margin-top:14px">
+        This password is shown <strong>once</strong>. It is not saved anywhere in readable form. Give it to the person in private.
+        At the first sign-in the person must choose his own password. If you lose this page, use "Reset password" to make a new one.
+    </div>
+
+    <p><a class="btn btn-primary" href="{{ $backUrl }}">{{ $backLabel }}</a></p>
+</div>
+@endsection
+ST_EOF, 'Page: temporary password shown once');
+
+    dah_put('resources/views/access/roles/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Roles & Permissions')
+
+@section('content')
+<div class="head">
+    <h1>Roles &amp; Permissions</h1>
+</div>
+
+<p class="muted">
+    Every person gets the permissions of his role. You can see, and change, only roles ranked below you.
+    A change to a role affects everybody with that role in your hotel account. Single people can be given more or less on their own page.
+    Multi-factor sign-in arrives in Phase 7.
+</p>
+
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Role</th><th>Rank</th><th>Reach</th><th>People</th><th>Changed from standard</th><th></th></tr></thead>
+        <tbody>
+        @forelse ($roles as $key => $def)
+            <tr>
+                <td>{{ $def['label'] }}</td>
+                <td>{{ $def['rank'] }}</td>
+                <td>{{ ['account' => 'Whole chain', 'properties' => 'Several properties', 'property' => 'One property'][$def['scope']] ?? $def['scope'] }}</td>
+                <td>{{ $counts[$key] ?? 0 }}</td>
+                <td>{{ ($overrides[$key] ?? 0) > 0 ? $overrides[$key] . ' setting(s)' : 'standard' }}</td>
+                <td class="right"><a class="btn btn-sm" href="{{ route('access.roles.show', $key) }}">{{ $canEdit ? 'Open' : 'View' }}</a></td>
+            </tr>
+        @empty
+            <tr><td colspan="6" class="muted">There are no roles ranked below you.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+@endsection
+ST_EOF, 'Page: roles list');
+
+    dah_put('resources/views/access/roles/matrix.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', $title)
+
+@section('content')
+@php
+    $cols = [];
+    foreach ($rows as $row) {
+        foreach ($row['actions'] as $a) {
+            if (!in_array($a, $cols, true)) {
+                $cols[] = $a;
+            }
+        }
+    }
+    $labels = \App\Support\Screens::ACTION_LABELS;
+@endphp
+<div class="head">
+    <h1>{{ $title }}</h1>
+    <a class="btn btn-ghost" href="{{ $backUrl }}">{{ $backLabel }}</a>
+</div>
+<p class="muted">{{ $subtitle }}</p>
+
+@if (!$canEdit)
+    <div class="alert alert-warn">You can look at this page, but you may not change it.</div>
+@endif
+
+<form method="POST" action="{{ $formAction }}">
+    @csrf
+    @method('PUT')
+    <div class="table-wrap">
+        <table class="list matrix">
+            <thead>
+            <tr>
+                <th>Screen</th>
+                @foreach ($cols as $c)
+                    <th class="center">{{ $labels[$c] ?? $c }}</th>
+                @endforeach
+                <th>Reach (properties)</th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach ($rows as $screen => $row)
+                <tr>
+                    <td>
+                        <strong>{{ $row['label'] }}</strong>
+                        <div class="muted">{{ $row['note'] }}</div>
+                    </td>
+                    @foreach ($cols as $c)
+                        <td class="center">
+                            @if (isset($row['cells'][$c]))
+                                @php $cell = $row['cells'][$c]; @endphp
+                                <input type="checkbox" name="perm[{{ $screen }}][actions][]" value="{{ $c }}"
+                                       @checked($cell['allowed']) @disabled(!$cell['editable'])
+                                       aria-label="{{ $row['label'] }}: {{ $labels[$c] ?? $c }}">
+                                @if ($cell['source'] !== 'default')
+                                    <div class="muted small">{{ $cell['source'] === 'user' ? 'changed for this person' : 'changed for this role' }}</div>
+                                @endif
+                            @else
+                                <span class="muted">-</span>
+                            @endif
+                        </td>
+                    @endforeach
+                    <td>
+                        @if (count($row['choices']) > 0)
+                            <select name="perm[{{ $screen }}][scope]" aria-label="Reach for {{ $row['label'] }}" @disabled(!$canEdit)>
+                                @foreach ($row['choices'] as $level => $label)
+                                    <option value="{{ $level }}" @selected($row['scope'] === $level)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        @else
+                            <span class="muted">{{ \App\Support\ScopeLevel::LABELS[$row['scope']] ?? '-' }}</span>
+                        @endif
+                    </td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+    </div>
+
+    <p class="muted" style="margin-top:10px">
+        One reach per screen: it applies to every ticked action of that screen. Reach can never be wider than the person's own properties.
+        You can only change what you hold yourself, and never give a wider reach than your own.
+    </p>
+
+    @if ($canEdit)
+        <button class="btn btn-primary" type="submit">Save permissions</button>
+    @endif
+</form>
+
+@if ($canEdit)
+    <form method="POST" action="{{ $resetAction }}" style="margin-top:12px" onsubmit="return confirm('Remove all changes and go back to the standard permissions?')">
+        @csrf
+        <button class="btn btn-danger" type="submit">Back to standard permissions</button>
+    </form>
+@endif
+@endsection
+ST_EOF, 'Page: permission matrix (role or person)');
+
+    dah_put('resources/views/access/history/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Sign-in history')
+
+@section('content')
+@php $exportQuery = array_filter($f, fn ($v) => $v !== ''); @endphp
+<div class="head">
+    <h1>Sign-in history</h1>
+    @if (app(\App\Services\PermissionService::class)->can(auth()->user(), 'login_history', 'export'))
+        <a class="btn" href="{{ route('access.history.export', $exportQuery) }}">Download CSV</a>
+    @endif
+</div>
+<p class="muted">Times are UTC. You see your own sign-ins and those of the people ranked below you, inside your property reach.</p>
+
+<form method="GET" action="{{ route('access.history.index') }}" class="toolbar">
+    <div class="grow">
+        <label for="q">User ID or name</label>
+        <input type="search" id="q" name="q" value="{{ $f['q'] }}">
+    </div>
+    <div>
+        <label for="event">What happened</label>
+        <select id="event" name="event">
+            <option value="">All</option>
+            @foreach ($events as $key => $label)
+                <option value="{{ $key }}" @selected($f['event'] === $key)>{{ $label }}</option>
+            @endforeach
+        </select>
+    </div>
+    <div>
+        <label for="from">From</label>
+        <input type="text" id="from" name="from" value="{{ $f['from'] }}" placeholder="YYYY-MM-DD" maxlength="10">
+    </div>
+    <div>
+        <label for="to">To</label>
+        <input type="text" id="to" name="to" value="{{ $f['to'] }}" placeholder="YYYY-MM-DD" maxlength="10">
+    </div>
+    <div><button class="btn" type="submit">Filter</button></div>
+</form>
+
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Time (UTC)</th><th>User</th><th>What happened</th><th>IP address</th><th>Browser / system</th><th>Device</th></tr></thead>
+        <tbody>
+        @forelse ($rows as $r)
+            <tr>
+                <td class="nowrap">{{ $r->created_at }}</td>
+                <td><code>{{ $r->user_code }}</code>@if ($r->user_name)<div class="muted">{{ $r->user_name }}</div>@endif</td>
+                <td>{{ $events[$r->event] ?? $r->event }}@if ($r->reason)<div class="muted">{{ $r->reason }}</div>@endif</td>
+                <td>{{ $r->ip ?: '-' }}</td>
+                <td>{{ $r->browser ?: '-' }} / {{ $r->os ?: '-' }}</td>
+                <td>{{ $r->device ?: '-' }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="6" class="muted">No sign-ins match.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+
+{{ $rows->links('pagination::bootstrap-4') }}
+@endsection
+ST_EOF, 'Page: sign-in history');
+
+    dah_put('public/css/dahiinn.css', <<<'ST_EOF'
+:root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --text: #1b2433;
+    --muted: #667085;
+    --line: #dde3ee;
+    --brand: #0f6fd6;
+    --brand-2: #0a4fa0;
+    --brand-text: #ffffff;
+    --ok: #12805c;
+    --ok-bg: #e3f6ee;
+    --warn: #a15c07;
+    --warn-bg: #fff3dc;
+    --danger: #c0262d;
+    --danger-bg: #fdeaea;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 4px 12px rgba(16, 24, 40, .05);
+    --radius: 12px;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, Tahoma, "Noto Sans", "Noto Sans Arabic", "Noto Sans Devanagari", Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --bg: #0d1420;
+        --card: #151e2e;
+        --text: #e8edf6;
+        --muted: #93a0b5;
+        --line: #26324a;
+        --brand: #4a9bff;
+        --brand-2: #2f7fe0;
+        --brand-text: #08111f;
+        --ok: #4cd6a3;
+        --ok-bg: #123428;
+        --warn: #f3b562;
+        --warn-bg: #3a2c12;
+        --danger: #ff7b81;
+        --danger-bg: #3d1a1d;
+        --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+    }
+}
+
+:root[data-theme="dark"] {
+    --bg: #0d1420;
+    --card: #151e2e;
+    --text: #e8edf6;
+    --muted: #93a0b5;
+    --line: #26324a;
+    --brand: #4a9bff;
+    --brand-2: #2f7fe0;
+    --brand-text: #08111f;
+    --ok: #4cd6a3;
+    --ok-bg: #123428;
+    --warn: #f3b562;
+    --warn-bg: #3a2c12;
+    --danger: #ff7b81;
+    --danger-bg: #3d1a1d;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 15px; line-height: 1.5; }
+a { color: var(--brand); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1 { font-size: 1.6rem; margin: 0 0 .6rem; }
+h2 { font-size: 1.25rem; margin: 1.4rem 0 .6rem; }
+h3 { font-size: 1.05rem; margin: 0 0 .4rem; }
+p { margin: 0 0 .8rem; }
+code { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: .92em; }
+.muted { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.right { text-align: right; }
+.nowrap { white-space: nowrap; }
+
+/* ---- header (signed-in shell) ---- */
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 20px; background: var(--card); border-bottom: 1px solid var(--line); }
+.topbar-left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.brand { font-weight: 800; font-size: 1.2rem; color: var(--brand); letter-spacing: .2px; }
+.welcome { font-size: .95rem; }
+.topright { display: flex; align-items: center; gap: 6px; }
+.topright form { margin: 0; }
+.toplink { font: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; color: var(--text); cursor: pointer; }
+.toplink:hover { border-color: var(--brand); text-decoration: none; }
+.toplink.disabled { color: var(--muted); cursor: not-allowed; opacity: .6; }
+.switcher { margin: 0; }
+.switcher select { min-width: 220px; }
+.pagebar { display: flex; gap: 8px; padding: 10px 20px 0; max-width: 1280px; margin: 0 auto; }
+.banner { background: var(--warn-bg); color: var(--warn); padding: 8px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.banner form { margin: 0; }
+
+/* ---- layout ---- */
+.container { max-width: 1280px; margin: 0 auto; padding: 18px 20px 40px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; }
+.grid { display: grid; gap: 14px; }
+.grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stat { text-align: left; }
+.stat .num { font-size: 2rem; font-weight: 800; line-height: 1.1; }
+.stat .label { color: var(--muted); font-size: .9rem; }
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin: 0 0 14px; }
+.toolbar .grow { flex: 1; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.tabs a { padding: 8px 14px; border-radius: 8px 8px 0 0; color: var(--muted); }
+.tabs a.active { background: var(--card); color: var(--text); border: 1px solid var(--line); border-bottom-color: var(--card); margin-bottom: -1px; font-weight: 600; }
+
+/* ---- forms ---- */
+label { display: block; font-weight: 600; margin: 0 0 4px; font-size: .9rem; }
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=search], select, textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit;
+}
+textarea { min-height: 110px; resize: vertical; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+.field { margin-bottom: 12px; }
+.field .hint { color: var(--muted); font-size: .85rem; margin-top: 3px; }
+.form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+.form-grid .span-2 { grid-column: span 2; }
+.form-grid .span-3 { grid-column: 1 / -1; }
+.check { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+.check input { width: auto; }
+.inline { display: inline-flex; gap: 6px; align-items: center; margin: 0; flex-wrap: wrap; }
+.inline select, .inline input[type=text] { width: auto; padding: 5px 8px; }
+
+/* ---- buttons ---- */
+.btn { display: inline-block; font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; text-decoration: none; }
+.btn:hover { border-color: var(--brand); text-decoration: none; }
+.btn-primary { background: var(--brand); border-color: var(--brand); color: var(--brand-text); }
+.btn-primary:hover { background: var(--brand-2); border-color: var(--brand-2); }
+.btn-danger { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+.btn-ghost { background: transparent; }
+.btn-sm { padding: 4px 10px; font-size: .85rem; }
+.btn-lg { padding: 12px 22px; font-size: 1.05rem; }
+
+/* ---- tables ---- */
+.table-wrap { overflow-x: auto; }
+table.list { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+table.list th, table.list td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.list th { background: var(--bg); font-size: .82rem; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
+table.list tr:last-child td { border-bottom: 0; }
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; }
+
+/* ---- badges and messages ---- */
+.badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+.badge-active, .badge-verified, .badge-trial { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.badge-inactive, .badge-pending, .badge-grace { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+.badge-suspended, .badge-blocked, .badge-removed, .badge-expired { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
+.alert { padding: 10px 14px; border-radius: 10px; margin: 0 0 14px; }
+.alert ul { margin: 0; padding-left: 18px; }
+.alert-ok { background: var(--ok-bg); color: var(--ok); }
+.alert-error { background: var(--danger-bg); color: var(--danger); }
+.alert-warn { background: var(--warn-bg); color: var(--warn); }
+.pagination { display: flex; gap: 4px; list-style: none; padding: 0; margin: 14px 0 0; flex-wrap: wrap; }
+.pagination .page-link, .pagination span.page-link { display: block; padding: 5px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+.pagination .active .page-link { background: var(--brand); color: var(--brand-text); border-color: var(--brand); }
+.pagination .disabled .page-link { color: var(--muted); }
+
+/* ---- public pages ---- */
+.pub-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+.pub-nav { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.pub-footer { text-align: center; color: var(--muted); padding: 24px; font-size: .9rem; }
+.hero { text-align: center; padding: 56px 20px 30px; max-width: 880px; margin: 0 auto; }
+.hero h1 { font-size: 2.2rem; }
+.hero .lead { font-size: 1.15rem; color: var(--muted); }
+.section { max-width: 1180px; margin: 0 auto; padding: 10px 20px 30px; }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.plan .price { font-size: 1.5rem; font-weight: 800; margin: 4px 0 8px; }
+.plan ul.ticks { padding-left: 18px; margin: 0 0 14px; }
+.narrow { max-width: 460px; margin: 40px auto; padding: 0 20px; }
+.narrow-wide { max-width: 640px; margin: 30px auto; padding: 0 20px; }
+
+/* ---- small screens ---- */
+@media (max-width: 1000px) {
+    .plans, .grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid.cols-3, .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+    .plans, .grid.cols-2, .grid.cols-3, .grid.cols-4, .form-grid { grid-template-columns: 1fr; }
+    .form-grid .span-2 { grid-column: auto; }
+    .container, .topbar, .pagebar { padding-left: 14px; padding-right: 14px; }
+    .switcher select { min-width: 0; width: 100%; }
+    .hero h1 { font-size: 1.7rem; }
+}
+
+/* ---- sub-phase 1.2: tiles, matrix, secrets ---- */
+.grid.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tiles .tile { display: flex; flex-direction: column; gap: 6px; color: var(--text); min-height: 96px; }
+.tiles .tile:hover { border-color: var(--brand); text-decoration: none; }
+.center { text-align: center !important; }
+.small { font-size: .78rem; }
+table.matrix td, table.matrix th { vertical-align: middle; }
+table.matrix input[type=checkbox] { width: 18px; height: 18px; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 14px; }
+code.secret { font-size: 1.15rem; padding: 4px 10px; letter-spacing: .5px; user-select: all; }
+[hidden] { display: none !important; }
+@media (max-width: 1000px) { .grid.cols-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .grid.cols-5 { grid-template-columns: 1fr; } }
+ST_EOF, 'Stylesheet: theme tokens plus 1.2 additions (tiles, matrix)');
+
+    dah_put('public/js/dahiinn.js', <<<'ST_EOF'
+(function () {
+    'use strict';
+
+    // Back button: one step back in the browser history, or Home when there is no history.
+    document.querySelectorAll('[data-back]').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+            if (window.history.length > 1) {
+                e.preventDefault();
+                window.history.back();
+            }
+        });
+    });
+
+    // Selects that submit their form when changed (the property switcher).
+    document.querySelectorAll('[data-autosubmit]').forEach(function (s) {
+        s.addEventListener('change', function () {
+            if (s.form) { s.form.submit(); }
+        });
+    });
+
+    // Hotel web address preview on the registration page.
+    function slugify(text) {
+        return String(text || '')
+            .toLowerCase()
+            .normalize('NFKD')
+            .replace(/[̀-ͯ]/g, '')
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+    }
+    var source = document.querySelector('[data-slug-source]');
+    var preview = document.getElementById('url-preview');
+    if (source && preview) {
+        var pattern = preview.getAttribute('data-pattern') || '{slug}';
+        var update = function () {
+            var slug = slugify(source.value);
+            preview.textContent = pattern.replace('{slug}', slug !== '' ? slug : 'your-hotel-name');
+        };
+        source.addEventListener('input', update);
+        update();
+    }
+
+    // Country choice fills currency and time zone (only while the user has not typed their own value).
+    document.querySelectorAll('select[data-autofill="country"]').forEach(function (sel) {
+        var cur = document.querySelector('[data-fill-currency]');
+        var tz = document.querySelector('[data-fill-timezone]');
+        [cur, tz].forEach(function (el) {
+            if (el) { el.addEventListener('change', function () { el.setAttribute('data-touched', '1'); }); }
+            if (el && el.tagName === 'INPUT') { el.addEventListener('input', function () { el.setAttribute('data-touched', '1'); }); }
+        });
+        sel.addEventListener('change', function () {
+            var opt = sel.options[sel.selectedIndex];
+            if (!opt) { return; }
+            if (cur && !cur.getAttribute('data-touched') && opt.getAttribute('data-currency')) { cur.value = opt.getAttribute('data-currency'); }
+            if (tz && !tz.getAttribute('data-touched') && opt.getAttribute('data-tz')) { tz.value = opt.getAttribute('data-tz'); }
+        });
+    });
+
+    // Role choice shows the matching property fields (one property, several properties, whole chain).
+    document.querySelectorAll('select[data-role-select]').forEach(function (sel) {
+        var scopes = {};
+        try { scopes = JSON.parse(sel.getAttribute('data-scopes') || '{}'); } catch (e) { scopes = {}; }
+        var update = function () {
+            var scope = scopes[sel.value] || 'property';
+            document.querySelectorAll('[data-show-for]').forEach(function (el) {
+                el.hidden = el.getAttribute('data-show-for') !== scope;
+            });
+        };
+        sel.addEventListener('change', update);
+        update();
+    });
+
+    // Copy button (temporary password).
+    document.querySelectorAll('[data-copy]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var target = document.querySelector(btn.getAttribute('data-copy'));
+            if (!target) { return; }
+            var text = target.textContent.trim();
+            var done = function () { btn.textContent = 'Copied'; };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done, function () { window.prompt('Copy this password:', text); });
+            } else {
+                window.prompt('Copy this password:', text);
+            }
+        });
+    });
+})();
+ST_EOF, 'Script: back button, switcher, role fields, copy button');
+
+    dah_ok(count($GLOBALS['DAH']['manifest']) . ' files written so far.');
+}
+
+/* ===================== END OF PART 2 of 3 - continue with part 3 ===================== */

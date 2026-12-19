@@ -1,0 +1,651 @@
+/* ====================================================================== */
+/* PART 2 of 3 - pages, routes, catalogue (Dahiinn P2.S3) */
+/* ====================================================================== */
+
+function dah_files_views(): void
+{
+    dah_put('resources/views/guests/_profile.blade.php', <<<'ST_EOF'
+@php
+    $p = app(\App\Services\GuestService::class)->profile((string) $rec->id);
+    $cur = app(\App\Services\RecordService::class)->currency();
+    $status = $rec->data['guest_status'] ?? 'normal';
+    $canBook = app(\App\Services\PermissionService::class)->can(auth()->user(), 'mod_reservations', 'add');
+    $kinds = ['marketing_email' => 'Marketing e-mail', 'marketing_sms' => 'Marketing SMS', 'data_processing' => 'Keeping my data', 'photo' => 'Photos', 'third_party' => 'Sharing with partners'];
+@endphp
+<div class="card" style="margin-top:14px">
+    <h3>Status: {{ ucfirst($status) }}@if ($status !== 'normal') <span class="muted">({{ $rec->data['flag_reason'] ?? 'no reason written' }}, {{ $rec->data['flagged_on'] ?? '' }})</span>@endif</h3>
+    <dl class="facts">
+        <dt>Bookings (not cancelled)</dt><dd>{{ $p['active'] }}</dd>
+        <dt>Nights booked</dt><dd>{{ $p['nights'] }}</dd>
+        <dt>Value of bookings</dt><dd>{{ \App\Support\Money::format($p['spend'], $cur) }}</dd>
+        <dt>Cancelled or no-show</dt><dd>{{ $p['cancelled'] }}</dd>
+        <dt>Loyalty</dt><dd>{{ number_format($p['points']) }} points{{ $p['tier'] !== 'none' ? ' - ' . ucfirst($p['tier']) : '' }}</dd>
+    </dl>
+    @if ($canBook && $status !== 'blacklisted')
+        <a class="btn btn-primary" href="{{ route('records.create', ['register' => 'reservations', 'f' => array_filter(['guest' => (string) $rec->id, 'guest_name' => $rec->title, 'phone' => $rec->data['phone'] ?? null, 'email' => $rec->data['email'] ?? null, 'corporate' => $rec->data['company'] ?? null])]) }}">New reservation for this guest</a>
+    @endif
+</div>
+<div class="card" style="margin-top:14px">
+    <h3>Preferences</h3>
+    @forelse ($p['prefs'] as $x)<div>{{ ucfirst($x['category']) }}: {{ $x['text'] }}</div>@empty<p class="muted" style="margin:0">None recorded. Add them under Guests &amp; CRM &gt; Preferences.</p>@endforelse
+</div>
+<div class="card" style="margin-top:14px">
+    <h3>Consents (current decision)</h3>
+    @forelse ($p['consents'] as $k => $c)<div>{{ $kinds[$k] ?? $k }}: <strong>{{ $c['status'] === 'given' ? 'Given' : 'Withdrawn' }}</strong> <span class="muted">{{ $c['date'] }}</span></div>@empty<p class="muted" style="margin:0">No consent recorded.</p>@endforelse
+</div>
+<div class="card" style="margin-top:14px">
+    <h3>Latest bookings</h3>
+    <div class="table-wrap"><table class="list">
+        <thead><tr><th>Reservation</th><th>Stay</th><th>Status</th><th class="right">Total</th></tr></thead>
+        <tbody>
+        @forelse ($p['bookings'] as $b)
+            <tr><td><a href="{{ route('records.show', ['register' => 'reservations', 'id' => $b['id']]) }}">{{ $b['title'] }}</a></td><td>{{ $b['in'] }} to {{ $b['out'] }}</td><td>{{ ucfirst(str_replace('_', '-', $b['status'])) }}</td><td class="right">{{ \App\Support\Money::format($b['total'], $cur) }}</td></tr>
+        @empty
+            <tr><td colspan="4" class="muted">No bookings linked to this guest.</td></tr>
+        @endforelse
+        </tbody>
+    </table></div>
+</div>
+ST_EOF, 'Partial: guest page (status, history, preferences, consents)');
+
+    dah_put('resources/views/guests/flags.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Blacklist and VIP')
+
+@section('content')
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('module.show', ['module' => 'guests']) }}">Guests &amp; CRM</a></div>
+        <h1>Blacklist / VIP</h1>
+    </div>
+    <div class="inline"><a class="btn" href="{{ \App\Support\Registers::url('guests') }}">Guest Register</a></div>
+</div>
+@if ($canEdit)
+<form method="POST" action="{{ route('guests.flags.save') }}" class="card" style="margin-bottom:14px">
+    @csrf
+    <div class="form-grid">
+        <div class="field"><label for="guest">Guest</label>
+            <select id="guest" name="guest" required><option value="">Choose</option>@foreach ($guests as $id => $t)<option value="{{ $id }}" @selected(old('guest') === (string) $id)>{{ $t }}</option>@endforeach</select></div>
+        <div class="field"><label for="status">Set status to</label>
+            <select id="status" name="status">
+                <option value="vip">VIP</option>
+                @if ($canBlacklist)<option value="blacklisted">Blacklisted (a manager decision)</option>@endif
+                <option value="normal">Normal (clear the status)</option>
+            </select></div>
+        <div class="field"><label for="reason">Reason (needed for a blacklist)</label><input type="text" id="reason" name="reason" maxlength="190" value="{{ old('reason') }}"></div>
+    </div>
+    <div class="savebar"><button class="btn btn-primary" type="submit">Save</button></div>
+    @if (!$canBlacklist)<p class="muted">Only a manager may blacklist a guest or lift a blacklist.</p>@endif
+    <p class="muted">The guest list shows the first 500 guests by name. A blacklisted guest cannot get a new reservation.</p>
+</form>
+@endif
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Guest</th><th>Status</th><th>Reason</th><th>Since</th></tr></thead>
+        <tbody>
+        @forelse ($rows as $r)
+            <tr><td><a href="{{ route('records.show', ['register' => 'guests', 'id' => $r['id']]) }}">{{ $r['name'] }}</a></td><td>{{ $r['status'] === 'vip' ? 'VIP' : 'Blacklisted' }}</td><td>{{ $r['reason'] ?: '-' }}</td><td>{{ $r['on'] ?: '-' }}</td></tr>
+        @empty
+            <tr><td colspan="4" class="muted">No VIP or blacklisted guests.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+@endsection
+ST_EOF, 'Page: Blacklist / VIP');
+
+    dah_put('resources/views/guests/loyalty.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Loyalty balances')
+
+@section('content')
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ \App\Support\Registers::url('loyalty') }}">Loyalty</a></div>
+        <h1>Balances and tiers</h1>
+    </div>
+</div>
+<div class="card" style="margin-bottom:14px"><p style="margin:0">Tiers: @foreach ($tiers as $name => $min){{ ucfirst($name) }} from {{ number_format($min) }} points{{ $loop->last ? '.' : ', ' }}@endforeach Points are added and used as entries on the Loyalty list; a balance cannot go below zero.</p></div>
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Guest</th><th class="right">Points</th><th>Tier</th></tr></thead>
+        <tbody>
+        @forelse ($rows as $r)
+            <tr><td><a href="{{ route('records.show', ['register' => 'guests', 'id' => $r['id']]) }}">{{ $r['name'] }}</a></td><td class="right">{{ number_format($r['points']) }}</td><td>{{ $r['tier'] === 'none' ? '-' : ucfirst($r['tier']) }}</td></tr>
+        @empty
+            <tr><td colspan="3" class="muted">No loyalty entries yet.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+<p class="muted">The 200 guests with the most points are shown.</p>
+@endsection
+ST_EOF, 'Page: loyalty balances and tiers');
+
+    dah_put('resources/views/engine/_field.blade.php', <<<'ST_EOF'
+@php
+    $n = $f['name'];
+    $v = old($n, $value ?? ((($f['default'] ?? false) && !$isEdit) ? true : null));
+    $req = $f['required'] && !($f['sensitive'] && $isEdit);
+@endphp
+<div class="field {{ in_array($f['type'], ['textarea']) ? 'span-3' : '' }}">
+    @if ($f['type'] === 'checkbox')
+        <label class="check"><input type="hidden" name="{{ $n }}" value="0"><input type="checkbox" name="{{ $n }}" value="1" @checked($v)> {{ $f['label'] }}</label>
+    @else
+        <label for="f_{{ $n }}">{{ $f['label'] }}@if ($f['required'])<span class="muted"> *</span>@endif @if ($f['sensitive'])<span class="badge">sensitive</span>@endif</label>
+        @switch($f['type'])
+            @case('textarea')
+                <textarea id="f_{{ $n }}" name="{{ $n }}" rows="4" maxlength="5000" @required($req)>{{ $v }}</textarea>
+                @break
+            @case('select')
+                <select id="f_{{ $n }}" name="{{ $n }}" @required($req)>
+                    <option value="">-</option>
+                    @foreach ($f['options'] as $val => $lab)<option value="{{ $val }}" @selected((string) $v === (string) $val)>{{ $lab }}</option>@endforeach
+                </select>
+                @break
+            @case('lookup')
+                <select id="f_{{ $n }}" name="{{ $n }}" @required($req)>
+                    <option value="">-</option>
+                    @php $choices = app(\App\Services\RecordService::class)->choices($f['lookup']); @endphp
+                    @if ($v !== null && $v !== '' && !isset($choices[(string) $v]))<option value="{{ $v }}" selected>{{ app(\App\Services\RecordService::class)->titleOf($f['lookup'], $v) }}</option>@endif
+                    @foreach ($choices as $optId => $optTitle)<option value="{{ $optId }}" @selected((string) $v === (string) $optId)>{{ $optTitle }}</option>@endforeach
+                </select>
+                @break
+            @case('country')
+                <select id="f_{{ $n }}" name="{{ $n }}" @required($req)>
+                    <option value="">-</option>
+                    @foreach (\Illuminate\Support\Facades\DB::table('countries')->orderBy('name')->get(['code', 'name']) as $c)<option value="{{ $c->code }}" @selected($v === $c->code)>{{ $c->name }}</option>@endforeach
+                </select>
+                @break
+            @case('language')
+                <select id="f_{{ $n }}" name="{{ $n }}" @required($req)>
+                    <option value="">-</option>
+                    @foreach (\Illuminate\Support\Facades\DB::table('languages')->orderBy('sort_order')->orderBy('name')->get(['code', 'name']) as $l)<option value="{{ $l->code }}" @selected($v === $l->code)>{{ $l->name }}</option>@endforeach
+                </select>
+                @break
+            @case('timezone')
+                <select id="f_{{ $n }}" name="{{ $n }}" @required($req)>
+                    <option value="">-</option>
+                    @foreach (\DateTimeZone::listIdentifiers() as $z)<option value="{{ $z }}" @selected($v === $z)>{{ $z }}</option>@endforeach
+                </select>
+                @break
+            @case('file')
+                <input id="f_{{ $n }}" type="file" name="{{ $n }}" @required($req)>
+                <div class="hint">Largest file: 5 MB.</div>
+                @break
+            @default
+                @php
+                    $type = match ($f['type']) {
+                        'number', 'percent' => 'number', 'date' => 'date', 'time' => 'time', 'datetime' => 'datetime-local',
+                        'phone' => 'tel', 'email' => 'email', default => 'text',
+                    };
+                    $extra = match ($f['type']) {
+                        'number' => 'step="any"', 'percent' => 'step="any" min="0" max="100"', 'money' => 'inputmode="decimal"',
+                        'currency' => 'maxlength="3" style="text-transform:uppercase"', default => '',
+                    };
+                @endphp
+                <input id="f_{{ $n }}" type="{{ $type }}" name="{{ $n }}" value="{{ $v }}" {!! $extra !!} @required($req) @if ($f['sensitive']) autocomplete="off" @endif @if ($f['sensitive'] && $isEdit && !$canReveal) placeholder="{{ $masked[$n] ?? '' }} (leave blank to keep)" @endif>
+        @endswitch
+        @if ($f['type'] === 'money')<div class="hint">Amount in {{ $currency }}, for example 1250.50</div>@endif
+        @if ($f['sensitive'] && $isEdit && $canReveal)<div class="hint">Showing this value was written to the sensitive-access log.</div>@endif
+    @endif
+</div>
+ST_EOF, 'Partial: one form field (pick list keeps the chosen value)');
+
+    dah_ok('4 pages written.');
+}
+
+function dah_files_patched(): void
+{
+    dah_put('routes/web.php', <<<'ST_EOF'
+<?php
+
+use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\MyAccountController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\RecordController;
+use App\Http\Controllers\SensitiveLogController;
+use App\Http\Controllers\ShellExtrasController;
+use App\Http\Controllers\SyncController;
+use App\Http\Controllers\TemplateController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\AssistantController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\HotelSettingsController;
+use App\Http\Controllers\ModuleController;
+use App\Http\Controllers\Platform\AccountController;
+use App\Http\Controllers\Platform\ActivityController;
+use App\Http\Controllers\Platform\DashboardController;
+use App\Http\Controllers\LoginHistoryController;
+use App\Http\Controllers\PermissionController;
+use App\Http\Controllers\Platform\PlanController;
+use App\Http\Controllers\Platform\SettingsController;
+use App\Http\Controllers\Platform\SignInController;
+use App\Http\Controllers\Platform\UserController;
+use App\Http\Controllers\PropertyController;
+use App\Http\Controllers\PublicController;
+use App\Http\Controllers\StructureController;
+use App\Http\Controllers\UserAccessController;
+use Illuminate\Support\Facades\Route;
+
+// Ids in the address are UUIDs.
+Route::pattern('id', '[0-9a-fA-F\-]{36}');
+Route::pattern('register', '[a-z_]+');
+
+// ---- Public: front page, registration availability check, sign in -------------------------------------------
+Route::get('/', [PublicController::class, 'home'])->name('public.home');
+Route::get('/register', [PublicController::class, 'registerForm'])->name('public.register');
+Route::post('/register/check', [PublicController::class, 'registerCheck'])->middleware('throttle:20,1')->name('public.register.check');
+
+Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+// The page the service worker shows when there is no connection (public, holds no hotel data).
+Route::get('/offline', [ShellExtrasController::class, 'offline'])->name('offline');
+Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
+
+// ---- Signed in: idle timeout, forced password change, tenant context, then the permission of each screen ---------
+Route::middleware(['auth', 'dahiinn.active', 'dahiinn.idle', 'dahiinn.context', 'dahiinn.locale', 'dahiinn.password'])->group(function () {
+    Route::get('/home', [HomeController::class, 'index'])->name('home');
+    Route::post('/switch-property', [HomeController::class, 'switchProperty'])->name('property.switch');
+
+    // Your own account: every signed-in person, no permission needed (nobody manages himself anywhere else).
+    Route::get('/account', [MyAccountController::class, 'show'])->name('account.show');
+    Route::put('/account', [MyAccountController::class, 'update'])->name('account.update');
+    Route::get('/account/password', [MyAccountController::class, 'passwordForm'])->name('account.password');
+    Route::put('/account/password', [MyAccountController::class, 'passwordUpdate'])->name('account.password.update');
+    Route::post('/account/theme', [MyAccountController::class, 'theme'])->name('account.theme');
+    Route::post('/account/layout', [MyAccountController::class, 'layout'])->name('account.layout');
+
+    // Help assistant (the switch, the plan and the cleaning of the question are checked inside)
+    Route::post('/assistant', [AssistantController::class, 'ask'])->middleware('throttle:20,1')->name('assistant.ask');
+
+    // Module dashboards and sub-feature pages: tile, plan, permission and Settings tree are checked by dahiinn.module
+    Route::get('/m/{module}', [ModuleController::class, 'show'])->where('module', '[a-z_]+')->middleware('dahiinn.module')->name('module.show');
+    Route::get('/m/{module}/{feature}', [ModuleController::class, 'feature'])->where(['module' => '[a-z_]+', 'feature' => '[a-z0-9_]+'])->middleware('dahiinn.module')->name('module.feature');
+
+    // Settings of the hotel or chain
+    Route::get('/settings', [HotelSettingsController::class, 'index'])->middleware('dahiinn.can:settings,view')->name('settings.index');
+    Route::put('/settings', [HotelSettingsController::class, 'update'])->middleware('dahiinn.can:settings,edit')->name('settings.update');
+
+    // Chain & Properties
+    Route::middleware('dahiinn.can:properties,view')->group(function () {
+        Route::get('/properties', [PropertyController::class, 'index'])->name('properties.index');
+    });
+    Route::middleware('dahiinn.can:properties,add')->group(function () {
+        Route::get('/properties/create', [PropertyController::class, 'create'])->name('properties.create');
+        Route::post('/properties', [PropertyController::class, 'store'])->name('properties.store');
+    });
+    Route::middleware('dahiinn.can:properties,edit')->group(function () {
+        Route::get('/properties/{property}/edit', [PropertyController::class, 'edit'])->name('properties.edit');
+        Route::put('/properties/{property}', [PropertyController::class, 'update'])->name('properties.update');
+        Route::post('/properties/{property}/structure/{type}', [StructureController::class, 'store'])
+            ->where('type', 'outlets|departments|stores')->name('structure.store');
+        Route::delete('/structure/{type}/{id}', [StructureController::class, 'destroy'])
+            ->where('type', 'outlets|departments|stores')->name('structure.destroy');
+    });
+    Route::post('/properties/{property}/status', [PropertyController::class, 'status'])->middleware('dahiinn.can:properties,approve')->name('properties.status');
+    Route::middleware('dahiinn.can:properties,delete')->group(function () {
+        Route::delete('/properties/{property}', [PropertyController::class, 'destroy'])->name('properties.destroy');
+        Route::post('/properties/{id}/restore', [PropertyController::class, 'restore'])->name('properties.restore');
+    });
+
+    // Users & Access
+    Route::get('/access/users', [UserAccessController::class, 'index'])->middleware('dahiinn.can:users,view')->name('access.users.index');
+    Route::middleware('dahiinn.can:users,add')->group(function () {
+        Route::get('/access/users/create', [UserAccessController::class, 'create'])->name('access.users.create');
+        Route::post('/access/users', [UserAccessController::class, 'store'])->name('access.users.store');
+    });
+    Route::middleware('dahiinn.can:users,edit')->group(function () {
+        Route::get('/access/users/{id}/edit', [UserAccessController::class, 'edit'])->name('access.users.edit');
+        Route::put('/access/users/{id}', [UserAccessController::class, 'update'])->name('access.users.update');
+        Route::post('/access/users/{id}/status', [UserAccessController::class, 'status'])->name('access.users.status');
+        Route::post('/access/users/{id}/reset-password', [UserAccessController::class, 'resetPassword'])->name('access.users.reset');
+        Route::get('/access/users/{id}/permissions', [PermissionController::class, 'user'])->name('access.users.permissions');
+        Route::put('/access/users/{id}/permissions', [PermissionController::class, 'updateUser'])->name('access.users.permissions.update');
+        Route::post('/access/users/{id}/permissions/reset', [PermissionController::class, 'resetUser'])->name('access.users.permissions.reset');
+    });
+    Route::middleware('dahiinn.can:users,delete')->group(function () {
+        Route::delete('/access/users/{id}', [UserAccessController::class, 'destroy'])->name('access.users.destroy');
+        Route::post('/access/users/{id}/restore', [UserAccessController::class, 'restore'])->name('access.users.restore');
+    });
+
+    // Roles & Permissions
+    Route::middleware('dahiinn.can:roles,view')->group(function () {
+        Route::get('/access/roles', [PermissionController::class, 'roles'])->name('access.roles.index');
+        Route::get('/access/roles/{role}', [PermissionController::class, 'role'])->where('role', '[a-z_]+')->name('access.roles.show');
+    });
+    Route::middleware('dahiinn.can:roles,edit')->group(function () {
+        Route::put('/access/roles/{role}', [PermissionController::class, 'updateRole'])->where('role', '[a-z_]+')->name('access.roles.update');
+        Route::post('/access/roles/{role}/reset', [PermissionController::class, 'resetRole'])->where('role', '[a-z_]+')->name('access.roles.reset');
+    });
+
+    // Sign-in history
+    Route::get('/access/history', [LoginHistoryController::class, 'index'])->middleware('dahiinn.can:login_history,view')->name('access.history.index');
+    Route::get('/access/history/export', [LoginHistoryController::class, 'export'])->middleware('dahiinn.can:login_history,export')->name('access.history.export');
+
+    // ---- Sub-phase 1.4 ----------------------------------------------------------------------------------------
+    // Notifications and the sync endpoint: every signed-in person (each one sees only his own messages).
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/notifications/count', [NotificationController::class, 'count'])->name('notifications.count');
+    Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read_all');
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'read'])->name('notifications.read');
+    Route::get('/sync/token', [SyncController::class, 'token'])->name('sync.token');
+    Route::post('/sync', [SyncController::class, 'push'])->middleware('throttle:60,1')->name('sync.push');
+
+    // Activity: audit log, sensitive-access log, approvals, document templates
+    Route::get('/activity/log', [AuditLogController::class, 'index'])->middleware('dahiinn.can:audit_log,view')->name('activity.index');
+    Route::get('/activity/log/print', [AuditLogController::class, 'print'])->middleware('dahiinn.can:audit_log,print')->name('activity.print');
+    Route::get('/activity/log/export', [AuditLogController::class, 'export'])->middleware('dahiinn.can:audit_log,export')->name('activity.export');
+    Route::post('/activity/log/verify', [AuditLogController::class, 'verify'])->middleware('dahiinn.can:audit_log,approve')->name('activity.verify');
+    Route::get('/activity/sensitive', [SensitiveLogController::class, 'index'])->middleware('dahiinn.can:sensitive_log,view')->name('sensitive.index');
+    Route::get('/activity/sensitive/export', [SensitiveLogController::class, 'export'])->middleware('dahiinn.can:sensitive_log,export')->name('sensitive.export');
+    Route::get('/approvals', [ApprovalController::class, 'index'])->middleware('dahiinn.can:approvals,view')->name('approvals.index');
+    Route::post('/approvals/{id}/decide', [ApprovalController::class, 'decide'])->middleware('dahiinn.can:approvals,approve')->name('approvals.decide');
+    Route::get('/templates', [TemplateController::class, 'index'])->middleware('dahiinn.can:templates,view')->name('templates.index');
+    Route::get('/templates/create', [TemplateController::class, 'create'])->middleware('dahiinn.can:templates,add')->name('templates.create');
+    Route::post('/templates', [TemplateController::class, 'store'])->middleware('dahiinn.can:templates,add')->name('templates.store');
+    Route::get('/templates/{id}/edit', [TemplateController::class, 'edit'])->middleware('dahiinn.can:templates,edit')->name('templates.edit');
+    Route::put('/templates/{id}', [TemplateController::class, 'update'])->middleware('dahiinn.can:templates,edit')->name('templates.update');
+    Route::delete('/templates/{id}', [TemplateController::class, 'destroy'])->middleware('dahiinn.can:templates,delete')->name('templates.destroy');
+    Route::get('/templates/{id}/preview', [TemplateController::class, 'preview'])->middleware('dahiinn.can:templates,view')->name('templates.preview');
+    Route::get('/profile/details', [ShellExtrasController::class, 'details'])->middleware('dahiinn.can:mod_profile,view')->name('profile.details');
+
+    // Registers built on the form engine. The list page of each register has its own name (reg.<register>.index);
+    // everything else is one set of routes, guarded inside RecordController by the register's own permission screen.
+    foreach (array_keys(array_filter(\App\Support\Registers::all(), fn ($r) => empty($r['internal']))) as $registerKey) {
+        Route::get('/r/' . $registerKey, [RecordController::class, 'index'])->defaults('register', $registerKey)->name('reg.' . $registerKey . '.index');
+    }
+    // Rooms & Rates: the inventory calendar and the price check (permissions are checked inside RoomsController)
+    Route::get('/rooms/calendar', [\App\Http\Controllers\RoomsController::class, 'calendar'])->name('rooms.calendar');
+    Route::post('/rooms/calendar', [\App\Http\Controllers\RoomsController::class, 'calendarSave'])->name('rooms.calendar.save');
+    Route::get('/rooms/quote', [\App\Http\Controllers\RoomsController::class, 'quote'])->name('rooms.quote');
+
+    // Reservations: status buttons and the pages that are not plain lists (permissions are checked inside ReservationsController)
+    Route::post('/reservations/{id}/confirm', [\App\Http\Controllers\ReservationsController::class, 'confirm'])->name('reservations.confirm');
+    Route::post('/reservations/{id}/cancel', [\App\Http\Controllers\ReservationsController::class, 'cancel'])->name('reservations.cancel');
+    Route::post('/reservations/{id}/no-show', [\App\Http\Controllers\ReservationsController::class, 'noShow'])->name('reservations.no_show');
+    Route::post('/reservations/{id}/reinstate', [\App\Http\Controllers\ReservationsController::class, 'reinstate'])->name('reservations.reinstate');
+    Route::get('/reservations/cancellations', [\App\Http\Controllers\ReservationsController::class, 'cancellations'])->name('reservations.cancellations');
+    Route::get('/reservations/online', [\App\Http\Controllers\ReservationsController::class, 'online'])->name('reservations.online');
+    Route::get('/reservations/waitlist-match', [\App\Http\Controllers\ReservationsController::class, 'waitlistMatch'])->name('reservations.waitlist_match');
+    Route::get('/reservations/booking-engine', [\App\Http\Controllers\ReservationsController::class, 'engine'])->name('reservations.engine');
+    Route::post('/reservations/booking-engine', [\App\Http\Controllers\ReservationsController::class, 'engineSave'])->name('reservations.engine.save');
+
+    // Guests & CRM: Blacklist / VIP and loyalty balances (permissions are checked inside GuestsController)
+    Route::get('/guests/flags', [\App\Http\Controllers\GuestsController::class, 'flags'])->name('guests.flags');
+    Route::post('/guests/flags', [\App\Http\Controllers\GuestsController::class, 'flagSave'])->name('guests.flags.save');
+    Route::get('/guests/loyalty', [\App\Http\Controllers\GuestsController::class, 'loyalty'])->name('guests.loyalty');
+
+    Route::prefix('r/{register}')->group(function () {
+        Route::get('/new', [RecordController::class, 'create'])->name('records.create');
+        Route::post('/', [RecordController::class, 'store'])->name('records.store');
+        Route::get('/print', [RecordController::class, 'print'])->name('records.print');
+        Route::get('/pdf', [RecordController::class, 'pdf'])->name('records.pdf');
+        Route::get('/export/{format}', [RecordController::class, 'export'])->where('format', 'csv|xlsx')->name('records.export');
+        Route::get('/import', [RecordController::class, 'importForm'])->name('records.import');
+        Route::get('/import/template', [RecordController::class, 'importTemplate'])->name('records.import.template');
+        Route::post('/import', [RecordController::class, 'importStore'])->name('records.import.store');
+        Route::post('/bulk-delete', [RecordController::class, 'bulkDelete'])->name('records.bulk');
+        Route::get('/{id}', [RecordController::class, 'show'])->name('records.show');
+        Route::get('/{id}/edit', [RecordController::class, 'edit'])->name('records.edit');
+        Route::put('/{id}', [RecordController::class, 'update'])->name('records.update');
+        Route::delete('/{id}', [RecordController::class, 'destroy'])->name('records.destroy');
+        Route::post('/{id}/restore', [RecordController::class, 'restore'])->name('records.restore');
+        Route::get('/{id}/file/{field}', [RecordController::class, 'file'])->where('field', '[a-z_]+')->name('records.file');
+    });
+});
+
+// ---- Platform console: Platform Owner (Original) and (Staff) only ---------------------------------------------
+Route::middleware(['auth', 'dahiinn.active', 'dahiinn.idle', 'dahiinn.context', 'dahiinn.locale', 'dahiinn.password', 'dahiinn.platform'])
+    ->prefix('platform')->name('platform.')->group(function () {
+        Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+
+        Route::get('/accounts', [AccountController::class, 'index'])->name('accounts.index');
+        Route::get('/accounts/create', [AccountController::class, 'create'])->name('accounts.create');
+        Route::post('/accounts', [AccountController::class, 'store'])->name('accounts.store');
+        Route::get('/accounts/{id}', [AccountController::class, 'show'])->name('accounts.show');
+        Route::get('/accounts/{id}/edit', [AccountController::class, 'edit'])->name('accounts.edit');
+        Route::put('/accounts/{id}', [AccountController::class, 'update'])->name('accounts.update');
+        Route::post('/accounts/{id}/status', [AccountController::class, 'status'])->name('accounts.status');
+        Route::delete('/accounts/{id}', [AccountController::class, 'destroy'])->name('accounts.destroy');
+        Route::post('/accounts/{id}/restore', [AccountController::class, 'restore'])->name('accounts.restore');
+        Route::post('/accounts/{id}/workspace', [AccountController::class, 'workspace'])->name('accounts.workspace');
+        Route::post('/workspace/close', [AccountController::class, 'closeWorkspace'])->name('workspace.close');
+
+        Route::get('/plans', [PlanController::class, 'index'])->name('plans.index');
+        Route::get('/plans/create', [PlanController::class, 'create'])->name('plans.create');
+        Route::post('/plans', [PlanController::class, 'store'])->name('plans.store');
+        Route::get('/plans/{id}/edit', [PlanController::class, 'edit'])->name('plans.edit');
+        Route::put('/plans/{id}', [PlanController::class, 'update'])->name('plans.update');
+        Route::delete('/plans/{id}', [PlanController::class, 'destroy'])->name('plans.destroy');
+
+        Route::get('/users', [UserController::class, 'index'])->name('users.index');
+        Route::post('/users/{id}/status', [UserController::class, 'status'])->name('users.status');
+        Route::post('/users/{id}/reset-password', [UserController::class, 'reset'])->name('users.reset');
+        Route::delete('/users/{id}', [UserController::class, 'destroy'])->name('users.destroy');
+        Route::post('/users/{id}/restore', [UserController::class, 'restore'])->name('users.restore');
+
+        Route::get('/sign-ins', [SignInController::class, 'index'])->name('signins');
+
+        Route::get('/activity', [ActivityController::class, 'index'])->name('activity');
+        Route::post('/activity/verify', [ActivityController::class, 'verify'])->name('activity.verify');
+
+        Route::get('/settings', [SettingsController::class, 'edit'])->name('settings');
+        Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
+    });
+ST_EOF, 'Routes (2.3 adds Blacklist / VIP and loyalty balances)');
+
+    dah_put('app/Support/Modules.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * Catalogue of the Home tiles (modules) and their sub-features (section 8 of the master prompt).
+ * The Settings tree ticks sub-features; a tile shows on Home only when at least one of its sub-features is ticked,
+ * the plan allows the module and the person's role may view it.
+ *
+ * Feature key = module key + "." + the label turned into a safe word (see fkey()).
+ * 'phase' says in which sub-phase the real screens arrive (until then the sub-feature opens an honest placeholder page).
+ * 'admin' modules are not in the tree: they follow permissions only.
+ */
+class Modules
+{
+    /** Sub-features that already have a real screen: feature key => route name. */
+    public const BUILT = [
+        'chain.properties' => 'properties.index',
+        'chain.chain_settings' => 'settings.index',
+        'chain.locked_settings' => 'settings.index',
+        'access.users' => 'access.users.index',
+        'access.roles_permissions' => 'access.roles.index',
+        'access.sign_in_history' => 'access.history.index',
+        'profile.hotel_details' => 'profile.details',
+        'profile.address_book' => 'reg.address_book.index',
+        'profile.reminders' => 'reg.reminders.index',
+        'activity.activity_log' => 'activity.index',
+        'activity.sensitive_access_log' => 'sensitive.index',
+        'activity.approvals' => 'approvals.index',
+        'activity.document_templates' => 'templates.index',
+        'rooms.room_types' => 'reg.room_types.index',
+        'rooms.rooms' => 'reg.rooms.index',
+        'rooms.rate_plans' => 'reg.rate_plans.index',
+        'rooms.rates' => 'reg.rates.index',
+        'rooms.seasons' => 'reg.seasons.index',
+        'rooms.packages' => 'reg.packages.index',
+        'rooms.inventory_calendar' => 'rooms.calendar',
+        'guests.guest_register' => 'reg.guests.index',
+        'guests.corporate_accounts' => 'reg.corporate_accounts.index',
+        'guests.agents' => 'reg.agents.index',
+        'guests.blacklist_vip' => 'guests.flags',
+        'guests.preferences' => 'reg.guest_preferences.index',
+        'guests.consents' => 'reg.consents.index',
+        'guests.feedback_reviews' => 'reg.feedback.index',
+        'guests.loyalty' => 'reg.loyalty.index',
+        'reservations.reservations' => 'reg.reservations.index',
+        'reservations.group_blocks' => 'reg.group_blocks.index',
+        'reservations.waitlist' => 'reg.waitlist.index',
+        'reservations.booking_engine_settings' => 'reservations.engine',
+        'reservations.online_bookings' => 'reservations.online',
+        'reservations.cancellations_no_shows' => 'reservations.cancellations',
+    ];
+
+    public static function fkey(string $label): string
+    {
+        $k = strtolower(preg_replace('/[^A-Za-z0-9]+/', '_', $label));
+        return trim($k, '_');
+    }
+
+    public static function all(): array
+    {
+        return [
+            'accounting' => ['label' => 'Accounting & Finance', 'phase' => '4.1', 'features' => ['Chart of Accounts', 'Ledger', 'Journal Vouchers', 'Receipts', 'Payments', 'Invoices', 'Credit Notes', 'Expenses', 'Supplier Bills', 'Bank & Cash Book', 'City Ledger', 'Tax', 'Profit & Loss', 'Income & Expenditure', 'Trial Balance', 'Balance Sheet', 'Cash Flow (1-year)', 'Cash Flow (3-year)', 'Budgets', 'Fixed Assets', 'Period Closing', 'Consolidation']],
+            'banquets' => ['label' => 'Banquets & Events', 'phase' => '3.6', 'features' => ['Enquiries', 'Event Bookings', 'Halls', 'Packages', 'Event Orders', 'Event Billing']],
+            'billing' => ['label' => 'Billing & Folio', 'phase' => '2.5', 'features' => ['Guest Folios', 'Split Windows', 'Payments', 'Invoices', 'Credit Notes', 'Deposits', 'Corporate/Agent Statements']],
+            'channel' => ['label' => 'Channel Manager', 'phase' => '7.1', 'features' => ['Channels', 'Mapping', 'Rate & Availability Push', 'Channel Bookings', 'Sync Log']],
+            'chain' => ['label' => 'Chain & Properties', 'phase' => '1.1', 'features' => ['Properties', 'Regions/Clusters', 'Chain Settings', 'Locked Settings', 'Transfers (stock/staff)', 'Chain Dashboard', 'Property Comparison']],
+            'front_desk' => ['label' => 'Front Desk', 'phase' => '2.4', 'features' => ['Arrivals', 'Departures', 'In-House', 'Check-in', 'Check-out', 'Room Move', 'Walk-in', 'Night Audit', 'Shift Handover', 'Registration Cards']],
+            'guests' => ['label' => 'Guests & CRM', 'phase' => '2.3', 'features' => ['Guest Register', 'Corporate Accounts', 'Agents', 'Blacklist/VIP', 'Preferences', 'Consents', 'Feedback & Reviews', 'Loyalty']],
+            'housekeeping' => ['label' => 'Housekeeping & Laundry', 'phase' => '3.1', 'features' => ['Room Status Board', 'Task Assignment', 'Inspections', 'Lost & Found', 'Minibar', 'Laundry', 'Linen Stock']],
+            'hr' => ['label' => 'HR & Recruitment', 'phase' => '5.1', 'features' => ['Job Advertisements', 'Applications', 'Interviews (online/physical)', 'Offers', 'Appointment Letters', 'Contracts', 'Staff Register', 'Attendance & Rosters', 'Leave', 'Payroll', 'Training', 'Appraisal', 'Disciplinary', 'Exit']],
+            'inventory' => ['label' => 'Inventory & Stores', 'phase' => '3.2', 'features' => ['Items', 'Stores', 'Stock Balance', 'Receive', 'Issue', 'Transfer', 'Stock Count', 'Adjustments', 'Batches/Expiry', 'Reorder Alerts']],
+            'kitchen' => ['label' => 'Kitchen & Restaurant', 'phase' => '3.4', 'features' => ['POS', 'Tables', 'Menu', 'Recipes & Costing', 'Kitchen Display', 'Room Service', 'Take-away & Delivery', 'Waste', 'Food Cost Report']],
+            'maintenance' => ['label' => 'Maintenance & Assets', 'phase' => '5.4', 'features' => ['Work Orders', 'Preventive Schedule', 'Assets', 'Vendors', 'Warranty']],
+            'marketing' => ['label' => 'Marketing', 'phase' => '5.6', 'features' => ['Campaigns', 'Templates', 'Segments', 'Social Posts', 'Promotions', 'Website Widget']],
+            'messages' => ['label' => 'Messages & Calls', 'phase' => '5.7', 'features' => ['Chat', 'Call Log', 'Notices & Broadcasts', 'Document Transfer', 'Reminders']],
+            'network' => ['label' => 'Network & Referrals', 'phase' => '6.2', 'features' => ['Invitation Links', 'Tasks & Points', 'My Hotels', 'Network Earnings', 'Wallet', 'Payouts']],
+            'purchasing' => ['label' => 'Purchasing & Suppliers', 'phase' => '3.3', 'features' => ['Suppliers', 'Purchase Requests', 'Purchase Orders', 'Approvals', 'Goods Receipt', 'Supplier Bills', 'Supplier Payments', 'Supplier Portal']],
+            'reports' => ['label' => 'Reports & Analytics', 'phase' => '7.4', 'features' => ['Occupancy/ADR/RevPAR', 'Revenue by Department', 'Daily/Monthly Flash', 'Pickup & Pace', 'Cost Reports', 'Receivables/Payables Ageing', 'Export Centre']],
+            'reservations' => ['label' => 'Reservations', 'phase' => '2.2', 'features' => ['Reservations', 'Group Blocks', 'Waitlist', 'Booking Engine Settings', 'Online Bookings', 'Cancellations & No-shows']],
+            'revenue' => ['label' => 'Revenue Management', 'phase' => '7.3', 'features' => ['Rate Strategy', 'Restrictions', 'Forecast', 'Competitor Rates', 'Overbooking Rules']],
+            'rooms' => ['label' => 'Rooms & Rates', 'phase' => '2.1', 'features' => ['Room Types', 'Rooms', 'Rate Plans', 'Rates', 'Seasons', 'Packages', 'Inventory Calendar']],
+            'security' => ['label' => 'Security', 'phase' => '5.5', 'features' => ['Visitors', 'Incidents', 'Patrols', 'Key Events', 'Access Log']],
+            'standards' => ['label' => 'Service Standards', 'phase' => '7.3', 'features' => ['Standards', 'Timers', 'Checklists', 'Scores']],
+            'spa' => ['label' => 'Spa & Leisure', 'phase' => '7.3', 'features' => ['Services', 'Bookings', 'Therapists', 'Packages']],
+            'subscription' => ['label' => 'Subscription & Billing', 'phase' => '6.3', 'features' => ['Plan', 'Trial', 'Invoices', 'Payment Method', 'Usage']],
+            'transport' => ['label' => 'Transport', 'phase' => '5.3', 'features' => ['Vehicles', 'Drivers', 'Trips', 'Airport Pickups', 'Pricing']],
+
+            // Admin-only tiles: always follow permissions, never in the tree.
+            'access' => ['label' => 'Users & Access', 'phase' => '1.2', 'admin' => true, 'features' => ['Users', 'Roles & Permissions', 'Sign-in History']],
+            'settings' => ['label' => 'Settings', 'phase' => '1.3', 'admin' => true, 'direct' => 'settings.index', 'features' => []],
+            'profile' => ['label' => 'Hotel Profile', 'phase' => '1.4', 'admin' => true, 'features' => ['Hotel Details', 'Address Book', 'Reminders']],
+            'activity' => ['label' => 'Activity', 'phase' => '1.4', 'admin' => true, 'features' => ['Activity Log', 'Sensitive Access Log', 'Approvals', 'Document Templates']],
+        ];
+    }
+
+    public static function has(string $key): bool
+    {
+        return isset(self::all()[$key]);
+    }
+
+    public static function label(string $key): string
+    {
+        return self::all()[$key]['label'] ?? $key;
+    }
+
+    /** Modules that appear in the Settings tree. */
+    public static function tree(): array
+    {
+        return array_filter(self::all(), fn ($m) => empty($m['admin']));
+    }
+
+    /** Feature keys => labels of one module, in order. */
+    public static function features(string $module): array
+    {
+        $out = [];
+        foreach ((self::all()[$module]['features'] ?? []) as $label) {
+            $out[$module . '.' . self::fkey($label)] = $label;
+        }
+        return $out;
+    }
+
+    public static function featureKeys(string $module): array
+    {
+        return array_keys(self::features($module));
+    }
+
+    /** [module key, label] for a feature key, or null. */
+    public static function findFeature(string $fkey): ?array
+    {
+        $module = explode('.', $fkey, 2)[0];
+        $f = self::features($module);
+        return isset($f[$fkey]) ? [$module, $f[$fkey]] : null;
+    }
+
+    /** The screen (permission) that guards a module; null means "any of the access screens". */
+    public static function screenFor(string $module): ?string
+    {
+        return match ($module) {
+            'chain' => 'properties',
+            'settings' => 'settings',
+            'access' => null,
+            default => 'mod_' . $module,
+        };
+    }
+
+    /** Modules that have their own permission screen "mod_<key>" in the permission matrix. */
+    public static function permissionModules(): array
+    {
+        return array_filter(self::all(), fn ($m, $k) => !in_array($k, ['chain', 'settings', 'access'], true), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /** Line icons (24 x 24) of the Home tiles and the side menu. Fixed text, safe to print as it is. */
+    private const ICONS = [
+        'accounting' => '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M8 16h2M12 16h2"/>',
+        'banquets' => '<path d="M8 3h8l-1 7a3 3 0 0 1-6 0z"/><path d="M12 13v8M8 21h8"/>',
+        'billing' => '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+        'channel' => '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 11l7.6-4M8.2 13l7.6 4"/>',
+        'chain' => '<path d="M4 21V7l8-4 8 4v14"/><path d="M9 21v-6h6v6M9 10h2M13 10h2"/>',
+        'front_desk' => '<path d="M4 17h16"/><path d="M6 17a6 6 0 0 1 12 0"/><path d="M12 7V5M10 5h4"/>',
+        'guests' => '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14a5 5 0 0 1 6 5"/>',
+        'housekeeping' => '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="M6.5 6.5l2 2M15.5 15.5l2 2M17.5 6.5l-2 2M8.5 15.5l-2 2"/>',
+        'hr' => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16a3 3 0 0 1 6 0M14 10h4M14 14h4"/>',
+        'inventory' => '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+        'kitchen' => '<path d="M4 11h16v6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path d="M8 7c0-1.5 1-1.5 1-3M12 7c0-1.5 1-1.5 1-3M16 7c0-1.5 1-1.5 1-3"/>',
+        'maintenance' => '<path d="M14.5 6.5a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3z"/><path d="M14.5 6.5l3 3"/>',
+        'marketing' => '<path d="M4 10v4h3l8 4V6L7 10z"/><path d="M18 9a4 4 0 0 1 0 6"/>',
+        'messages' => '<path d="M4 5h16v11H9l-5 4z"/>',
+        'network' => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+        'purchasing' => '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h3l2.5 11h10l2-8H7"/>',
+        'reports' => '<path d="M4 20V4M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-8"/>',
+        'reservations' => '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+        'revenue' => '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+        'rooms' => '<path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.5"/>',
+        'security' => '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+        'standards' => '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+        'spa' => '<path d="M12 21c-5 0-8-3-8-8 5 0 8 3 8 8z"/><path d="M12 21c5 0 8-3 8-8-5 0-8 3-8 8z"/><path d="M12 14c-2-2-2-6 0-10 2 4 2 8 0 10z"/>',
+        'subscription' => '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h4"/>',
+        'transport' => '<path d="M5 16V11l2-5h10l2 5v5M3 16h18"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/>',
+        'access' => '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+        'settings' => '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+        'profile' => '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+        'activity' => '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+    ];
+
+    private const HUES = [210, 265, 330, 15, 150, 190, 45, 290, 120, 0];
+
+    public static function hasIcon(string $module): bool
+    {
+        return isset(self::ICONS[$module]);
+    }
+
+    /** Colour (hue 0 to 359) of a module: the same module has the same colour on its tile and in the side menu. */
+    public static function hue(string $module): int
+    {
+        $i = array_search($module, array_keys(self::all()), true);
+        return self::HUES[((int) $i) % count(self::HUES)];
+    }
+
+    public static function svg(string $module): string
+    {
+        return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . (self::ICONS[$module] ?? '<circle cx="12" cy="12" r="8"/>') . '</svg>';
+    }
+}
+ST_EOF, 'Catalogue (2.3: the eight Guests & CRM features are real screens)');
+
+    dah_ok('2 files updated (copies of the old ones are kept).');
+}
+
+/* ===================== END OF PART 2 of 3 - continue with part 3 ===================== */

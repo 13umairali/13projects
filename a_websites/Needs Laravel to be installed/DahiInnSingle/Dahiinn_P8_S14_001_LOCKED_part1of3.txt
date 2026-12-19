@@ -1,0 +1,1032 @@
+<?php
+/**
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ * Dahiinn P8.S14 ID-0001 LOCKED R1
+ *
+ * DAHIINN - Hotel Management SaaS
+ * Installer for Phase 8, Sub-phase 8.14 (one CSV file for all properties: export and import with a Property column).
+ * An UPGRADE of sub-phase 8.13. No new database table; it adds the All-property CSV page, its service and controller.
+ * Locked file name : Dahiinn_P8_S14_001_LOCKED.php   (assembled from 3 numbered parts)
+ * Revision         : R1
+ *
+ * Run it from the Laragon Terminal, inside C:\\Laragon\\www\\DahiInn :
+ *     php Dahiinn_P8_S14_001_LOCKED.php
+ *
+ * PART MAP (the three parts are joined in order into ONE php file):
+ *   part 1 : header, options, helpers, version markers, file writer (with automatic backup), --check,
+ *            then the code: all-property CSV service, controller, service worker cache version
+ *   part 2 : the pages (Blade views), routes, page shell
+ *   part 3 : self-test (groups 82 to 92), main program flow, final report
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    echo "Please run this file from a terminal:  php Dahiinn_P8_S14_001_LOCKED.php\n";
+    exit(1);
+}
+
+date_default_timezone_set('UTC');
+
+const DS = DIRECTORY_SEPARATOR;
+const DAH_PRODUCT = 'Dahiinn';
+const DAH_PHASE = 8;
+const DAH_SUB = 14;
+const DAH_VERSION = '8.14';
+const DAH_REVISION = 'R1';
+const DAH_INSTALLER_FILE = 'Dahiinn_P8_S14_001_LOCKED.php';
+const DAH_TAG = 'Dahiinn P8.S14';
+const DAH_MANIFEST_FILE = 'Dahiinn_P8_S14_003_LOCKED.txt';
+
+/* Shared state: options, counter for locked file IDs, list of generated files (for the manifest). */
+$GLOBALS['DAH'] = [
+    'opt' => [],
+    'counter' => 3,      // ID-0001 is this installer, ID-0003 the manifest; generated files start at ID-0004
+    'manifest' => [],
+    'backup' => [],      // files of an earlier sub-phase that were replaced (copied first)
+    'backup_dir' => null,
+];
+
+/* ------------------------------------------------------------------ */
+/* Small output helpers                                                */
+/* ------------------------------------------------------------------ */
+
+function dah_say(string $m = ''): void
+{
+    echo $m . PHP_EOL;
+}
+
+function dah_ok(string $m): void
+{
+    dah_say('  [ OK ] ' . $m);
+}
+
+function dah_warn(string $m): void
+{
+    dah_say('  [WARN] ' . $m);
+}
+
+function dah_info(string $m): void
+{
+    dah_say('         ' . $m);
+}
+
+function dah_head(string $m): void
+{
+    dah_say();
+    dah_say('== ' . $m . ' ==');
+}
+
+function dah_fail(string $m, int $code = 1): never
+{
+    dah_say('  [FAIL] ' . $m);
+    dah_say();
+    dah_say('Nothing was damaged. Fix the point above, then run the same command again');
+    dah_say('(this installer is safe to re-run). If you are stuck, paste this screen to me.');
+    exit($code);
+}
+
+function dah_is_windows(): bool
+{
+    return DIRECTORY_SEPARATOR === '\\';
+}
+
+function dah_opt(string $key)
+{
+    return $GLOBALS['DAH']['opt'][$key] ?? null;
+}
+
+function dah_dir(): string
+{
+    return (string) $GLOBALS['DAH']['opt']['dir'];
+}
+
+function dah_q(string $s): string
+{
+    return '"' . str_replace('"', '\\"', $s) . '"';
+}
+
+function dah_rel(string $base, string $path): string
+{
+    $base = rtrim($base, '\\/') . DS;
+    return (strpos($path, $base) === 0) ? substr($path, strlen($base)) : $path;
+}
+
+
+function dah_usage(): void
+{
+    dah_say('Dahiinn installer - Phase ' . DAH_PHASE . ', Sub-phase ' . DAH_SUB . ' (version ' . DAH_VERSION . ', ' . DAH_REVISION . ')');
+    dah_say();
+    dah_say('Usage:  php ' . DAH_INSTALLER_FILE . ' [options]');
+    dah_say('This installer UPGRADES a project that already runs sub-phase 8.13.');
+    dah_say();
+    dah_say('  --dir=PATH            project folder (default C:\\Laragon\\www\\DahiInn)');
+    dah_say('  --db-name=NAME        database name (default: read from the project .env, else Dahiinn_v1)');
+    dah_say('  --db-host=HOST        MySQL host (default: from .env, else 127.0.0.1)');
+    dah_say('  --db-port=PORT        MySQL port (default: from .env, else 3306)');
+    dah_say('  --db-user=USER        MySQL user (default: from .env, else root)');
+    dah_say('  --db-pass=PASSWORD    MySQL password (default: from .env, else empty)');
+    dah_say('  --random-passwords    random passwords for demo accounts that are created now');
+    dah_say('  --no-demo             do not create missing demo data');
+    dah_say('  --files-only          write the application files only (no database, no migrations)');
+    dah_say('  --check               do not install: run php -l on every generated PHP file, list route names,');
+    dah_say('                        view references and duplicate paths');
+    dah_say('  --help                show this text');
+}
+
+/* Reads KEY=VALUE pairs from the project .env (only what the installer needs). */
+function dah_read_env(string $dir): array
+{
+    $file = $dir . DS . '.env';
+    $out = [];
+    if (!is_file($file)) {
+        return $out;
+    }
+    foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) {
+            continue;
+        }
+        [$k, $v] = explode('=', $line, 2);
+        $v = trim($v);
+        if (strlen($v) >= 2 && ($v[0] === '"' || $v[0] === "'") && substr($v, -1) === $v[0]) {
+            $v = substr($v, 1, -1);
+        }
+        $out[trim($k)] = $v;
+    }
+    return $out;
+}
+
+function dah_parse_args(array $argv): array
+{
+    $defaultDir = dah_is_windows() ? 'C:\\Laragon\\www\\DahiInn' : (getcwd() . DS . 'DahiInn');
+    $o = [
+        'dir' => $defaultDir,
+        'db-name' => '',
+        'db-host' => '',
+        'db-port' => '',
+        'db-user' => '',
+        'db-pass' => null,
+        'random-passwords' => false,
+        'no-demo' => false,
+        'files-only' => false,
+        'check' => false,
+        'help' => false,
+    ];
+
+    $count = count($argv);
+    for ($i = 1; $i < $count; $i++) {
+        $a = (string) $argv[$i];
+        if (strpos($a, '--') !== 0) {
+            dah_fail('Unknown argument "' . $a . '". Options start with two dashes. Run with --help to see them.');
+        }
+        $a = substr($a, 2);
+        $v = null;
+        if (strpos($a, '=') !== false) {
+            [$k, $v] = explode('=', $a, 2);
+        } else {
+            $k = $a;
+        }
+        if (!array_key_exists($k, $o)) {
+            dah_fail('Unknown option --' . $k . '. Run with --help to see the list.');
+        }
+        if (is_bool($o[$k])) {
+            $o[$k] = true;
+        } else {
+            if ($v === null) {
+                $i++;
+                $v = isset($argv[$i]) ? (string) $argv[$i] : '';
+            }
+            $o[$k] = $v;
+        }
+    }
+
+    $dir = (string) $o['dir'];
+    if (dah_is_windows()) {
+        $dir = str_replace('/', '\\', $dir);
+    }
+    $o['dir'] = rtrim($dir, '\\/');
+    if ($o['dir'] === '') {
+        dah_fail('The project folder (--dir) must not be empty.');
+    }
+
+    // Database settings: what you typed wins, then the project .env, then the Laragon defaults.
+    $env = dah_read_env($o['dir']);
+    $o['db-name'] = $o['db-name'] !== '' ? $o['db-name'] : ($env['DB_DATABASE'] ?? 'Dahiinn_v1');
+    $o['db-host'] = $o['db-host'] !== '' ? $o['db-host'] : ($env['DB_HOST'] ?? '127.0.0.1');
+    $o['db-port'] = $o['db-port'] !== '' ? $o['db-port'] : ($env['DB_PORT'] ?? '3306');
+    $o['db-user'] = $o['db-user'] !== '' ? $o['db-user'] : ($env['DB_USERNAME'] ?? 'root');
+    $o['db-pass'] = $o['db-pass'] !== null ? $o['db-pass'] : ($env['DB_PASSWORD'] ?? '');
+    return $o;
+}
+
+/* Stops unless this folder is a Dahiinn project at version 8.13 or newer. */
+function dah_require_project(string $dir): void
+{
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_fail('There is no Laravel project in ' . $dir . '. This installer upgrades sub-phase 8.13: run Dahiinn_P8_S13_001_LOCKED.php first.');
+    }
+    $m = dah_marker_read($dir);
+    $v = $m['version'] ?? null;
+    if ($v === null) {
+        dah_fail('The project in ' . $dir . ' has no Dahiinn version marker (storage/app/Dahiinn_version.json). Run Dahiinn_P1_S1_001_LOCKED.php first.');
+    }
+    if (version_compare((string) $v, '8.13', '<')) {
+        dah_fail('The project is at version ' . $v . '. This installer needs sub-phase 8.13 (run Dahiinn_P8_S13_001_LOCKED.php first).');
+    }
+    dah_ok('Project found: Dahiinn version ' . $v . ' in ' . $dir);
+}
+
+/* Stops the run if the project already holds a NEWER sub-phase than this installer. */
+function dah_guard_version(string $dir, ?PDO $pdo): void
+{
+    $fileV = dah_marker_read($dir)['version'] ?? null;
+    $dbV = $pdo ? dah_db_marker_read($pdo) : null;
+
+    foreach (['storage/app/Dahiinn_version.json' => $fileV, 'database table dahiinn_meta' => $dbV] as $where => $v) {
+        if ($v !== null && version_compare((string) $v, DAH_VERSION, '>')) {
+            dah_fail('This project is already at Dahiinn version ' . $v . ' (recorded in ' . $where . '). '
+                . 'This installer is version ' . DAH_VERSION . ' and must not run over a newer one. '
+                . 'Use the installer of the newest sub-phase you have.');
+        }
+    }
+    if ($fileV !== null && version_compare((string) $fileV, DAH_VERSION, '=')) {
+        dah_ok('The project is already at version ' . DAH_VERSION . '; the files are refreshed (nothing is lost).');
+    } else {
+        dah_ok('Upgrading from version ' . ($fileV ?? $dbV ?? 'unknown') . ' to ' . DAH_VERSION . '.');
+    }
+}
+
+/* Copies a file that is about to be replaced into storage/app/Dahiinn_backup_<date>/ (once per run and file). */
+function dah_backup(string $path, string $rel): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+    if ($GLOBALS['DAH']['backup_dir'] === null) {
+        $GLOBALS['DAH']['backup_dir'] = dah_dir() . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_backup_P8_S14_' . gmdate('Ymd_His');
+    }
+    $to = $GLOBALS['DAH']['backup_dir'] . DS . str_replace('/', DS, $rel);
+    if (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0777, true) && !is_dir(dirname($to))) {
+        dah_fail('Could not create the backup folder ' . dirname($to));
+    }
+    if (!@copy($path, $to)) {
+        dah_fail('Could not back up ' . $rel . '. Nothing was changed.');
+    }
+    $GLOBALS['DAH']['backup'][] = $rel;
+}
+
+/* ------------------------------------------------------------------ */
+/* Writing application files (with locked IDs, backup and manifest)     */
+/* ------------------------------------------------------------------ */
+
+/* Writes one application file. Adds the locked ID header comment and records the file for the manifest. */
+function dah_put(string $rel, string $content, string $purpose = ''): string
+{
+    $id = sprintf('ID-%04d', ++$GLOBALS['DAH']['counter']);
+    $tag = DAH_TAG . ' ' . $id . ' LOCKED ' . DAH_REVISION;
+    $name = basename($rel);
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+    $bin = strncmp($content, 'BASE64:', 7) === 0;
+    if ($bin) {
+        $content = (string) base64_decode(substr($content, 7), true);
+        if ($content === '') {
+            dah_fail('The picture file ' . $rel . ' inside this installer is damaged.');
+        }
+    }
+
+    if ($bin) {
+        // picture files carry no text tag
+    } elseif (substr($name, -10) === '.blade.php') {
+        $content = '{{-- ' . $tag . ' --}}' . "\n" . $content;
+    } elseif ($ext === 'php') {
+        if (strpos($content, '<?php') === 0) {
+            $nl = strpos($content, "\n");
+            $content = ($nl === false)
+                ? $content . "\n// " . $tag . "\n"
+                : substr($content, 0, $nl + 1) . '// ' . $tag . "\n" . substr($content, $nl + 1);
+        }
+    } elseif ($ext === 'css' || $ext === 'js') {
+        $content = '/* ' . $tag . ' */' . "\n" . $content;
+    }
+
+    if (!$bin && ($content === '' || substr($content, -1) !== "\n")) {
+        $content .= "\n";
+    }
+
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    $folder = dirname($path);
+    if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
+        dah_fail('Could not create folder ' . $folder);
+    }
+    if (is_file($path)) {
+        $old = (string) file_get_contents($path);
+        // Same text apart from the locked ID line: nothing to back up.
+        $strip = fn (string $t) => preg_replace('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED R\d+/', '', $t);
+        if ($strip($old) !== $strip($content)) {
+            dah_backup($path, $rel);
+        }
+    }
+    if (file_put_contents($path, $content) === false) {
+        dah_fail('Could not write ' . $path);
+    }
+
+    $GLOBALS['DAH']['manifest'][] = ['id' => $id, 'path' => $rel, 'purpose' => $purpose];
+    return $id;
+}
+
+/* ------------------------------------------------------------------ */
+/* Running other programs and PC checks                                 */
+/* ------------------------------------------------------------------ */
+
+function dah_exec(string $cmd, ?string $cwd = null): int
+{
+    $p = @proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return 127;
+    }
+    return proc_close($p);
+}
+
+function dah_capture(string $cmd, ?string $cwd = null): array
+{
+    $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return [127, 'could not start: ' . $cmd];
+    }
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $code = proc_close($p);
+    return [$code, trim((string) $out)];
+}
+
+function dah_required_extensions(): array
+{
+    return [
+        'mbstring', 'openssl', 'pdo_mysql', 'fileinfo', 'curl', 'zip', 'gd', 'intl', 'bcmath',
+        'xmlreader', 'xmlwriter', 'simplexml', 'zlib', 'iconv',
+        'ctype', 'tokenizer', 'json', 'dom', 'libxml',
+    ];
+}
+
+function dah_check_environment(): void
+{
+    dah_head('Checking your PC');
+
+    if (!function_exists('proc_open')) {
+        dah_fail('The PHP function proc_open is disabled in php.ini (disable_functions). The installer needs it to run Composer.');
+    }
+
+    if (version_compare(PHP_VERSION, '8.2.0', '<')) {
+        dah_fail('PHP ' . PHP_VERSION . ' is too old. Dahiinn needs PHP 8.2 or newer. In Laragon: right-click the Laragon window > PHP > choose a newer version, then open a NEW Laragon Terminal.');
+    }
+    dah_ok('PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')');
+
+    $missing = [];
+    foreach (dah_required_extensions() as $ext) {
+        if (!extension_loaded($ext)) {
+            $missing[] = $ext;
+        }
+    }
+    if ($missing) {
+        dah_say('  [FAIL] These PHP extensions are not enabled: ' . implode(', ', $missing));
+        dah_say();
+        dah_say('  How to enable them in Laragon (no file editing needed):');
+        dah_say('    1. Right-click the Laragon window (or click the menu button).');
+        dah_say('    2. Choose  PHP  >  Extensions.');
+        dah_say('    3. Click each missing name above so that it gets a tick.');
+        dah_say('    4. Laragon restarts its services by itself. Close this terminal,');
+        dah_say('       open a NEW Laragon Terminal, go to the folder again and re-run the installer.');
+        $ini = php_ini_loaded_file();
+        if ($ini) {
+            dah_say('  (Your active php.ini is: ' . $ini . ')');
+        }
+        exit(1);
+    }
+    dah_ok('All ' . count(dah_required_extensions()) . ' required PHP extensions are enabled.');
+
+    putenv('COMPOSER_MEMORY_LIMIT=-1');
+    putenv('COMPOSER_NO_INTERACTION=1');
+    putenv('COMPOSER_ALLOW_SUPERUSER=1');
+}
+
+function dah_db_connect(array $o, ?string $db = null): PDO
+{
+    $dsn = 'mysql:host=' . $o['db-host'] . ';port=' . $o['db-port'] . ($db !== null ? ';dbname=' . $db : '') . ';charset=utf8mb4';
+    return new PDO($dsn, (string) $o['db-user'], (string) $o['db-pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Version markers (file + database)                                    */
+/* ------------------------------------------------------------------ */
+
+function dah_marker_path(string $dir): string
+{
+    return $dir . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_version.json';
+}
+
+function dah_marker_read(string $dir): ?array
+{
+    $p = dah_marker_path($dir);
+    if (!is_file($p)) {
+        return null;
+    }
+    $j = json_decode((string) file_get_contents($p), true);
+    return is_array($j) ? $j : null;
+}
+
+function dah_marker_write(string $dir): void
+{
+    $p = dah_marker_path($dir);
+    if (!is_dir(dirname($p))) {
+        @mkdir(dirname($p), 0777, true);
+    }
+    $old = dah_marker_read($dir);
+    $data = [
+        'product' => DAH_PRODUCT,
+        'version' => DAH_VERSION,
+        'phase' => DAH_PHASE,
+        'subphase' => DAH_SUB,
+        'revision' => DAH_REVISION,
+        'installer' => DAH_INSTALLER_FILE,
+        'first_installed_utc' => $old['first_installed_utc'] ?? gmdate('c'),
+        'installed_at_utc' => gmdate('c'),
+    ];
+    file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+}
+
+function dah_db_marker_table(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS dahiinn_meta ('
+        . 'meta_key VARCHAR(100) NOT NULL PRIMARY KEY, '
+        . 'meta_value TEXT NULL, '
+        . 'updated_at DATETIME NULL'
+        . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function dah_db_marker_read(PDO $pdo): ?string
+{
+    try {
+        $st = $pdo->prepare('SELECT meta_value FROM dahiinn_meta WHERE meta_key = ?');
+        $st->execute(['version']);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string) $v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+function dah_db_marker_write(PDO $pdo): void
+{
+    dah_db_marker_table($pdo);
+    $st = $pdo->prepare(
+        'INSERT INTO dahiinn_meta (meta_key, meta_value, updated_at) VALUES (?, ?, UTC_TIMESTAMP()) '
+        . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = UTC_TIMESTAMP()'
+    );
+    $st->execute(['version', DAH_VERSION]);
+}
+
+/* ------------------------------------------------------------------ */
+/* --check : php -l on every generated PHP file, routes, views          */
+/* ------------------------------------------------------------------ */
+
+function dah_collect_generated(string $dir): array
+{
+    $found = [];
+    foreach (['app', 'routes', 'database', 'resources', 'config', 'bootstrap', 'public'] as $top) {
+        $base = $dir . DS . $top;
+        if (!is_dir($base)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            if (!in_array(strtolower($f->getExtension()), ['php', 'js', 'css'], true)) {
+                continue;
+            }
+            $fh = @fopen($f->getPathname(), 'rb');
+            if (!$fh) {
+                continue;
+            }
+            $head = (string) fread($fh, 400);
+            fclose($fh);
+            if (preg_match('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED/', $head) === 1) {
+                $found[] = $f->getPathname();
+            }
+        }
+    }
+    sort($found);
+    return $found;
+}
+
+function dah_run_check(string $dir): int
+{
+    dah_head('Check: PHP syntax, route names, view references, duplicate paths');
+
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_warn('No Laravel project found in ' . $dir . ' yet. Run the installer once (without --check) first.');
+        return 1;
+    }
+
+    $errors = 0;
+    $files = dah_collect_generated($dir);
+    dah_say('  Generated files found: ' . count($files));
+
+    $php = dah_q(PHP_BINARY);
+    $linted = 0;
+    $routeRefs = [];
+    $viewRefs = [];
+    $bladePairs = ['if' => 'endif', 'foreach' => 'endforeach', 'forelse' => 'endforelse', 'isset' => 'endisset'];
+
+    foreach ($files as $f) {
+        $rel = dah_rel($dir, $f);
+        $isBlade = substr($f, -10) === '.blade.php';
+        $isPhp = substr($f, -4) === '.php';
+        $src = (string) file_get_contents($f);
+
+        if ($isPhp && !$isBlade) {
+            [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+            $linted++;
+            if ($c !== 0) {
+                $errors++;
+                dah_say('  [FAIL] syntax: ' . $rel);
+                dah_say('         ' . str_replace("\n", "\n         ", $out));
+            }
+        }
+
+        if ($isBlade) {
+            foreach ($bladePairs as $open => $close) {
+                $o = preg_match_all('/@' . $open . '\s*\(/', $src);
+                $cl = preg_match_all('/@' . $close . '\b/', $src);
+                if ($o !== $cl) {
+                    $errors++;
+                    dah_say('  [FAIL] blade: ' . $rel . ' has ' . $o . ' @' . $open . ' but ' . $cl . ' @' . $close);
+                }
+            }
+        }
+
+        if ($isPhp) {
+            if (preg_match_all('/\broute\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $routeRefs[$n] = $routeRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/\bview\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/@(?:extends|include|includeIf)\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+        }
+    }
+    dah_ok('php -l run on ' . $linted . ' generated PHP files.');
+
+    /* Views referenced must exist */
+    $missingViews = 0;
+    foreach ($viewRefs as $name => $where) {
+        $file = $dir . DS . 'resources' . DS . 'views' . DS . str_replace('.', DS, $name) . '.blade.php';
+        if (!is_file($file)) {
+            $missingViews++;
+            $errors++;
+            dah_say('  [FAIL] view "' . $name . '" (used in ' . $where . ') does not exist.');
+        }
+    }
+    dah_ok(count($viewRefs) . ' view references checked, ' . $missingViews . ' missing.');
+
+    /* Routes */
+    [$c, $out] = dah_capture($php . ' artisan route:list --json', $dir);
+    $rows = null;
+    if ($c === 0) {
+        $start = strpos($out, '[');
+        $rows = json_decode($start === false ? $out : substr($out, $start), true);
+    }
+    if (!is_array($rows)) {
+        $errors++;
+        dah_say('  [FAIL] php artisan route:list did not work. Output:');
+        dah_say('         ' . str_replace("\n", "\n         ", substr($out, 0, 1500)));
+    } else {
+        $names = [];
+        $seen = [];
+        $dups = 0;
+        foreach ($rows as $r) {
+            if (!empty($r['name'])) {
+                $names[(string) $r['name']] = true;
+            }
+            foreach (explode('|', (string) ($r['method'] ?? '')) as $method) {
+                if ($method === 'HEAD' || $method === '') {
+                    continue;
+                }
+                $key = $method . ' /' . ltrim((string) ($r['uri'] ?? ''), '/');
+                if (isset($seen[$key])) {
+                    $dups++;
+                    $errors++;
+                    dah_say('  [FAIL] duplicate path: ' . $key);
+                }
+                $seen[$key] = true;
+            }
+        }
+        ksort($names);
+        dah_ok(count($rows) . ' routes registered, ' . count($names) . ' named, ' . $dups . ' duplicate paths.');
+        dah_say('  Route names:');
+        foreach (array_keys($names) as $n) {
+            dah_say('    ' . $n);
+        }
+        $missingRoutes = 0;
+        foreach ($routeRefs as $n => $where) {
+            if (substr((string) $n, -1) === '.') {
+                continue; /* the name is finished in code: not checkable here */
+            }
+            if (!isset($names[$n])) {
+                $missingRoutes++;
+                $errors++;
+                dah_say('  [FAIL] route name "' . $n . '" (used in ' . $where . ') is not defined.');
+            }
+        }
+        dah_ok(count($routeRefs) . ' route-name references checked, ' . $missingRoutes . ' undefined.');
+    }
+
+    dah_say();
+    if ($errors === 0) {
+        dah_say('  CHECK RESULT: PASS (no problems found)');
+        return 0;
+    }
+    dah_say('  CHECK RESULT: FAIL (' . $errors . ' problem(s) above). Paste this screen to me.');
+    return 1;
+}
+
+
+/* ====================================================================== */
+
+/* ====================================================================== */
+/* PART 1 of 3 - (Dahiinn P8.S14) Guide */
+/* ====================================================================== */
+
+function dah_files_code(): void
+{
+    dah_put('app/Services/ChainCsvService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Record;
+use App\Models\User;
+use App\Support\Registers;
+use App\Support\TenantContext;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * One CSV file for several properties of the same hotel group.
+ * Export: one file with a Property column, only the properties the person may export.
+ * Import: one file with a Property column; every line is saved in the property it names, only if the person may import there.
+ * Encrypted (sensitive) fields are never exported or imported here. Same validation as the normal import.
+ */
+class ChainCsvService
+{
+    public const MAX_EXPORT = 20000;
+
+    public function __construct(private RecordService $records, private PermissionService $perm, private AuditService $audit)
+    {
+    }
+
+    /** property id => name of every property this person can reach (two or more needed for this page). */
+    public function myProperties(User $u): array
+    {
+        $ctx = app(TenantContext::class);
+        $ids = $ctx->allowedPropertyIds();
+        if (!$ids) {
+            return [];
+        }
+        return DB::table('properties')->whereIn('id', $ids)->whereNull('deleted_at')->orderBy('name')->pluck('name', 'id')->map(fn ($n) => (string) $n)->all();
+    }
+
+    public function allowed(User $u): bool
+    {
+        return $u->hotel_account_id !== null && count($this->myProperties($u)) > 1;
+    }
+
+    /** key => register for lists that belong to one property and that this person may export or import somewhere. */
+    public function registers(User $u, string $action): array
+    {
+        $out = [];
+        foreach (array_keys(Registers::all()) as $key) {
+            $reg = Registers::get($key);
+            if (!empty($reg['internal']) || empty($reg['needs_property'])) {
+                continue;
+            }
+            if (app(FeatureService::class)->denial($u, $reg['module'], $reg['module'] . '.' . $reg['feature']) !== null) {
+                continue;
+            }
+            if (!$this->perm->propertyIds($u, $reg['screen'], $action)) {
+                continue;
+            }
+            $out[$key] = $reg;
+        }
+        return $out;
+    }
+
+    /** Plain fields only: no file, hidden or encrypted field. */
+    public function fields(array $reg): array
+    {
+        return array_values(array_filter($reg['parsed'], fn ($f) => $f['type'] !== 'file' && empty($f['hidden']) && empty($f['sensitive'])));
+    }
+
+    /** Property ids this person may use for the action in this register, limited to the ones asked for. */
+    public function usable(User $u, array $reg, string $action, ?array $asked = null): array
+    {
+        $ids = array_values(array_intersect($this->perm->propertyIds($u, $reg['screen'], $action), array_keys($this->myProperties($u))));
+        if ($asked !== null && $asked !== []) {
+            $ids = array_values(array_intersect($ids, array_map('strval', $asked)));
+        }
+        return $ids;
+    }
+
+    /** [columns, rows] for the export. */
+    public function export(User $u, array $reg, ?array $asked = null): array
+    {
+        $ctx = app(TenantContext::class);
+        $props = $this->myProperties($u);
+        $fields = $this->fields($reg);
+        $names = array_column($fields, 'name');
+        $rows = [];
+        $saved = $ctx->propertyId();
+        $log = [];
+        $total = 0;
+        try {
+            foreach ($this->usable($u, $reg, 'export', $asked) as $pid) {
+                if (!$ctx->switchProperty($pid)) {
+                    continue;
+                }
+                $q = $this->records->query($reg, [])->where('property_id', $pid)->limit(max(0, self::MAX_EXPORT - $total));
+                foreach ($q->get() as $rec) {
+                    $v = $this->records->present($reg, $rec, $u, 'export', $log, $names);
+                    $rows[] = array_merge([$props[$pid] ?? $pid], array_map(fn ($n) => $v[$n] ?? '', $names));
+                    $total++;
+                }
+            }
+        } finally {
+            $ctx->switchProperty($saved);
+        }
+        $this->audit->log('chain.csv.exported', null, ['register' => $reg['key'], 'rows' => count($rows)], (string) $u->hotel_account_id, null);
+        return [array_merge(['Property'], array_column($fields, 'label')), $rows];
+    }
+
+    /** Headings of the empty import file. */
+    public function template(array $reg): array
+    {
+        return array_merge(['Property'], array_column($this->fields($reg), 'label'));
+    }
+
+    /** property name, code or id (lower case) => id, for the properties this person may import into. */
+    public function propertyMap(User $u, array $reg): array
+    {
+        $ids = $this->usable($u, $reg, 'import');
+        $map = [];
+        if ($ids) {
+            foreach (DB::table('properties')->whereIn('id', $ids)->get(['id', 'name', 'code']) as $p) {
+                $map[mb_strtolower(trim((string) $p->name))] = (string) $p->id;
+                $map[mb_strtolower(trim((string) $p->code))] = (string) $p->id;
+                $map[mb_strtolower((string) $p->id)] = (string) $p->id;
+            }
+        }
+        return $map;
+    }
+
+    /** Returns [created, errors[], perProperty[name => created]]. */
+    public function import(User $u, array $reg, array $rows): array
+    {
+        if (count($rows) > RecordService::MAX_IMPORT_ROWS) {
+            throw new \RuntimeException('The file has ' . count($rows) . ' rows. The limit is ' . RecordService::MAX_IMPORT_ROWS . ' rows per file: split the file.');
+        }
+        $map = $this->propertyMap($u, $reg);
+        $props = $this->myProperties($u);
+        $blocked = array_column(array_filter($reg['parsed'], fn ($f) => !empty($f['sensitive'])), 'label');
+        $groups = [];
+        $errors = [];
+        foreach ($rows as $i => $row) {
+            $line = $i + 2;
+            $name = '';
+            $clean = [];
+            foreach ($row as $h => $v) {
+                if (mb_strtolower(trim((string) $h)) === 'property') {
+                    $name = trim((string) $v);
+                } elseif (!in_array($h, $blocked, true)) {
+                    $clean[$h] = $v;
+                }
+            }
+            if ($name === '') {
+                $errors[] = ['line' => $line, 'message' => 'The Property column is empty.'];
+                continue;
+            }
+            $pid = $map[mb_strtolower($name)] ?? null;
+            if ($pid === null) {
+                $errors[] = ['line' => $line, 'message' => 'Property "' . $name . '" is unknown, or you may not import into it.'];
+                continue;
+            }
+            $groups[$pid]['rows'][] = $clean;
+            $groups[$pid]['lines'][] = $line;
+        }
+        $ctx = app(TenantContext::class);
+        $saved = $ctx->propertyId();
+        $created = 0;
+        $per = [];
+        try {
+            foreach ($groups as $pid => $g) {
+                if (!$ctx->switchProperty($pid)) {
+                    foreach ($g['lines'] as $l) {
+                        $errors[] = ['line' => $l, 'message' => 'You may not work in this property.'];
+                    }
+                    continue;
+                }
+                [$n, $errs] = $this->records->import($reg, $g['rows'], $u);
+                $created += $n;
+                $per[$props[$pid] ?? $pid] = $n;
+                foreach ($errs as $e) {
+                    $errors[] = ['line' => $g['lines'][$e['line'] - 2] ?? $e['line'], 'message' => $e['message']];
+                }
+            }
+        } finally {
+            $ctx->switchProperty($saved);
+        }
+        usort($errors, fn ($a, $b) => $a['line'] <=> $b['line']);
+        $this->audit->log('chain.csv.imported', null, ['register' => $reg['key'], 'created' => $created, 'rejected' => count($errors), 'properties' => count($per)], (string) $u->hotel_account_id, null);
+        return [$created, $errors, $per];
+    }
+}
+ST_EOF, 'All-property CSV service: export and import with a Property column');
+
+    dah_put('app/Http/Controllers/ChainCsvController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\ChainCsvService;
+use App\Services\RecordService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** One CSV for all properties: export with a Property column, import that puts every line in its property. */
+class ChainCsvController extends Controller
+{
+    public function index(ChainCsvService $svc)
+    {
+        $u = Auth::user();
+        abort_unless($svc->allowed($u), 403);
+        return view('chaincsv.index', [
+            'props' => $svc->myProperties($u),
+            'exportable' => array_map(fn ($r) => $r['label'], $svc->registers($u, 'export')),
+            'importable' => array_map(fn ($r) => $r['label'], $svc->registers($u, 'import')),
+            'result' => session('chaincsv_result'),
+        ]);
+    }
+
+    private function reg(ChainCsvService $svc, string $action, string $key): array
+    {
+        $u = Auth::user();
+        abort_unless($svc->allowed($u), 403);
+        $all = $svc->registers($u, $action);
+        abort_unless(isset($all[$key]), 404);
+        return $all[$key];
+    }
+
+    public function export(Request $r, ChainCsvService $svc)
+    {
+        $reg = $this->reg($svc, 'export', (string) $r->query('register', ''));
+        $asked = array_values(array_filter((array) $r->query('p', []), 'is_string'));
+        [$cols, $rows] = $svc->export(Auth::user(), $reg, $asked);
+        $name = 'all-properties-' . str_replace('_', '-', $reg['key']) . '-' . gmdate('Ymd-His') . '.csv';
+        return response()->streamDownload(function () use ($cols, $rows) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            foreach (array_merge([$cols], $rows) as $row) {
+                fputcsv($out, array_map([RecordController::class, 'safeCell'], $row), ',', '"', '\\');
+            }
+            fclose($out);
+        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function template(Request $r, ChainCsvService $svc)
+    {
+        $reg = $this->reg($svc, 'import', (string) $r->query('register', ''));
+        $cols = $svc->template($reg);
+        return response()->streamDownload(function () use ($cols) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, $cols, ',', '"', '\\');
+            fclose($out);
+        }, 'all-properties-' . str_replace('_', '-', $reg['key']) . '-import-template.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function import(Request $r, ChainCsvService $svc, RecordService $records)
+    {
+        $d = $r->validate(['register' => ['required', 'string', 'max:60'], 'file' => ['required', 'file', 'max:5120', 'mimes:csv,txt']]);
+        $reg = $this->reg($svc, 'import', $d['register']);
+        try {
+            $rows = $records->readUpload($r->file('file'));
+            [$created, $errors, $per] = $svc->import(Auth::user(), $reg, $rows);
+        } catch (\RuntimeException $e) {
+            return redirect()->route('chaincsv')->with('warn', $e->getMessage());
+        }
+        return redirect()->route('chaincsv')->with('chaincsv_result', ['register' => $reg['label'], 'created' => $created, 'errors' => array_slice($errors, 0, 100), 'more' => max(0, count($errors) - 100), 'per' => $per]);
+    }
+}
+ST_EOF, 'All-property CSV page, download and import');
+
+    dah_put('public/sw.js', <<<'ST_EOF'
+/* Dahiinn service worker (sub-phase 1.4). Keeps only the page frame: styles, scripts, icon and the offline page.
+   Pages with hotel data are never stored here. */
+var VERSION = 'dahiinn-shell-v8.14';
+var SHELL = ['/offline', '/css/dahiinn.css', '/css/dahiinn-engine.css', '/js/dahiinn.js', '/js/dahiinn-engine.js', '/js/dahiinn-offline.js', '/css/dahiinn-mobile.css', '/js/dahiinn-mobile.js', '/icons/dahiinn-192.png', '/icons/dahiinn-512.png', '/icons/apple-touch-icon.png', '/manifest.webmanifest', '/icons/dahiinn.svg'];
+
+self.addEventListener('install', function (event) {
+    event.waitUntil(caches.open(VERSION).then(function (cache) {
+        return Promise.all(SHELL.map(function (url) { return cache.add(url).catch(function () {}); }));
+    }).then(function () { return self.skipWaiting(); }));
+});
+
+self.addEventListener('activate', function (event) {
+    event.waitUntil(caches.keys().then(function (keys) {
+        return Promise.all(keys.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
+    }).then(function () { return self.clients.claim(); }));
+});
+
+self.addEventListener('message', function (event) {
+    if (event.data && event.data.type === 'clear-caches') {
+        event.waitUntil(caches.keys().then(function (keys) { return Promise.all(keys.map(function (k) { return caches.delete(k); })); }));
+    }
+});
+
+self.addEventListener('fetch', function (event) {
+    var req = event.request;
+    if (req.method !== 'GET') { return; }
+    var url = new URL(req.url);
+    if (url.origin !== self.location.origin) { return; }
+
+    if (req.mode === 'navigate') {
+        event.respondWith(fetch(req).catch(function () { return caches.match('/offline'); }));
+        return;
+    }
+    if (/\.(css|js|svg|png|ico|webmanifest)$/.test(url.pathname) && url.pathname !== '/sw.js') {
+        event.respondWith(caches.match(req).then(function (hit) {
+            var net = fetch(req).then(function (res) {
+                if (res && res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req, copy); }); }
+                return res;
+            }).catch(function () { return hit; });
+            return hit || net;
+        }));
+    }
+});
+ST_EOF, 'Service worker: new cache version so the phone gets the new files');
+
+    dah_ok('3 code files written.');
+}
+
+/* ===================== END OF PART 1 of 3 - continue with part 2 ===================== */

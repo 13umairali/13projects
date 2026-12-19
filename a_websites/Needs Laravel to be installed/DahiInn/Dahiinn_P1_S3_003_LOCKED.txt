@@ -1,0 +1,44 @@
+Dahiinn P1.S3 ID-0003 LOCKED R8 - manifest of generated files
+Version 1.3, written (UTC) 2026-11-01 04:36:58
+ID-0001  Dahiinn_P1_S3_001_LOCKED.php  -  the installer itself
+
+ID-0004  database/migrations/2026_11_02_100100_create_dahiinn_ui_tables.php  -  Migration: translations table (screen texts) and the theme choice of a person
+ID-0005  database/migrations/2026_11_05_100100_add_layout_to_users.php  -  Migration: the look (tile view or web view) a person has chosen
+ID-0006  config/dahiinn.php  -  Config: defaults, sign-in rules, help assistant key and model (version 1.3)
+ID-0007  bootstrap/app.php  -  Bootstrap: middleware aliases (adds locale and module guard)
+ID-0008  app/Support/Modules.php  -  Helper: catalogue of the Home tiles and their sub-features
+ID-0009  app/Support/Presets.php  -  Helper: the five hotel-type presets of the Settings tree
+ID-0010  app/Support/SettingOptions.php  -  Helper: system options of the Settings page and their rules
+ID-0011  app/Support/SettingsMerge.php  -  Helper: inheritance rule platform > chain > region > property with head-office locks
+ID-0012  app/Support/Screens.php  -  Helper: catalogue of screens and actions (adds Settings and the module tiles)
+ID-0013  app/Support/PermissionDefaults.php  -  Helper: default permissions of every role (adds module tiles and Settings)
+ID-0014  app/Support/T.php  -  Helper: screen texts in the language of the person (fallback chain)
+ID-0015  app/Support/SeedTranslations.php  -  Data: starting screen texts for 30 languages (machine-made, flagged for review)
+ID-0016  app/Support/Nav.php  -  Helper: sections of a person for the Home tiles and the left menu (A-Z), icons
+ID-0017  app/Support/HelpIndex.php  -  Helper: built-in keyword help for the assistant
+ID-0018  app/Services/FeatureService.php  -  Service: Settings tree (presets, inheritance, locks, plan and role check for every tile)
+ID-0019  app/Services/OptionService.php  -  Service: system options with inheritance and locks
+ID-0020  app/Services/FormatService.php  -  Service: dates in the zone of the person, 12/24-hour clock, numbers by language
+ID-0021  app/Services/AssistantService.php  -  Service: help assistant (Claude API with privacy rules, keyword help as fallback)
+ID-0022  app/Http/Middleware/ApplyLocale.php  -  Middleware: language, writing direction, theme and assistant switch for every page
+ID-0023  app/Http/Middleware/EnsureModuleAccess.php  -  Middleware: server-side guard of module and sub-feature pages
+ID-0024  app/Http/Controllers/HomeController.php  -  Controller: Home grid of tiles (alphabetical, no gaps) and property switcher
+ID-0025  app/Http/Controllers/ModuleController.php  -  Controller: module dashboards and sub-feature pages
+ID-0026  app/Http/Controllers/HotelSettingsController.php  -  Controller: Settings page (tree, hotel type, options, locks)
+ID-0027  app/Http/Controllers/AssistantController.php  -  Controller: help assistant endpoint
+ID-0028  app/Http/Controllers/MyAccountController.php  -  Controller: My Account (adds theme) and Change Password
+ID-0029  routes/web.php  -  Routes: adds Settings, module pages, assistant, theme
+ID-0030  app/Console/Commands/DahiinnInstall.php  -  Command: Dahiinn:install (adds languages and screen texts, 1.3 checks)
+ID-0031  app/Console/Commands/DahiinnSelftest.php  -  Command: Dahiinn:selftest (adds groups 16 to 19: catalogue, tree, languages, pages)
+ID-0032  public/css/dahiinn.css  -  Stylesheet: Home tiles, web view with left menu, Settings tree, themes, right-to-left, assistant
+ID-0033  public/js/dahiinn.js  -  Script: Settings tree helpers, confirm buttons, help assistant panel
+ID-0034  resources/views/layouts/app.blade.php  -  Layout: locked shell with tile view or web view (left menu), theme and look switch, Back and Home, assistant
+ID-0035  resources/views/app/home.blade.php  -  Page: Home grid of module tiles
+ID-0036  resources/views/modules/show.blade.php  -  Page: module dashboard
+ID-0037  resources/views/modules/feature.blade.php  -  Page: sub-feature page (protected placeholder)
+ID-0038  resources/views/settings/index.blade.php  -  Page: Settings (tree in columns, hotel type, options, locks)
+ID-0039  resources/views/partials/sidebar.blade.php  -  Partial: left menu of the web view (sections, sub-sections, search)
+ID-0040  resources/views/partials/assistant.blade.php  -  Partial: floating help assistant
+ID-0041  resources/views/account/show.blade.php  -  Page: My Account (adds theme)
+
+38 generated files.

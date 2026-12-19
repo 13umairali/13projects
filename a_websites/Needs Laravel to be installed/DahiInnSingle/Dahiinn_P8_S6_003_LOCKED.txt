@@ -1,0 +1,18 @@
+Dahiinn P8.S6 ID-0003 LOCKED R1 - manifest of generated files
+Version 8.6, written (UTC) 2026-11-16 13:06:41
+ID-0001  Dahiinn_P8_S6_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Services/SubTabService.php  -  Service: finds the section of a page and its sub-feature tabs
+ID-0005  app/Support/PrintPeriod.php  -  Support: today, this month, this year and date-range periods for printing
+ID-0006  app/Services/ModuleChartService.php  -  Service: charts of one list for a print, limited to the chosen period
+ID-0007  app/Services/DocumentService.php  -  Service: the hotel letterhead now also gives the phone number
+ID-0008  app/Http/Controllers/RecordController.php  -  Controller: list print and PDF with content (list, charts, both), period and page layout
+ID-0009  public/css/dahiinn-charts.css  -  Styles: sub-feature tabs, Back and Home at the right, print window
+ID-0010  public/sw.js  -  Service worker: new cache version so the phone gets the new files
+ID-0011  resources/views/engine/print.blade.php  -  Page: A4 print with hotel name, address, phone on the left and the logo on the right
+ID-0012  resources/views/engine/index.blade.php  -  Page: every list gets the print window (list, charts, both; today, month, year, range)
+ID-0013  resources/views/settings/index.blade.php  -  Page: Settings links to Charts & Power BI
+ID-0014  resources/views/layouts/app.blade.php  -  Page shell: sub-feature tabs, Back and Home at the right, account links only on Home and Settings
+ID-0015  app/Console/Commands/DahiinnSelftest.php  -  Self-test (8.6 adds group 84)
+
+12 generated files.

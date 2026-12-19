@@ -1,0 +1,24 @@
+Dahiinn P6.S3 ID-0003 LOCKED R1 - manifest of generated files
+Version 6.3, written (UTC) 2026-11-12 11:52:12
+ID-0001  Dahiinn_P6_S3_001_LOCKED.php  -  the installer itself
+
+ID-0004  database/migrations/2026_11_23_100100_create_dahiinn_billing_tables.php  -  Database: new tables for plan invoices and payment methods
+ID-0005  app/Services/SubscriptionService.php  -  Service: the rules of plan invoices, payment confirmation, trial, payment methods and usage
+ID-0006  app/Http/Controllers/SubscriptionController.php  -  Controller: Subscription & Billing pages of a hotel account
+ID-0007  app/Http/Controllers/Platform/SubscriptionController.php  -  Controller: Platform Owner pages (invoices, subscriptions, trial extension)
+ID-0008  app/Http/Controllers/ModuleController.php  -  Controller: the Subscription dashboard shows real figures
+ID-0009  resources/views/subscription/_tabs.blade.php  -  Part of a page: Subscription tabs
+ID-0010  resources/views/subscription/plan.blade.php  -  Page: plan, status and plan choice
+ID-0011  resources/views/subscription/trial.blade.php  -  Page: trial
+ID-0012  resources/views/subscription/invoices.blade.php  -  Page: invoices of the plan
+ID-0013  resources/views/subscription/methods.blade.php  -  Page: payment methods
+ID-0014  resources/views/subscription/usage.blade.php  -  Page: usage against plan limits
+ID-0015  resources/views/platform/_nav.blade.php  -  Part of a page: platform tabs (adds Billing)
+ID-0016  resources/views/platform/subscription/_tabs.blade.php  -  Part of a page: platform Billing tabs
+ID-0017  resources/views/platform/subscription/invoices.blade.php  -  Page: confirm or cancel plan invoices
+ID-0018  resources/views/platform/subscription/subscriptions.blade.php  -  Page: subscriptions and trial extension
+ID-0019  routes/web.php  -  Routes (6.3 adds the Subscription pages and the platform Billing pages)
+ID-0020  app/Support/Modules.php  -  Catalogue (6.3: the five Subscription features are real screens)
+ID-0021  app/Console/Commands/DahiinnSelftest.php  -  Self-test (6.3 adds groups 66 and 67)
+
+18 generated files.

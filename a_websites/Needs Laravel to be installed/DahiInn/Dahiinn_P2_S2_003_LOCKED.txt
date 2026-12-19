@@ -1,0 +1,25 @@
+Dahiinn P2.S2 ID-0003 LOCKED R1 - manifest of generated files
+Version 2.2, written (UTC) 2026-11-03 04:11:30
+ID-0001  Dahiinn_P2_S2_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/FormSpec.php  -  Form engine: hidden fields (set by the program), lookup type
+ID-0005  app/Services/RecordService.php  -  Service: register engine (save and validation hooks, hidden fields)
+ID-0006  app/Services/InventoryService.php  -  Service: room inventory with booked rooms and group blocks
+ID-0007  app/Services/RateService.php  -  Service: rate calculation (property rates, group rate)
+ID-0008  app/Services/ReservationService.php  -  Service: reservation rules, availability, status changes, cancellation fees
+ID-0009  app/Http/Controllers/ReservationsController.php  -  Controller: status buttons, cancellations, online bookings, waitlist match, booking engine settings
+ID-0010  app/Http/Controllers/RecordController.php  -  Controller: lists, forms (prefill from a link), print, PDF, Excel/CSV, import
+ID-0011  app/Http/Controllers/ModuleController.php  -  Controller: module dashboards (Reservations facts)
+ID-0012  app/Support/Registers.php  -  Registers: Reservations, Group Blocks, Waitlist, Booking Engine and the earlier ones
+ID-0013  resources/views/reservations/_actions.blade.php  -  Partial: status buttons of a reservation
+ID-0014  resources/views/reservations/cancellations.blade.php  -  Page: cancellations and no-shows
+ID-0015  resources/views/reservations/online.blade.php  -  Page: online bookings
+ID-0016  resources/views/reservations/waitlist_match.blade.php  -  Page: waitlist match
+ID-0017  resources/views/reservations/engine.blade.php  -  Page: booking engine settings
+ID-0018  resources/views/engine/form.blade.php  -  Page: register form (hidden fields are left out)
+ID-0019  resources/views/engine/show.blade.php  -  Page: one record (extra actions)
+ID-0020  routes/web.php  -  Routes (2.2 adds the reservation pages)
+ID-0021  app/Support/Modules.php  -  Catalogue (2.2: the six Reservations features are real screens)
+ID-0022  app/Console/Commands/DahiinnSelftest.php  -  Self-test (2.2 adds groups 24 and 25)
+
+19 generated files.

@@ -1,0 +1,18 @@
+Dahiinn P5.S4 ID-0003 LOCKED R1 - manifest of generated files
+Version 5.4, written (UTC) 2026-11-10 09:33:41
+ID-0001  Dahiinn_P5_S4_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: four Maintenance registers added (vendors, assets, work orders, preventive schedules)
+ID-0005  app/Services/MaintenanceService.php  -  Service: the rules of work orders, assets, vendors, schedules and warranty
+ID-0006  app/Http/Controllers/MaintenanceController.php  -  Controller: the Maintenance buttons, due list and warranty page
+ID-0007  app/Http/Controllers/ModuleController.php  -  Controller: the Maintenance dashboard shows real counts
+ID-0008  resources/views/maintenance/warranty.blade.php  -  Page: warranty list
+ID-0009  resources/views/maintenance/due.blade.php  -  Page: routine jobs due
+ID-0010  resources/views/maintenance/_order.blade.php  -  Part of a page: work order buttons
+ID-0011  resources/views/maintenance/_asset.blade.php  -  Part of a page: asset warranty and work history
+ID-0012  resources/views/maintenance/_schedule.blade.php  -  Part of a page: schedule next due and button
+ID-0013  routes/web.php  -  Routes (5.4 adds the Maintenance buttons and pages)
+ID-0014  app/Support/Modules.php  -  Catalogue (5.4: the five Maintenance features are real screens)
+ID-0015  app/Console/Commands/DahiinnSelftest.php  -  Self-test (5.4 adds groups 56 and 57)
+
+12 generated files.

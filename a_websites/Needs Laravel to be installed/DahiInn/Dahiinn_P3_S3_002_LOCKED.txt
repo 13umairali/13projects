@@ -1,0 +1,56 @@
+Dahiinn P3.S3 ID-0002 LOCKED R1 - Guide to sub-phase 3.3 (Purchasing and Suppliers)
+
+WHAT YOU GET (Home > Purchasing & Suppliers)
+1. Suppliers: name (unique), contact, phone, email, address, payment terms in days (0-365, default 30 when empty), tax number, active.
+2. Purchase Requests: anyone with access asks for an item (quantity, store to deliver to, needed-by date, reason). Numbered PR000001...
+3. Purchase Orders: numbered PO000001... Choose supplier and delivery store, open the order and add lines (item, quantity, unit price).
+4. Approvals: one page with the requests and the orders that wait for a decision.
+5. Goods Receipt: choose an approved order, type what arrived (batch and expiry for batch items). The goods go straight into the stock of the
+   order's store (Inventory & Stores) at the order price, which becomes the item's last cost. A receipt record GR000001... is kept.
+6. Supplier Bills: the supplier's bill number, date, due date (from the payment terms when empty), amount, optionally the order it belongs to.
+7. Supplier Payments: recorded from the bill page (cash, bank transfer, card, cheque). The bill becomes "part paid", then "paid".
+8. Supplier Portal: a private link per supplier (no password). The supplier sees only its own approved orders and its bills, and can press
+   "I confirm this order" with a note.
+
+THE FLOW
+Request (open) -> approved or rejected by a purchasing manager -> "Make a draft order" (choose the supplier) -> order lines -> "Send for approval"
+-> approved by a purchasing manager -> goods receipt (partly or fully) -> supplier bill -> payments.
+An order can also be made by hand without a request. A draft can be changed; once sent for approval it is fixed. "Send back to draft" and
+"Cancel" work until goods have been received on the order. Cancelling an order made from a request re-opens that request as "approved".
+
+RULES (what the program refuses)
+- A request is decided once; a rejection needs a reason; only an approved request becomes an order; only an open request can be changed.
+- An order needs an active supplier, an active delivery store, at least one line, and an expected date not before the order date.
+- Order lines: quantity 1 to 1,000,000; price not negative; an item only once per order; the item must belong to the same hotel.
+- Goods can be received only on an approved or partly received order, never more than ordered, and nothing is received if one line is refused
+  (for example a batch item without batch number or expiry): all lines of that receipt are cancelled together.
+- Three-way match: a bill linked to an order cannot be more than the value of the goods received on it, minus the other bills of that order.
+  Bills for delivery charges or tax that have no order are entered without an order.
+- The same supplier bill number cannot be entered twice for the same supplier (any letter case). The bill amount must be more than zero.
+- A payment cannot be more than what is still owed and must name how it was paid. A bill cannot be lowered below what is already paid.
+- Requests: Add. Orders: Add/Edit. Approving a request or an order, and paying a bill, need "approve" (purchasing manager).
+
+THE SUPPLIER PORTAL (security)
+- Open Purchasing & Suppliers > Supplier Portal, press "Turn on" for a supplier, copy the link and send it to the supplier yourself.
+- Anyone who has the link can open that supplier's page: send it only to the supplier. "New link" makes a new link and the old one stops;
+  "Turn off" stops it. The page shows no other supplier and no other hotel data. Search engines are told not to index it.
+- The link code is a random 40-character code stored with the supplier record. The page allows 60 views per minute per visitor address.
+- The supplier can only confirm (acknowledge) an approved or partly received order of its own. It cannot change any amount.
+
+ASSUMPTIONS I MADE (please confirm or tell me to change)
+- The master text for 3.3 was not available, so the eight features are the tiles of the Purchasing & Suppliers catalogue.
+- A request has ONE item. For several items make an order by hand (or several requests).
+- The person who made an order may also approve it if they have "approve" (no separate-person rule), so a small hotel can work alone.
+- Suppliers are shared by all hotels of the account; requests, orders, bills and payments belong to one hotel.
+- No tax, discount or delivery charge on orders; money is in the hotel currency.
+- A payment cannot be undone yet (a wrong payment needs a correcting entry later, with Accounting in Phase 4).
+- The portal is a read page plus one confirm button. Suppliers cannot upload bills or change delivery dates there.
+- Purchasing does not post to accounts yet (Phase 4).
+
+WHO CAN DO WHAT (defaults, changeable on Roles & Permissions)
+- Purchasing officer and group purchasing manager: manager level (including approve). Chef/F&B manager: staff (no approve).
+- Chief accountant: read only. General manager and chain owner: everything. Housekeeper, front desk: no access.
+
+NOT IN THIS SUB-PHASE
+- Returns to suppliers, tax on bills, payment reversal, supplier price lists, several items per request, accounting entries (Phase 4),
+  recipes and kitchen stock use (3.4).

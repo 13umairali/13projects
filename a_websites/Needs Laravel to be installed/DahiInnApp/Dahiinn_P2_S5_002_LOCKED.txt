@@ -1,0 +1,45 @@
+Dahiinn P2.S5 ID-0002 LOCKED R1 - Guide to sub-phase 2.5 (Billing and Folio)
+
+WHAT YOU GET (Home > Billing & Folio)
+1. Guest Folios: one folio per reservation (made the first time you press "Guest folio" on the reservation page, or when a deposit is applied,
+   or by the night audit). The folio page shows the balance per window, the charges, the payments, forms to post a charge and take a payment,
+   and the button to close the folio.
+2. Split Windows: windows A to D on every folio. A = the guest. B to D = for example the company or a sharing guest. Move a charge to another
+   window on the folio page. The Split Windows page lists the open folios with the balance of each window.
+3. Payments: cash, card, bank transfer, cheque, other (and "deposit", made by applying a deposit). A payment goes to a window. A refund is a
+   manager's action (permission "approve") and cannot be more than what was paid in that window.
+4. Invoices: written when the folio is closed, one per window that has charges. An invoice and a closed folio never change.
+5. Credit Notes: a manager writes a credit note on an invoice (amount up to what is left, reason needed). It is the correction of a closed folio.
+6. Deposits: money taken before or during the stay ("Take a deposit" on the reservation page). Held -> applied to the guest folio (becomes a
+   payment in window A) or refunded to the guest (manager).
+7. Corporate / Agent Statements: choose a corporate account or an agent: the reservations linked to it, their charges, payments and what is still
+   owed on the folios (for an agent also the commission).
+The night audit now posts the room charge of the closed night to the folio of every in-house guest (once per night, price of that night).
+
+RULES (what the program refuses)
+- A guest cannot be CHECKED OUT while a window of the folio has a balance (charges minus payments is not zero). Take the payment, or move the
+  charge to a window that someone else pays and settle it, or void a wrong charge.
+- A folio is CLOSED only after check-out and with every window at zero. A minus charge is allowed only as an "adjustment" (a discount).
+- A charge can be voided with a reason (it stays visible, struck through, and no longer counts). A closed folio cannot be changed.
+- Charges, payments, invoices, credit notes and folios are made by the program (from the folio page); their list pages cannot be typed into.
+- A deposit needs a reservation that is tentative, confirmed or in-house; it is applied while the reservation is confirmed or in-house.
+
+ASSUMPTIONS I MADE (please confirm or tell me to change)
+- The master text for 2.5 was not available, so the seven features are the tiles of the Billing & Folio catalogue.
+- The room charge of a night is the price of that night in the reservation's quote (group rate and corporate discount included).
+- No tax or service charge is calculated automatically: post it as a charge of category "Tax". Prices are taken as final.
+- Invoice numbers I000001, credit notes C000001, folios F000001, counted per hotel account.
+- The front desk agent may post charges, take payments, move and void charges, close folios and apply deposits; only a manager refunds, refunds
+  deposits and writes credit notes.
+- A refund or a credit note only RECORDS the decision: the money going back to the guest is not tracked beyond the refund payment.
+- The drop-down of the deposit form shows at most 500 reservations: use "Take a deposit" on the reservation page, which fills it in.
+- A cancellation fee or no-show fee is shown on Cancellations & no-shows but is NOT posted to a folio yet.
+
+WHO CAN DO WHAT (defaults, changeable on Roles & Permissions)
+- Front desk agent: view, post, take payments, move/void charges, close folios, apply deposits. Cannot refund or write credit notes.
+- General manager, front office manager, chain owner: everything. Accountant: read only.
+
+NOT IN THIS SUB-PHASE
+- Automatic taxes and service charge, printed or PDF invoice layout, e-mailing invoices, payment cards / terminals, foreign-currency payments.
+- Posting cancellation and no-show fees, minibar and restaurant posting (they come with Housekeeping 3.1 and Kitchen 3.4), accounting entries (Phase 4).
+- A hard lock of closed business days.

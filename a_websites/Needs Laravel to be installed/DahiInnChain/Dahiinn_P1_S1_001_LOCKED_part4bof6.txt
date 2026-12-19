@@ -1,0 +1,1660 @@
+
+/* ====================================================================== */
+/* PART 4b of 6 - web layer, pages (Dahiinn P1.S1)                         */
+/* Blade views, one CSS file and one JS file (plain, no Node, no Vite).    */
+/* Same part number as part 4: the join order is 4 then 4b.                */
+/*                                                                          */
+/* Not the final interface: the locked UI shell (5-column alphabetical     */
+/* Home grid, Settings tree, theme toggle, 30 languages) arrives in 1.3.   */
+/* Here the header already keeps the locked order: Change Password,        */
+/* Settings, Logout on the right, Back and Home on every page except Home. */
+/* ====================================================================== */
+
+function dah_files_web_views(): void
+{
+    dah_head('Writing pages, CSS and JavaScript');
+
+    /* ---------------------------------------------------------------- */
+    /* CSS and JS                                                        */
+    /* ---------------------------------------------------------------- */
+    dah_put('public/css/dahiinn.css', <<<'ST_EOF'
+:root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --text: #1b2433;
+    --muted: #667085;
+    --line: #dde3ee;
+    --brand: #0f6fd6;
+    --brand-2: #0a4fa0;
+    --brand-text: #ffffff;
+    --ok: #12805c;
+    --ok-bg: #e3f6ee;
+    --warn: #a15c07;
+    --warn-bg: #fff3dc;
+    --danger: #c0262d;
+    --danger-bg: #fdeaea;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 4px 12px rgba(16, 24, 40, .05);
+    --radius: 12px;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, Tahoma, "Noto Sans", "Noto Sans Arabic", "Noto Sans Devanagari", Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --bg: #0d1420;
+        --card: #151e2e;
+        --text: #e8edf6;
+        --muted: #93a0b5;
+        --line: #26324a;
+        --brand: #4a9bff;
+        --brand-2: #2f7fe0;
+        --brand-text: #08111f;
+        --ok: #4cd6a3;
+        --ok-bg: #123428;
+        --warn: #f3b562;
+        --warn-bg: #3a2c12;
+        --danger: #ff7b81;
+        --danger-bg: #3d1a1d;
+        --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+    }
+}
+
+:root[data-theme="dark"] {
+    --bg: #0d1420;
+    --card: #151e2e;
+    --text: #e8edf6;
+    --muted: #93a0b5;
+    --line: #26324a;
+    --brand: #4a9bff;
+    --brand-2: #2f7fe0;
+    --brand-text: #08111f;
+    --ok: #4cd6a3;
+    --ok-bg: #123428;
+    --warn: #f3b562;
+    --warn-bg: #3a2c12;
+    --danger: #ff7b81;
+    --danger-bg: #3d1a1d;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 15px; line-height: 1.5; }
+a { color: var(--brand); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1 { font-size: 1.6rem; margin: 0 0 .6rem; }
+h2 { font-size: 1.25rem; margin: 1.4rem 0 .6rem; }
+h3 { font-size: 1.05rem; margin: 0 0 .4rem; }
+p { margin: 0 0 .8rem; }
+code { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: .92em; }
+.muted { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.right { text-align: right; }
+.nowrap { white-space: nowrap; }
+
+/* ---- header (signed-in shell) ---- */
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 20px; background: var(--card); border-bottom: 1px solid var(--line); }
+.topbar-left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.brand { font-weight: 800; font-size: 1.2rem; color: var(--brand); letter-spacing: .2px; }
+.welcome { font-size: .95rem; }
+.topright { display: flex; align-items: center; gap: 6px; }
+.topright form { margin: 0; }
+.toplink { font: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; color: var(--text); cursor: pointer; }
+.toplink:hover { border-color: var(--brand); text-decoration: none; }
+.toplink.disabled { color: var(--muted); cursor: not-allowed; opacity: .6; }
+.switcher { margin: 0; }
+.switcher select { min-width: 220px; }
+.pagebar { display: flex; gap: 8px; padding: 10px 20px 0; max-width: 1280px; margin: 0 auto; }
+.banner { background: var(--warn-bg); color: var(--warn); padding: 8px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.banner form { margin: 0; }
+
+/* ---- layout ---- */
+.container { max-width: 1280px; margin: 0 auto; padding: 18px 20px 40px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; }
+.grid { display: grid; gap: 14px; }
+.grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stat { text-align: left; }
+.stat .num { font-size: 2rem; font-weight: 800; line-height: 1.1; }
+.stat .label { color: var(--muted); font-size: .9rem; }
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin: 0 0 14px; }
+.toolbar .grow { flex: 1; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.tabs a { padding: 8px 14px; border-radius: 8px 8px 0 0; color: var(--muted); }
+.tabs a.active { background: var(--card); color: var(--text); border: 1px solid var(--line); border-bottom-color: var(--card); margin-bottom: -1px; font-weight: 600; }
+
+/* ---- forms ---- */
+label { display: block; font-weight: 600; margin: 0 0 4px; font-size: .9rem; }
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=search], select, textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit;
+}
+textarea { min-height: 110px; resize: vertical; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+.field { margin-bottom: 12px; }
+.field .hint { color: var(--muted); font-size: .85rem; margin-top: 3px; }
+.form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+.form-grid .span-2 { grid-column: span 2; }
+.form-grid .span-3 { grid-column: 1 / -1; }
+.check { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+.check input { width: auto; }
+.inline { display: inline-flex; gap: 6px; align-items: center; margin: 0; flex-wrap: wrap; }
+.inline select, .inline input[type=text] { width: auto; padding: 5px 8px; }
+
+/* ---- buttons ---- */
+.btn { display: inline-block; font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; text-decoration: none; }
+.btn:hover { border-color: var(--brand); text-decoration: none; }
+.btn-primary { background: var(--brand); border-color: var(--brand); color: var(--brand-text); }
+.btn-primary:hover { background: var(--brand-2); border-color: var(--brand-2); }
+.btn-danger { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+.btn-ghost { background: transparent; }
+.btn-sm { padding: 4px 10px; font-size: .85rem; }
+.btn-lg { padding: 12px 22px; font-size: 1.05rem; }
+
+/* ---- tables ---- */
+.table-wrap { overflow-x: auto; }
+table.list { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+table.list th, table.list td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.list th { background: var(--bg); font-size: .82rem; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
+table.list tr:last-child td { border-bottom: 0; }
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; }
+
+/* ---- badges and messages ---- */
+.badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+.badge-active, .badge-verified, .badge-trial { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.badge-inactive, .badge-pending, .badge-grace { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+.badge-suspended, .badge-blocked, .badge-removed, .badge-expired { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
+.alert { padding: 10px 14px; border-radius: 10px; margin: 0 0 14px; }
+.alert ul { margin: 0; padding-left: 18px; }
+.alert-ok { background: var(--ok-bg); color: var(--ok); }
+.alert-error { background: var(--danger-bg); color: var(--danger); }
+.alert-warn { background: var(--warn-bg); color: var(--warn); }
+.pagination { display: flex; gap: 4px; list-style: none; padding: 0; margin: 14px 0 0; flex-wrap: wrap; }
+.pagination .page-link, .pagination span.page-link { display: block; padding: 5px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+.pagination .active .page-link { background: var(--brand); color: var(--brand-text); border-color: var(--brand); }
+.pagination .disabled .page-link { color: var(--muted); }
+
+/* ---- public pages ---- */
+.pub-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+.pub-nav { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.pub-footer { text-align: center; color: var(--muted); padding: 24px; font-size: .9rem; }
+.hero { text-align: center; padding: 56px 20px 30px; max-width: 880px; margin: 0 auto; }
+.hero h1 { font-size: 2.2rem; }
+.hero .lead { font-size: 1.15rem; color: var(--muted); }
+.section { max-width: 1180px; margin: 0 auto; padding: 10px 20px 30px; }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.plan .price { font-size: 1.5rem; font-weight: 800; margin: 4px 0 8px; }
+.plan ul.ticks { padding-left: 18px; margin: 0 0 14px; }
+.narrow { max-width: 460px; margin: 40px auto; padding: 0 20px; }
+.narrow-wide { max-width: 640px; margin: 30px auto; padding: 0 20px; }
+
+/* ---- small screens ---- */
+@media (max-width: 1000px) {
+    .plans, .grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid.cols-3, .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+    .plans, .grid.cols-2, .grid.cols-3, .grid.cols-4, .form-grid { grid-template-columns: 1fr; }
+    .form-grid .span-2 { grid-column: auto; }
+    .container, .topbar, .pagebar { padding-left: 14px; padding-right: 14px; }
+    .switcher select { min-width: 0; width: 100%; }
+    .hero h1 { font-size: 1.7rem; }
+}
+ST_EOF, 'Stylesheet: theme tokens (dark and light), shell, forms, tables, public pages');
+
+    dah_put('public/js/dahiinn.js', <<<'ST_EOF'
+(function () {
+    'use strict';
+
+    // Back button: one step back in the browser history, or Home when there is no history.
+    document.querySelectorAll('[data-back]').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+            if (window.history.length > 1) {
+                e.preventDefault();
+                window.history.back();
+            }
+        });
+    });
+
+    // Selects that submit their form when changed (the property switcher).
+    document.querySelectorAll('[data-autosubmit]').forEach(function (s) {
+        s.addEventListener('change', function () {
+            if (s.form) { s.form.submit(); }
+        });
+    });
+
+    // Hotel web address preview on the registration page.
+    function slugify(text) {
+        return String(text || '')
+            .toLowerCase()
+            .normalize('NFKD')
+            .replace(/[̀-ͯ]/g, '')
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+    }
+    var source = document.querySelector('[data-slug-source]');
+    var preview = document.getElementById('url-preview');
+    if (source && preview) {
+        var pattern = preview.getAttribute('data-pattern') || '{slug}';
+        var update = function () {
+            var slug = slugify(source.value);
+            preview.textContent = pattern.replace('{slug}', slug !== '' ? slug : 'your-hotel-name');
+        };
+        source.addEventListener('input', update);
+        update();
+    }
+
+    // Country choice fills currency and time zone (only while the user has not typed their own value).
+    document.querySelectorAll('select[data-autofill="country"]').forEach(function (sel) {
+        var cur = document.querySelector('[data-fill-currency]');
+        var tz = document.querySelector('[data-fill-timezone]');
+        [cur, tz].forEach(function (el) {
+            if (el) { el.addEventListener('change', function () { el.setAttribute('data-touched', '1'); }); }
+            if (el && el.tagName === 'INPUT') { el.addEventListener('input', function () { el.setAttribute('data-touched', '1'); }); }
+        });
+        sel.addEventListener('change', function () {
+            var opt = sel.options[sel.selectedIndex];
+            if (!opt) { return; }
+            if (cur && !cur.getAttribute('data-touched') && opt.getAttribute('data-currency')) { cur.value = opt.getAttribute('data-currency'); }
+            if (tz && !tz.getAttribute('data-touched') && opt.getAttribute('data-tz')) { tz.value = opt.getAttribute('data-tz'); }
+        });
+    });
+})();
+ST_EOF, 'Script: back button, switcher auto-submit, address preview, country autofill');
+
+    /* ---------------------------------------------------------------- */
+    /* Layouts and partials                                              */
+    /* ---------------------------------------------------------------- */
+    dah_put('resources/views/layouts/public.blade.php', <<<'ST_EOF'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@yield('title', 'Hotel management in the cloud') - Dahiinn</title>
+    <link rel="stylesheet" href="{{ asset('css/dahiinn.css') }}">
+</head>
+<body>
+<header class="pub-header">
+    <a class="brand" href="{{ route('public.home') }}">Dahiinn</a>
+    <nav class="pub-nav">
+        <a href="{{ route('public.home') }}#features">Key features</a>
+        <a href="{{ route('public.home') }}#plans">Plans</a>
+        @if (auth()->check())
+            <a href="{{ route('home') }}">Open my workspace</a>
+        @else
+            <a href="{{ route('login') }}">Sign in</a>
+        @endif
+        <a class="btn btn-primary" href="{{ route('public.register') }}">Start Trial</a>
+    </nav>
+</header>
+
+<main>
+    @include('partials.flash')
+    @yield('content')
+</main>
+
+<footer class="pub-footer">Dahiinn - hotel management for single hotels, chains and groups.</footer>
+<script src="{{ asset('js/dahiinn.js') }}"></script>
+</body>
+</html>
+ST_EOF, 'Layout: public pages');
+
+    dah_put('resources/views/layouts/app.blade.php', <<<'ST_EOF'
+@php
+    $shell = \App\Support\Shell::data();
+    $u = $shell['user'];
+@endphp
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@yield('title', 'Dahiinn') - Dahiinn</title>
+    <link rel="stylesheet" href="{{ asset('css/dahiinn.css') }}">
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-left">
+        <a class="brand" href="{{ route('home') }}">Dahiinn</a>
+        <div class="welcome">Welcome, <strong>{{ $u->name }}</strong> <span class="muted">- {{ $shell['title'] }}</span></div>
+        @if ($shell['showSwitcher'])
+            <form method="POST" action="{{ route('property.switch') }}" class="switcher">
+                @csrf
+                <label for="property-switch" class="sr-only">Property</label>
+                <select id="property-switch" name="property" data-autosubmit>
+                    <option value="all" @selected($shell['currentId'] === 'all')>All properties (combined)</option>
+                    @foreach ($shell['properties'] as $p)
+                        <option value="{{ $p->id }}" @selected($shell['currentId'] === (string) $p->id)>{{ $p->name }}{{ $p->city ? ' - ' . $p->city : '' }}</option>
+                    @endforeach
+                </select>
+                <noscript><button class="btn btn-sm" type="submit">Go</button></noscript>
+            </form>
+        @endif
+    </div>
+    <nav class="topright">
+        <span class="toplink disabled" title="Arrives in sub-phase 1.2">Change Password</span>
+        @if ((int) $u->rank >= 50)
+            <span class="toplink disabled" title="Arrives in sub-phase 1.3">Settings</span>
+        @endif
+        <form method="POST" action="{{ route('logout') }}">
+            @csrf
+            <button class="toplink" type="submit">Logout</button>
+        </form>
+    </nav>
+</header>
+
+@if ($shell['workspace'])
+    <div class="banner">
+        <span>You are working inside this hotel as a platform owner.</span>
+        <form method="POST" action="{{ route('platform.workspace.close') }}">
+            @csrf
+            <button class="btn btn-sm" type="submit">Close workspace</button>
+        </form>
+    </div>
+@endif
+
+@if (trim($__env->yieldContent('is_home')) === '')
+    <div class="pagebar">
+        <a class="btn btn-ghost" href="{{ route('home') }}" data-back>Back</a>
+        <a class="btn btn-ghost" href="{{ route('home') }}">Home</a>
+    </div>
+@endif
+
+<main class="container">
+    @include('partials.flash')
+    @yield('content')
+</main>
+
+<script src="{{ asset('js/dahiinn.js') }}"></script>
+</body>
+</html>
+ST_EOF, 'Layout: signed-in shell (welcome line, property switcher, Change Password / Settings / Logout, Back and Home)');
+
+    dah_put('resources/views/partials/flash.blade.php', <<<'ST_EOF'
+@if (session('ok'))
+    <div class="alert alert-ok">{{ session('ok') }}</div>
+@endif
+@if (session('login_error'))
+    <div class="alert alert-error">{{ session('login_error') }}</div>
+@endif
+@if ($errors->any())
+    <div class="alert alert-error">
+        <ul>
+            @foreach ($errors->all() as $message)
+                <li>{{ $message }}</li>
+            @endforeach
+        </ul>
+    </div>
+@endif
+ST_EOF, 'Partial: success and error messages');
+
+    /* ---------------------------------------------------------------- */
+    /* Public pages and sign in                                          */
+    /* ---------------------------------------------------------------- */
+    dah_put('resources/views/public/home.blade.php', <<<'ST_EOF'
+@extends('layouts.public')
+
+@section('title', 'Hotel management in the cloud')
+
+@section('content')
+<section class="hero">
+    <h1>Run your hotel, your chain or your group from one place</h1>
+    <p class="lead">Dahiinn is a hotel management platform in the cloud: rooms, front desk, kitchen, stores, accounts and people, in your language and your time zone.</p>
+    <a class="btn btn-primary btn-lg" href="{{ route('public.register') }}">Start Trial</a>
+    <p class="muted" style="margin-top:10px">{{ $trialDays }} days free, counted from the day you register.</p>
+</section>
+
+<section id="features" class="section">
+    <h2>Key features</h2>
+    <div class="features">
+        @foreach ($features as $feature)
+            <div class="card">
+                <h3>{{ $feature['title'] ?? '' }}</h3>
+                <p class="muted">{{ $feature['text'] ?? '' }}</p>
+            </div>
+        @endforeach
+    </div>
+</section>
+
+<section id="plans" class="section">
+    <h2>Plans</h2>
+    <div class="plans">
+        @forelse ($plans as $plan)
+            <div class="card plan">
+                <h3>{{ $plan->name }}</h3>
+                <div class="price">{{ \App\Support\Money::format((int) $plan->price_minor, (string) $plan->currency_code) }} <span class="muted" style="font-size:.9rem;font-weight:500">/ {{ $plan->billing_period }}</span></div>
+                @if ($plan->description)
+                    <p class="muted">{{ $plan->description }}</p>
+                @endif
+                <ul class="ticks">
+                    @foreach (($plan->features['highlights'] ?? []) as $line)
+                        <li>{{ $line }}</li>
+                    @endforeach
+                    <li>Properties: {{ $plan->max_properties ?? 'unlimited' }}</li>
+                    <li>Rooms: {{ $plan->max_rooms ?? 'unlimited' }}</li>
+                    <li>Users: {{ $plan->max_users ?? 'unlimited' }}</li>
+                </ul>
+                <a class="btn btn-primary" href="{{ route('public.register', ['plan' => $plan->code]) }}">Start Trial</a>
+            </div>
+        @empty
+            <p class="muted">The plans will appear here as soon as the platform owner publishes them.</p>
+        @endforelse
+    </div>
+</section>
+@endsection
+ST_EOF, 'Page: public front page (key features, plans, Start Trial)');
+
+    dah_put('resources/views/public/register.blade.php', <<<'ST_EOF'
+@extends('layouts.public')
+
+@section('title', 'Start your trial')
+
+@section('content')
+<div class="narrow-wide">
+    <h1>Start your {{ $trialDays }}-day trial</h1>
+    <p class="muted">Tell us about your hotel. The hotel name and the e-mail can be registered only once.</p>
+
+    @if ($result)
+        <div class="card" style="margin-bottom:16px">
+            <h3>Good news: these details are available</h3>
+            <dl class="facts">
+                <dt>Hotel name</dt><dd>{{ $result['name'] }}</dd>
+                <dt>Web address</dt><dd><code>{{ $result['url'] }}</code></dd>
+                <dt>On a laptop</dt><dd><code>{{ $result['local_url'] }}</code></dd>
+                <dt>E-mail</dt><dd>{{ $result['email'] }}</dd>
+                <dt>Contact number</dt><dd>{{ $result['phone'] }}</dd>
+                @if ($result['discount'] > 0)
+                    <dt>Discount</dt><dd><span class="badge badge-active">{{ $result['discount'] }}% registration discount applies</span></dd>
+                @endif
+            </dl>
+            <p class="alert alert-warn" style="margin-top:12px">Creating the account from this page (verification documents and plan choice) opens in sub-phase 6.1. Nothing has been saved yet, and the name and e-mail are not reserved. Until then the platform owner creates new hotel accounts.</p>
+        </div>
+    @endif
+
+    <form method="POST" action="{{ route('public.register.check') }}" class="card">
+        @csrf
+        <input type="hidden" name="plan" value="{{ $plan }}">
+
+        <div class="field">
+            <label for="hotel_name">Name of hotel</label>
+            <input type="text" id="hotel_name" name="hotel_name" value="{{ old('hotel_name') }}" maxlength="120" required data-slug-source>
+            <div class="hint">Your hotel web address: <code id="url-preview" data-pattern="{{ $urlPattern }}">{{ $urlPattern }}</code></div>
+        </div>
+
+        <div class="field">
+            <label for="email">E-mail</label>
+            <input type="email" id="email" name="email" value="{{ old('email') }}" maxlength="190" required>
+            @if ($discountDomain !== '')
+                <div class="hint">{{ $discountPercent }}% discount when you register with a {{ $discountDomain }} address (DahiMail).</div>
+            @endif
+        </div>
+
+        <div class="field">
+            <label for="phone">Contact number</label>
+            <input type="text" id="phone" name="phone" value="{{ old('phone') }}" maxlength="40" required>
+        </div>
+
+        <button class="btn btn-primary" type="submit">Check availability</button>
+    </form>
+</div>
+@endsection
+ST_EOF, 'Page: registration form with availability check and address preview');
+
+    dah_put('resources/views/auth/login.blade.php', <<<'ST_EOF'
+@extends('layouts.public')
+
+@section('title', 'Sign in')
+
+@section('content')
+<div class="narrow">
+    <h1>Sign in</h1>
+    <form method="POST" action="{{ route('login.attempt') }}" class="card">
+        @csrf
+        <div class="field">
+            <label for="login">User ID, e-mail or phone</label>
+            <input type="text" id="login" name="login" value="{{ old('login') }}" autocomplete="username" autofocus required>
+        </div>
+        <div class="field">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" autocomplete="current-password" required>
+        </div>
+        <div class="field">
+            <label class="check"><input type="checkbox" name="remember" value="1"> Keep me signed in on this computer</label>
+        </div>
+        <button class="btn btn-primary" type="submit">Sign in</button>
+    </form>
+    <p class="muted" style="margin-top:12px">No account yet? <a href="{{ route('public.register') }}">Start your free trial</a>.</p>
+</div>
+@endsection
+ST_EOF, 'Page: sign in');
+
+    /* ---------------------------------------------------------------- */
+    /* Signed-in pages                                                   */
+    /* ---------------------------------------------------------------- */
+    dah_put('resources/views/app/home.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Home')
+@section('is_home', '1')
+
+@section('content')
+<div class="head">
+    <h1>Home</h1>
+    @if ($canManage)
+        <a class="btn btn-primary" href="{{ route('properties.index') }}">Chain &amp; Properties</a>
+    @endif
+</div>
+
+@if (! $account)
+    <div class="card">
+        <p>Your account is not linked to a hotel. The Network console (your hotels and earnings) opens in sub-phase 6.2.</p>
+    </div>
+@else
+    <div class="grid cols-3">
+        <div class="card stat">
+            <div class="num">{{ $properties->count() }}</div>
+            <div class="label">Properties you can see</div>
+        </div>
+        <div class="card stat">
+            <div class="num">{{ $account->plan ? $account->plan->name : '-' }}</div>
+            <div class="label">Plan</div>
+        </div>
+        <div class="card stat">
+            <div class="num">{{ $account->trial_ends_at ? $account->trial_ends_at->format('Y-m-d') : '-' }}</div>
+            <div class="label">Trial ends (UTC)</div>
+        </div>
+    </div>
+
+    @if ($usage && $limits)
+        <h2>Plan usage</h2>
+        <div class="card">
+            <dl class="facts">
+                <dt>Properties</dt><dd>{{ $usage['properties'] }} of {{ $limits['properties'] ?? 'unlimited' }}</dd>
+                <dt>Rooms (declared)</dt><dd>{{ $usage['rooms'] }} of {{ $limits['rooms'] ?? 'unlimited' }}</dd>
+                <dt>Users</dt><dd>{{ $usage['users'] }} of {{ $limits['users'] ?? 'unlimited' }}</dd>
+            </dl>
+        </div>
+    @endif
+
+    <h2>Your properties</h2>
+    <div class="table-wrap">
+        <table class="list">
+            <thead><tr><th>Code</th><th>Name</th><th>City</th><th>Currency</th><th>Time zone</th><th>Status</th></tr></thead>
+            <tbody>
+            @forelse ($properties as $property)
+                <tr>
+                    <td>{{ $property->code }}</td>
+                    <td>{{ $property->name }}</td>
+                    <td>{{ $property->city }}{{ $property->country_code ? ', ' . $property->country_code : '' }}</td>
+                    <td>{{ $property->currency_code }}</td>
+                    <td>{{ $property->timezone }}</td>
+                    <td><span class="badge badge-{{ $property->status }}">{{ $property->status }}</span></td>
+                </tr>
+            @empty
+                <tr><td colspan="6" class="muted">No property is assigned to you yet.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+@endif
+
+<p class="muted" style="margin-top:18px">The module tiles (reservations, front desk, housekeeping and the rest) are added to this page from sub-phase 1.3 onward.</p>
+@endsection
+ST_EOF, 'Page: signed-in home');
+
+    dah_put('resources/views/properties/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Chain & Properties')
+
+@section('content')
+<div class="head">
+    <h1>Chain &amp; Properties</h1>
+    <a class="btn btn-primary" href="{{ route('properties.create') }}">+ Add property</a>
+</div>
+
+<p class="muted">
+    Plan limit: {{ $usage['properties'] }} of {{ $limits['properties'] ?? 'unlimited' }} properties used.
+    Inactive properties stay readable (history is kept). Suspended and blocked properties cannot be used by their staff.
+</p>
+
+<div class="table-wrap">
+    <table class="list">
+        <thead>
+        <tr><th>Code</th><th>Name</th><th>City</th><th>Region</th><th>Rooms</th><th>Status</th><th>Change status</th><th></th></tr>
+        </thead>
+        <tbody>
+        @forelse ($properties as $property)
+            <tr>
+                <td>{{ $property->code }}</td>
+                <td><a href="{{ route('properties.edit', $property->id) }}">{{ $property->name }}</a></td>
+                <td>{{ $property->city }}{{ $property->country_code ? ', ' . $property->country_code : '' }}</td>
+                <td>{{ $property->region ? $property->region->name : '-' }}</td>
+                <td>{{ $property->declared_rooms }}</td>
+                <td>
+                    <span class="badge badge-{{ $property->status }}">{{ $property->status }}</span>
+                    @if ($property->status_reason)<div class="muted">{{ $property->status_reason }}</div>@endif
+                </td>
+                <td>
+                    <form class="inline" method="POST" action="{{ route('properties.status', $property->id) }}">
+                        @csrf
+                        <select name="status" aria-label="New status">
+                            @foreach ($statuses as $s)
+                                <option value="{{ $s }}" @selected($s === $property->status)>{{ $s }}</option>
+                            @endforeach
+                        </select>
+                        <input type="text" name="reason" placeholder="Reason (optional)" maxlength="200">
+                        <button class="btn btn-sm" type="submit">Apply</button>
+                    </form>
+                </td>
+                <td class="right nowrap">
+                    <a class="btn btn-sm" href="{{ route('properties.edit', $property->id) }}">Edit</a>
+                    <form class="inline" method="POST" action="{{ route('properties.destroy', $property->id) }}" onsubmit="return confirm('Remove this property? It can be restored later.')">
+                        @csrf
+                        @method('DELETE')
+                        <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+                    </form>
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="8" class="muted">No properties yet.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+
+@if ($removed->count() > 0)
+    <h2>Removed properties</h2>
+    <div class="table-wrap">
+        <table class="list">
+            <thead><tr><th>Code</th><th>Name</th><th>City</th><th></th></tr></thead>
+            <tbody>
+            @foreach ($removed as $property)
+                <tr>
+                    <td>{{ $property->code }}</td>
+                    <td>{{ $property->name }}</td>
+                    <td>{{ $property->city }}</td>
+                    <td class="right">
+                        <form class="inline" method="POST" action="{{ route('properties.restore', $property->id) }}">
+                            @csrf
+                            <button class="btn btn-sm" type="submit">Restore</button>
+                        </form>
+                    </td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+    </div>
+@endif
+@endsection
+ST_EOF, 'Page: properties list with status actions, remove and restore');
+
+    dah_put('resources/views/properties/form.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', $property ? 'Edit property' : 'Add property')
+
+@section('content')
+<h1>{{ $property ? 'Edit property: ' . $property->name : 'Add property' }}</h1>
+
+<form method="POST" action="{{ $property ? route('properties.update', $property->id) : route('properties.store') }}" class="card">
+    @csrf
+    @if ($property)
+        @method('PUT')
+    @endif
+
+    <div class="form-grid">
+        <div class="field">
+            <label for="code">Code</label>
+            <input type="text" id="code" name="code" value="{{ old('code', $property?->code) }}" maxlength="30" required>
+            <div class="hint">Short and unique in your account, for example LHR1.</div>
+        </div>
+        <div class="field span-2">
+            <label for="name">Name</label>
+            <input type="text" id="name" name="name" value="{{ old('name', $property?->name) }}" maxlength="120" required>
+        </div>
+
+        <div class="field">
+            <label for="country_code">Country</label>
+            <select id="country_code" name="country_code" data-autofill="country" required>
+                <option value="">Choose...</option>
+                @foreach ($countries as $c)
+                    <option value="{{ $c->code }}" data-currency="{{ $c->currency_code }}" data-tz="{{ $c->default_timezone }}" @selected(old('country_code', $property?->country_code) === $c->code)>{{ $c->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="field">
+            <label for="city">City</label>
+            <input type="text" id="city" name="city" value="{{ old('city', $property?->city) }}" maxlength="80" required>
+        </div>
+        <div class="field">
+            <label for="region">Region / cluster</label>
+            <input type="text" id="region" name="region" value="{{ old('region', $regionName) }}" maxlength="80">
+            <div class="hint">Optional, for example "North region".</div>
+        </div>
+
+        <div class="field span-2">
+            <label for="address_line1">Address</label>
+            <input type="text" id="address_line1" name="address_line1" value="{{ old('address_line1', $property?->address_line1) }}" maxlength="160" required>
+        </div>
+        <div class="field">
+            <label for="address_line2">Address line 2</label>
+            <input type="text" id="address_line2" name="address_line2" value="{{ old('address_line2', $property?->address_line2) }}" maxlength="160">
+        </div>
+
+        <div class="field">
+            <label for="state">State / province</label>
+            <input type="text" id="state" name="state" value="{{ old('state', $property?->state) }}" maxlength="80">
+        </div>
+        <div class="field">
+            <label for="postal_code">Postal code</label>
+            <input type="text" id="postal_code" name="postal_code" value="{{ old('postal_code', $property?->postal_code) }}" maxlength="20">
+        </div>
+        <div class="field">
+            <label for="phone">Phone</label>
+            <input type="text" id="phone" name="phone" value="{{ old('phone', $property?->phone) }}" maxlength="40">
+        </div>
+
+        <div class="field">
+            <label for="email">E-mail</label>
+            <input type="email" id="email" name="email" value="{{ old('email', $property?->email) }}" maxlength="190">
+        </div>
+        <div class="field">
+            <label for="currency_code">Currency (3 letters)</label>
+            <input type="text" id="currency_code" name="currency_code" value="{{ old('currency_code', $property?->currency_code) }}" maxlength="3" required data-fill-currency>
+        </div>
+        <div class="field">
+            <label for="timezone">Time zone</label>
+            <select id="timezone" name="timezone" required data-fill-timezone>
+                <option value="">Choose...</option>
+                @foreach ($timezones as $tz)
+                    <option value="{{ $tz }}" @selected(old('timezone', $property?->timezone) === $tz)>{{ $tz }}</option>
+                @endforeach
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="language">Language</label>
+            <select id="language" name="language" required>
+                @foreach ($languages as $l)
+                    <option value="{{ $l->code }}" @selected(old('language', $property?->language ?? 'en') === $l->code)>{{ $l->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="field">
+            <label for="tax_country">Tax country</label>
+            <select id="tax_country" name="tax_country">
+                <option value="">Same as country</option>
+                @foreach ($countries as $c)
+                    <option value="{{ $c->code }}" @selected(old('tax_country', $property?->tax_country) === $c->code)>{{ $c->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="field">
+            <label for="star_rating">Star rating</label>
+            <input type="number" id="star_rating" name="star_rating" value="{{ old('star_rating', $property?->star_rating) }}" min="1" max="5">
+        </div>
+
+        <div class="field">
+            <label for="declared_rooms">Number of rooms</label>
+            <input type="number" id="declared_rooms" name="declared_rooms" value="{{ old('declared_rooms', $property?->declared_rooms ?? 0) }}" min="0" max="10000">
+            <div class="hint">Counts against the plan limit until real room records exist (sub-phase 2.1).</div>
+        </div>
+        <div class="field">
+            <label for="monogram">Monogram (1 to 4 letters)</label>
+            <input type="text" id="monogram" name="monogram" value="{{ old('monogram', $property?->monogram) }}" maxlength="4">
+            <div class="hint">Printed on documents when there is no logo.</div>
+        </div>
+    </div>
+
+    <div style="margin-top:8px">
+        <button class="btn btn-primary" type="submit">{{ $property ? 'Save changes' : 'Add property' }}</button>
+        <a class="btn btn-ghost" href="{{ route('properties.index') }}">Cancel</a>
+    </div>
+</form>
+
+@if ($property)
+    @php
+        $groups = [
+            'outlets' => ['title' => 'Outlets', 'hint' => 'Restaurant, spa, banquet hall ...', 'rows' => $outlets],
+            'departments' => ['title' => 'Departments', 'hint' => 'Front office, housekeeping ...', 'rows' => $departments],
+            'stores' => ['title' => 'Stores', 'hint' => 'Main store, kitchen store, minibar store ...', 'rows' => $stores],
+        ];
+    @endphp
+
+    <h2>Structure of this property</h2>
+    <div class="grid cols-3">
+        @foreach ($groups as $type => $group)
+            <div class="card">
+                <h3>{{ $group['title'] }}</h3>
+                <p class="muted">{{ $group['hint'] }}</p>
+
+                @forelse ($group['rows'] as $row)
+                    <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px">
+                        <span>{{ $row->code }} - {{ $row->name }}</span>
+                        <form class="inline" method="POST" action="{{ route('structure.destroy', [$type, $row->id]) }}" onsubmit="return confirm('Remove this entry?')">
+                            @csrf
+                            @method('DELETE')
+                            <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+                        </form>
+                    </div>
+                @empty
+                    <p class="muted">Nothing added yet.</p>
+                @endforelse
+
+                <form method="POST" action="{{ route('structure.store', [$property->id, $type]) }}" style="margin-top:10px">
+                    @csrf
+                    <div class="field"><input type="text" name="code" placeholder="Code" maxlength="30" required></div>
+                    <div class="field"><input type="text" name="name" placeholder="Name" maxlength="100" required></div>
+                    <div class="field"><input type="text" name="kind" placeholder="Kind (optional)" maxlength="30"></div>
+                    <button class="btn btn-sm" type="submit">Add</button>
+                </form>
+            </div>
+        @endforeach
+    </div>
+@else
+    <p class="muted" style="margin-top:14px">Save the property first. Then you can add its outlets, departments and stores here.</p>
+@endif
+@endsection
+ST_EOF, 'Page: add and edit a property, with outlets, departments and stores');
+
+    /* ---------------------------------------------------------------- */
+    /* Platform console pages                                            */
+    /* ---------------------------------------------------------------- */
+    dah_put('resources/views/platform/_nav.blade.php', <<<'ST_EOF'
+@php $active = $active ?? ''; @endphp
+<nav class="tabs">
+    <a href="{{ route('platform.dashboard') }}" class="{{ $active === 'dashboard' ? 'active' : '' }}">Dashboard</a>
+    <a href="{{ route('platform.accounts.index') }}" class="{{ $active === 'accounts' ? 'active' : '' }}">Hotels</a>
+    <a href="{{ route('platform.plans.index') }}" class="{{ $active === 'plans' ? 'active' : '' }}">Plans</a>
+    <a href="{{ route('platform.users.index') }}" class="{{ $active === 'users' ? 'active' : '' }}">Logins</a>
+    <a href="{{ route('platform.activity') }}" class="{{ $active === 'activity' ? 'active' : '' }}">Activity</a>
+    <a href="{{ route('platform.settings') }}" class="{{ $active === 'settings' ? 'active' : '' }}">Settings</a>
+</nav>
+ST_EOF, 'Partial: platform console tabs');
+
+    dah_put('resources/views/platform/dashboard.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Platform console')
+@section('is_home', '1')
+
+@section('content')
+<div class="head">
+    <h1>Platform console</h1>
+    <a class="btn btn-primary" href="{{ route('platform.accounts.create') }}">+ Add hotel account</a>
+</div>
+@include('platform._nav', ['active' => 'dashboard'])
+
+<div class="grid cols-4">
+    <div class="card stat"><div class="num">{{ $accountsTotal }}</div><div class="label">Hotel accounts</div></div>
+    <div class="card stat"><div class="num">{{ $propertiesTotal }}</div><div class="label">Properties</div></div>
+    <div class="card stat"><div class="num">{{ $usersTotal }}</div><div class="label">Logins</div></div>
+    <div class="card stat"><div class="num">{{ $plansTotal }}</div><div class="label">Plans</div></div>
+</div>
+
+<div class="grid cols-2" style="margin-top:14px">
+    <div class="card">
+        <h3>Hotel accounts by status</h3>
+        @forelse ($accountsByStatus as $status => $count)
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+                <span><span class="badge badge-{{ $status }}">{{ $status }}</span></span><strong>{{ $count }}</strong>
+            </div>
+        @empty
+            <p class="muted">No hotel accounts yet.</p>
+        @endforelse
+    </div>
+
+    <div class="card">
+        <h3>Trials ending in the next 14 days</h3>
+        @forelse ($trialsEnding as $a)
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+                <a href="{{ route('platform.accounts.show', $a->id) }}">{{ $a->name }}</a>
+                <span class="muted">{{ $a->trial_ends_at->format('Y-m-d') }}</span>
+            </div>
+        @empty
+            <p class="muted">None.</p>
+        @endforelse
+    </div>
+
+    <div class="card">
+        <h3>Newest hotel accounts</h3>
+        @forelse ($recentAccounts as $a)
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+                <a href="{{ route('platform.accounts.show', $a->id) }}">{{ $a->name }}</a>
+                <span class="muted">{{ $a->account_type }}</span>
+            </div>
+        @empty
+            <p class="muted">None yet.</p>
+        @endforelse
+    </div>
+
+    <div class="card">
+        <h3>Recent activity</h3>
+        @forelse ($recentActivity as $row)
+            <div style="margin-bottom:4px"><span class="muted">{{ $row->created_at }}</span> {{ $row->action }}</div>
+        @empty
+            <p class="muted">No activity recorded yet.</p>
+        @endforelse
+        <p style="margin-top:8px"><a href="{{ route('platform.activity') }}">All activity</a> ({{ $auditRows }} entries)</p>
+    </div>
+</div>
+@endsection
+ST_EOF, 'Page: platform dashboard');
+
+    dah_put('resources/views/platform/accounts/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Hotel accounts')
+
+@section('content')
+<div class="head">
+    <h1>Hotel accounts</h1>
+    <a class="btn btn-primary" href="{{ route('platform.accounts.create') }}">+ Add hotel account</a>
+</div>
+@include('platform._nav', ['active' => 'accounts'])
+
+<form method="GET" action="{{ route('platform.accounts.index') }}" class="toolbar">
+    <div class="grow">
+        <label for="q">Search</label>
+        <input type="search" id="q" name="q" value="{{ $q }}" placeholder="Name, e-mail or phone">
+    </div>
+    <div>
+        <label for="status">Status</label>
+        <select id="status" name="status">
+            <option value="">All</option>
+            @foreach ($statuses as $s)
+                <option value="{{ $s }}" @selected($status === $s)>{{ $s }}</option>
+            @endforeach
+        </select>
+    </div>
+    <div>
+        <label for="type">Type</label>
+        <select id="type" name="type">
+            <option value="">All</option>
+            <option value="independent" @selected($type === 'independent')>Independent hotel</option>
+            <option value="chain" @selected($type === 'chain')>Chain / group</option>
+        </select>
+    </div>
+    <div>
+        <label class="check"><input type="checkbox" name="trashed" value="1" @checked($trashed)> Removed only</label>
+    </div>
+    <div><button class="btn" type="submit">Filter</button></div>
+</form>
+
+<div class="table-wrap">
+    <table class="list">
+        <thead>
+        <tr><th>Hotel</th><th>Type</th><th>Plan</th><th>Properties</th><th>Status</th><th>Trial ends</th><th></th></tr>
+        </thead>
+        <tbody>
+        @forelse ($accounts as $a)
+            <tr>
+                <td><a href="{{ route('platform.accounts.show', $a->id) }}">{{ $a->name }}</a><div class="muted">{{ $a->email }}</div></td>
+                <td>{{ $a->account_type === 'chain' ? 'Chain / group' : 'Independent' }}</td>
+                <td>{{ $a->plan ? $a->plan->name : '-' }}</td>
+                <td>{{ $a->properties_count }}</td>
+                <td><span class="badge badge-{{ $a->status }}">{{ $a->status }}</span></td>
+                <td>{{ $a->trial_ends_at ? $a->trial_ends_at->format('Y-m-d') : '-' }}</td>
+                <td class="right nowrap">
+                    @if ($trashed)
+                        @if (auth()->user()->isOriginalOwner())
+                            <form class="inline" method="POST" action="{{ route('platform.accounts.restore', $a->id) }}">
+                                @csrf
+                                <button class="btn btn-sm" type="submit">Restore</button>
+                            </form>
+                        @endif
+                    @else
+                        <a class="btn btn-sm" href="{{ route('platform.accounts.show', $a->id) }}">View</a>
+                        <a class="btn btn-sm" href="{{ route('platform.accounts.edit', $a->id) }}">Edit</a>
+                        <form class="inline" method="POST" action="{{ route('platform.accounts.workspace', $a->id) }}">
+                            @csrf
+                            <button class="btn btn-sm btn-primary" type="submit">Open workspace</button>
+                        </form>
+                    @endif
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="7" class="muted">No hotel accounts match.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+
+{{ $accounts->links('pagination::bootstrap-4') }}
+@endsection
+ST_EOF, 'Page: hotel accounts list');
+
+    dah_put('resources/views/platform/accounts/form.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', $account ? 'Edit hotel account' : 'Add hotel account')
+
+@section('content')
+<h1>{{ $account ? 'Edit hotel account: ' . $account->name : 'Add hotel account' }}</h1>
+@include('platform._nav', ['active' => 'accounts'])
+
+<form method="POST" action="{{ $account ? route('platform.accounts.update', $account->id) : route('platform.accounts.store') }}" class="card">
+    @csrf
+    @if ($account)
+        @method('PUT')
+    @endif
+
+    <div class="form-grid">
+        <div class="field span-2">
+            <label for="name">Hotel or chain name</label>
+            <input type="text" id="name" name="name" value="{{ old('name', $account?->name) }}" maxlength="120" required>
+            <div class="hint">Can be registered only once on the platform.</div>
+        </div>
+        <div class="field">
+            <label for="account_type">Type</label>
+            <select id="account_type" name="account_type" required>
+                <option value="independent" @selected(old('account_type', $account?->account_type ?? 'independent') === 'independent')>Independent hotel</option>
+                <option value="chain" @selected(old('account_type', $account?->account_type) === 'chain')>Chain / group</option>
+            </select>
+        </div>
+
+        <div class="field span-2">
+            <label for="email">E-mail</label>
+            <input type="email" id="email" name="email" value="{{ old('email', $account?->email) }}" maxlength="190" required>
+            <div class="hint">Can be registered only once on the platform.</div>
+        </div>
+        <div class="field">
+            <label for="phone">Contact number</label>
+            <input type="text" id="phone" name="phone" value="{{ old('phone', $account?->phone) }}" maxlength="40" required>
+        </div>
+
+        <div class="field">
+            <label for="owner_name">Owner name</label>
+            <input type="text" id="owner_name" name="owner_name" value="{{ old('owner_name', $account?->owner_name) }}" maxlength="120">
+        </div>
+        <div class="field">
+            <label for="tax_number">Tax number</label>
+            <input type="text" id="tax_number" name="tax_number" value="{{ old('tax_number', $account?->tax_number) }}" maxlength="60">
+        </div>
+        <div class="field">
+            <label for="licence_number">Licence number</label>
+            <input type="text" id="licence_number" name="licence_number" value="{{ old('licence_number', $account?->licence_number) }}" maxlength="60">
+        </div>
+
+        <div class="field">
+            <label for="plan_id">Plan</label>
+            <select id="plan_id" name="plan_id" required>
+                @foreach ($plans as $p)
+                    <option value="{{ $p->id }}" @selected(old('plan_id', $account?->plan_id) === $p->id)>{{ $p->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="field">
+            <label for="hotel_type_preset">Hotel type (default feature set)</label>
+            <select id="hotel_type_preset" name="hotel_type_preset" required>
+                @foreach ($presets as $key => $label)
+                    <option value="{{ $key }}" @selected(old('hotel_type_preset', $account?->hotel_type_preset ?? 'mid_level') === $key)>{{ $label }}</option>
+                @endforeach
+            </select>
+            <div class="hint">The feature tree that goes with it arrives in sub-phase 1.3.</div>
+        </div>
+        <div class="field">
+            <label for="country_code">Country</label>
+            <select id="country_code" name="country_code" data-autofill="country" required>
+                <option value="">Choose...</option>
+                @foreach ($countries as $c)
+                    <option value="{{ $c->code }}" data-currency="{{ $c->currency_code }}" data-tz="{{ $c->default_timezone }}" @selected(old('country_code', $account?->country_code) === $c->code)>{{ $c->name }}</option>
+                @endforeach
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="reporting_currency">Reporting currency (3 letters)</label>
+            <input type="text" id="reporting_currency" name="reporting_currency" value="{{ old('reporting_currency', $account?->reporting_currency ?? 'USD') }}" maxlength="3" required data-fill-currency>
+        </div>
+        <div class="field">
+            <label for="default_timezone">Default time zone</label>
+            <select id="default_timezone" name="default_timezone" required data-fill-timezone>
+                <option value="">Choose...</option>
+                @foreach ($timezones as $tz)
+                    <option value="{{ $tz }}" @selected(old('default_timezone', $account?->default_timezone) === $tz)>{{ $tz }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="field">
+            <label for="default_language">Default language</label>
+            <select id="default_language" name="default_language" required>
+                @foreach ($languages as $l)
+                    <option value="{{ $l->code }}" @selected(old('default_language', $account?->default_language ?? 'en') === $l->code)>{{ $l->name }}</option>
+                @endforeach
+            </select>
+        </div>
+    </div>
+
+    @if (! $account)
+        <h2>First property</h2>
+        <div class="form-grid">
+            <div class="field span-2">
+                <label for="first_property_name">Property name</label>
+                <input type="text" id="first_property_name" name="first_property_name" value="{{ old('first_property_name') }}" maxlength="120">
+                <div class="hint">Leave empty to use the hotel name.</div>
+            </div>
+            <div class="field">
+                <label for="declared_rooms">Number of rooms</label>
+                <input type="number" id="declared_rooms" name="declared_rooms" value="{{ old('declared_rooms', 0) }}" min="0" max="10000">
+            </div>
+            <div class="field">
+                <label for="first_property_city">City</label>
+                <input type="text" id="first_property_city" name="first_property_city" value="{{ old('first_property_city') }}" maxlength="80" required>
+            </div>
+            <div class="field span-2">
+                <label for="first_property_address">Address</label>
+                <input type="text" id="first_property_address" name="first_property_address" value="{{ old('first_property_address') }}" maxlength="160" required>
+            </div>
+        </div>
+        <p class="muted">A hotel owner login is created with a temporary password that is shown once, right after saving. The trial starts today and uses the trial length from Settings.</p>
+    @endif
+
+    <div style="margin-top:8px">
+        <button class="btn btn-primary" type="submit">{{ $account ? 'Save changes' : 'Create hotel account' }}</button>
+        <a class="btn btn-ghost" href="{{ $account ? route('platform.accounts.show', $account->id) : route('platform.accounts.index') }}">Cancel</a>
+    </div>
+</form>
+@endsection
+ST_EOF, 'Page: add and edit a hotel account');
+
+    dah_put('resources/views/platform/accounts/created.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Hotel account created')
+
+@section('content')
+<h1>Hotel account created</h1>
+@include('platform._nav', ['active' => 'accounts'])
+
+<div class="alert alert-warn">Write these login details down now. The password is shown only on this page and cannot be shown again. The owner must change it at the first sign-in.</div>
+
+<div class="card">
+    <dl class="facts">
+        <dt>Hotel</dt><dd>{{ $account->name }}</dd>
+        <dt>First property</dt><dd>{{ $property->name }} ({{ $property->code }})</dd>
+        <dt>Trial</dt><dd>{{ $account->trial_starts_at->format('Y-m-d') }} to {{ $account->trial_ends_at->format('Y-m-d') }} (UTC)</dd>
+        <dt>Owner User ID</dt><dd><code>{{ $owner->user_code }}</code></dd>
+        <dt>Temporary password</dt><dd><code>{{ $password }}</code></dd>
+    </dl>
+</div>
+
+<p style="margin-top:14px">
+    <a class="btn btn-primary" href="{{ route('platform.accounts.show', $account->id) }}">Open the hotel account</a>
+    <a class="btn btn-ghost" href="{{ route('platform.accounts.index') }}">Back to the list</a>
+</p>
+@endsection
+ST_EOF, 'Page: hotel account created (owner login shown once)');
+
+    dah_put('resources/views/platform/accounts/show.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', $account->name)
+
+@section('content')
+<div class="head">
+    <h1>{{ $account->name }} <span class="badge badge-{{ $account->trashed() ? 'removed' : $account->status }}">{{ $account->trashed() ? 'removed' : $account->status }}</span></h1>
+    <div>
+        @if (! $account->trashed())
+            <a class="btn" href="{{ route('platform.accounts.edit', $account->id) }}">Edit</a>
+            <form class="inline" method="POST" action="{{ route('platform.accounts.workspace', $account->id) }}">
+                @csrf
+                <button class="btn btn-primary" type="submit">Open workspace</button>
+            </form>
+        @endif
+    </div>
+</div>
+@include('platform._nav', ['active' => 'accounts'])
+
+<div class="grid cols-2">
+    <div class="card">
+        <h3>Details</h3>
+        <dl class="facts">
+            <dt>Type</dt><dd>{{ $account->account_type === 'chain' ? 'Chain / group' : 'Independent hotel' }}</dd>
+            <dt>Web address</dt><dd><code>{{ $account->slug }}</code></dd>
+            <dt>E-mail</dt><dd>{{ $account->email }}</dd>
+            <dt>Contact</dt><dd>{{ $account->phone }}</dd>
+            <dt>Owner</dt><dd>{{ $account->owner_name ?: '-' }}</dd>
+            <dt>Country</dt><dd>{{ $account->country_code ?: '-' }}</dd>
+            <dt>Reporting currency</dt><dd>{{ $account->reporting_currency }}</dd>
+            <dt>Time zone</dt><dd>{{ $account->default_timezone }}</dd>
+            <dt>Verification</dt><dd>{{ $account->verification_status }}</dd>
+            <dt>Registered via</dt><dd>{{ $account->registered_via ?: '-' }}</dd>
+            @if ($account->status_reason)
+                <dt>Status reason</dt><dd>{{ $account->status_reason }}</dd>
+            @endif
+        </dl>
+    </div>
+
+    <div class="card">
+        <h3>Plan and subscription</h3>
+        <dl class="facts">
+            <dt>Plan</dt><dd>{{ $account->plan ? $account->plan->name : '-' }}</dd>
+            <dt>Subscription</dt><dd>@if ($subscription)<span class="badge badge-{{ $subscription->status }}">{{ $subscription->status }}</span>@else - @endif</dd>
+            <dt>Trial</dt><dd>{{ $account->trial_starts_at ? $account->trial_starts_at->format('Y-m-d') : '-' }} to {{ $account->trial_ends_at ? $account->trial_ends_at->format('Y-m-d') : '-' }} (UTC)</dd>
+            <dt>Properties</dt><dd>{{ $usage['properties'] }} of {{ $limits['properties'] ?? 'unlimited' }}</dd>
+            <dt>Rooms (declared)</dt><dd>{{ $usage['rooms'] }} of {{ $limits['rooms'] ?? 'unlimited' }}</dd>
+            <dt>Users</dt><dd>{{ $usage['users'] }} of {{ $limits['users'] ?? 'unlimited' }}</dd>
+        </dl>
+    </div>
+</div>
+
+@if (! $account->trashed())
+    <h2>Status</h2>
+    <div class="card">
+        <form class="inline" method="POST" action="{{ route('platform.accounts.status', $account->id) }}">
+            @csrf
+            <select name="status" aria-label="New status">
+                @foreach ($statuses as $s)
+                    <option value="{{ $s }}" @selected($s === $account->status)>{{ $s }}</option>
+                @endforeach
+            </select>
+            <input type="text" name="reason" placeholder="Reason (shown to the hotel's users)" maxlength="200" style="min-width:260px">
+            <button class="btn" type="submit">Apply</button>
+        </form>
+        <p class="muted" style="margin:8px 0 0">Users of a hotel that is not active see the reason after they type the correct password.</p>
+    </div>
+@endif
+
+<h2>Properties</h2>
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Code</th><th>Name</th><th>City</th><th>Rooms</th><th>Status</th></tr></thead>
+        <tbody>
+        @forelse ($properties as $property)
+            <tr>
+                <td>{{ $property->code }}</td>
+                <td>{{ $property->name }}</td>
+                <td>{{ $property->city }}{{ $property->country_code ? ', ' . $property->country_code : '' }}</td>
+                <td>{{ $property->declared_rooms }}</td>
+                <td><span class="badge badge-{{ $property->trashed() ? 'removed' : $property->status }}">{{ $property->trashed() ? 'removed' : $property->status }}</span></td>
+            </tr>
+        @empty
+            <tr><td colspan="5" class="muted">No properties.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+
+<div class="grid cols-2" style="margin-top:14px">
+    <div class="card">
+        <h3>Logins (first 15)</h3>
+        @forelse ($users as $user)
+            <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px">
+                <span><code>{{ $user->user_code }}</code> {{ $user->name }}</span>
+                <span class="muted">{{ \App\Support\Roles::label((string) $user->role_key) }} - {{ $user->status }}</span>
+            </div>
+        @empty
+            <p class="muted">No logins.</p>
+        @endforelse
+    </div>
+    <div class="card">
+        <h3>Recent activity</h3>
+        @forelse ($activity as $row)
+            <div style="margin-bottom:4px"><span class="muted">{{ $row->created_at }}</span> {{ $row->action }}</div>
+        @empty
+            <p class="muted">Nothing recorded yet.</p>
+        @endforelse
+    </div>
+</div>
+
+@if (auth()->user()->isOriginalOwner())
+    <h2>Danger zone</h2>
+    <div class="card">
+        @if ($account->trashed())
+            <form class="inline" method="POST" action="{{ route('platform.accounts.restore', $account->id) }}">
+                @csrf
+                <button class="btn" type="submit">Restore this hotel account</button>
+            </form>
+        @else
+            <form class="inline" method="POST" action="{{ route('platform.accounts.destroy', $account->id) }}" onsubmit="return confirm('Remove this hotel account? Its users can no longer sign in. It can be restored later.')">
+                @csrf
+                @method('DELETE')
+                <button class="btn btn-danger" type="submit">Remove this hotel account</button>
+            </form>
+            <p class="muted" style="margin:8px 0 0">Only the Platform Owner (Original) can remove or restore a hotel account. Removing keeps all data and can be undone.</p>
+        @endif
+    </div>
+@endif
+@endsection
+ST_EOF, 'Page: hotel account details, status actions, remove and restore');
+
+    dah_put('resources/views/platform/plans/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Plans')
+
+@section('content')
+<div class="head">
+    <h1>Plans</h1>
+    <a class="btn btn-primary" href="{{ route('platform.plans.create') }}">+ Add plan</a>
+</div>
+@include('platform._nav', ['active' => 'plans'])
+
+<p class="muted">Active, public plans appear on the front page in this order. Prices and limits marked "placeholder" are defaults: please confirm or change them.</p>
+
+<div class="table-wrap">
+    <table class="list">
+        <thead>
+        <tr><th>Order</th><th>Plan</th><th>Price</th><th>Properties</th><th>Rooms</th><th>Users</th><th>Trial</th><th>Shown</th><th></th></tr>
+        </thead>
+        <tbody>
+        @forelse ($plans as $plan)
+            <tr>
+                <td>{{ $plan->sort_order }}</td>
+                <td>
+                    <a href="{{ route('platform.plans.edit', $plan->id) }}">{{ $plan->name }}</a>
+                    <div class="muted">{{ $plan->code }}</div>
+                    @if ($plan->is_default_value)<span class="badge badge-pending">placeholder</span>@endif
+                </td>
+                <td>{{ $plan->priceLabel ?? \App\Support\Money::format((int) $plan->price_minor, (string) $plan->currency_code) }} / {{ $plan->billing_period }}</td>
+                <td>{{ $plan->max_properties ?? 'unlimited' }}</td>
+                <td>{{ $plan->max_rooms ?? 'unlimited' }}</td>
+                <td>{{ $plan->max_users ?? 'unlimited' }}</td>
+                <td>{{ $plan->trial_days !== null ? $plan->trial_days . ' days' : 'platform default' }}</td>
+                <td>
+                    <span class="badge badge-{{ $plan->is_active ? 'active' : 'inactive' }}">{{ $plan->is_active ? 'active' : 'hidden' }}</span>
+                    @if ($plan->is_public)<span class="badge">public</span>@endif
+                </td>
+                <td class="right nowrap">
+                    <a class="btn btn-sm" href="{{ route('platform.plans.edit', $plan->id) }}">Edit</a>
+                    <form class="inline" method="POST" action="{{ route('platform.plans.destroy', $plan->id) }}" onsubmit="return confirm('Remove this plan?')">
+                        @csrf
+                        @method('DELETE')
+                        <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+                    </form>
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="9" class="muted">No plans yet.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+@endsection
+ST_EOF, 'Page: plans list');
+
+    dah_put('resources/views/platform/plans/form.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', $plan ? 'Edit plan' : 'Add plan')
+
+@section('content')
+<h1>{{ $plan ? 'Edit plan: ' . $plan->name : 'Add plan' }}</h1>
+@include('platform._nav', ['active' => 'plans'])
+
+<form method="POST" action="{{ $plan ? route('platform.plans.update', $plan->id) : route('platform.plans.store') }}" class="card">
+    @csrf
+    @if ($plan)
+        @method('PUT')
+    @endif
+
+    <div class="form-grid">
+        <div class="field">
+            <label for="code">Code</label>
+            <input type="text" id="code" name="code" value="{{ old('code', $plan?->code) }}" maxlength="40" required>
+            <div class="hint">Letters, digits, dash. Used in links, for example starter.</div>
+        </div>
+        <div class="field">
+            <label for="name">Name</label>
+            <input type="text" id="name" name="name" value="{{ old('name', $plan?->name) }}" maxlength="80" required>
+        </div>
+        <div class="field">
+            <label for="sort_order">Order on the front page</label>
+            <input type="number" id="sort_order" name="sort_order" value="{{ old('sort_order', $plan?->sort_order ?? 0) }}" min="0" max="999">
+        </div>
+
+        <div class="field span-3">
+            <label for="description">Short description</label>
+            <input type="text" id="description" name="description" value="{{ old('description', $plan?->description) }}" maxlength="500">
+        </div>
+
+        <div class="field">
+            <label for="price">Price</label>
+            <input type="text" id="price" name="price" value="{{ old('price', $plan ? \App\Support\Money::fromMinor((int) $plan->price_minor, (string) $plan->currency_code) : '') }}" required>
+            <div class="hint">For example 49.00. Stored as whole minor units, never as a fraction.</div>
+        </div>
+        <div class="field">
+            <label for="currency_code">Currency (3 letters)</label>
+            <input type="text" id="currency_code" name="currency_code" value="{{ old('currency_code', $plan?->currency_code ?? 'USD') }}" maxlength="3" required>
+        </div>
+        <div class="field">
+            <label for="billing_period">Billing period</label>
+            <select id="billing_period" name="billing_period" required>
+                <option value="monthly" @selected(old('billing_period', $plan?->billing_period ?? 'monthly') === 'monthly')>Monthly</option>
+                <option value="yearly" @selected(old('billing_period', $plan?->billing_period) === 'yearly')>Yearly</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="max_properties">Max properties</label>
+            <input type="number" id="max_properties" name="max_properties" value="{{ old('max_properties', $plan?->max_properties) }}" min="0">
+            <div class="hint">Empty means unlimited.</div>
+        </div>
+        <div class="field">
+            <label for="max_rooms">Max rooms</label>
+            <input type="number" id="max_rooms" name="max_rooms" value="{{ old('max_rooms', $plan?->max_rooms) }}" min="0">
+        </div>
+        <div class="field">
+            <label for="max_users">Max users</label>
+            <input type="number" id="max_users" name="max_users" value="{{ old('max_users', $plan?->max_users) }}" min="0">
+        </div>
+
+        <div class="field">
+            <label for="max_channels">Max channels</label>
+            <input type="number" id="max_channels" name="max_channels" value="{{ old('max_channels', $plan?->max_channels) }}" min="0">
+        </div>
+        <div class="field">
+            <label for="trial_days">Trial days for this plan</label>
+            <input type="number" id="trial_days" name="trial_days" value="{{ old('trial_days', $plan?->trial_days) }}" min="0" max="3650">
+            <div class="hint">Empty means the platform default from Settings.</div>
+        </div>
+        <div class="field">
+            <label>Visibility</label>
+            <input type="hidden" name="is_active" value="0">
+            <label class="check"><input type="checkbox" name="is_active" value="1" @checked(old('is_active', $plan ? $plan->is_active : true))> Active (can be chosen)</label>
+            <input type="hidden" name="is_public" value="0">
+            <label class="check"><input type="checkbox" name="is_public" value="1" @checked(old('is_public', $plan ? $plan->is_public : true))> Show on the front page</label>
+        </div>
+
+        <div class="field span-3">
+            <label for="highlights">Highlights (one per line, shown as a list on the front page)</label>
+            <textarea id="highlights" name="highlights">{{ old('highlights', $plan ? implode("\n", $plan->features['highlights'] ?? []) : '') }}</textarea>
+        </div>
+    </div>
+
+    <button class="btn btn-primary" type="submit">{{ $plan ? 'Save plan' : 'Add plan' }}</button>
+    <a class="btn btn-ghost" href="{{ route('platform.plans.index') }}">Cancel</a>
+</form>
+@endsection
+ST_EOF, 'Page: add and edit a plan');
+
+    dah_put('resources/views/platform/users/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Logins')
+
+@section('content')
+<h1>Logins</h1>
+@include('platform._nav', ['active' => 'users'])
+
+<form method="GET" action="{{ route('platform.users.index') }}" class="toolbar">
+    <div class="grow">
+        <label for="q">Search</label>
+        <input type="search" id="q" name="q" value="{{ $q }}" placeholder="User ID, name, e-mail, phone or hotel">
+    </div>
+    <div>
+        <label for="role">Role</label>
+        <select id="role" name="role">
+            <option value="">All</option>
+            @foreach ($roles as $key => $info)
+                <option value="{{ $key }}" @selected($role === $key)>{{ $info['label'] }}</option>
+            @endforeach
+        </select>
+    </div>
+    <div>
+        <label for="status">Status</label>
+        <select id="status" name="status">
+            <option value="">All</option>
+            @foreach ($statuses as $s)
+                <option value="{{ $s }}" @selected($status === $s)>{{ $s }}</option>
+            @endforeach
+        </select>
+    </div>
+    <div><label class="check"><input type="checkbox" name="trashed" value="1" @checked($trashed)> Removed only</label></div>
+    <div><button class="btn" type="submit">Filter</button></div>
+</form>
+
+<div class="table-wrap">
+    <table class="list">
+        <thead>
+        <tr><th>User ID</th><th>Name</th><th>Role</th><th>Hotel / property</th><th>Status</th><th>Last sign-in (UTC)</th><th>Change</th></tr>
+        </thead>
+        <tbody>
+        @forelse ($users as $u)
+            <tr>
+                <td><code>{{ $u->user_code }}</code></td>
+                <td>{{ $u->name }}<div class="muted">{{ $u->email ?: $u->phone }}</div></td>
+                <td>{{ \App\Support\Roles::label((string) $u->role_key) }}</td>
+                <td>{{ $u->account_name ?: '-' }}<div class="muted">{{ $u->property_name }}</div></td>
+                <td>
+                    <span class="badge badge-{{ $u->deleted_at ? 'removed' : $u->status }}">{{ $u->deleted_at ? 'removed' : $u->status }}</span>
+                    @if ($u->status_reason)<div class="muted">{{ $u->status_reason }}</div>@endif
+                </td>
+                <td>{{ $u->last_login_at ?: '-' }}</td>
+                <td>
+                    @if ($u->deleted_at)
+                        <form class="inline" method="POST" action="{{ route('platform.users.restore', $u->id) }}">
+                            @csrf
+                            <button class="btn btn-sm" type="submit">Restore</button>
+                        </form>
+                    @else
+                        <form class="inline" method="POST" action="{{ route('platform.users.status', $u->id) }}">
+                            @csrf
+                            <select name="status" aria-label="New status">
+                                @foreach ($statuses as $s)
+                                    <option value="{{ $s }}" @selected($s === $u->status)>{{ $s }}</option>
+                                @endforeach
+                            </select>
+                            <input type="text" name="reason" placeholder="Reason" maxlength="200">
+                            <button class="btn btn-sm" type="submit">Apply</button>
+                        </form>
+                        <form class="inline" method="POST" action="{{ route('platform.users.destroy', $u->id) }}" onsubmit="return confirm('Remove this login? It can be restored later.')">
+                            @csrf
+                            @method('DELETE')
+                            <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+                        </form>
+                    @endif
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="7" class="muted">No logins match.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+
+{{ $users->links('pagination::bootstrap-4') }}
+<p class="muted" style="margin-top:10px">You can change only logins ranked below you, and never your own. Changing passwords and logins arrives in sub-phase 1.2.</p>
+@endsection
+ST_EOF, 'Page: all logins with filters and status actions');
+
+    dah_put('resources/views/platform/activity/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Activity')
+
+@section('content')
+<div class="head">
+    <h1>Activity</h1>
+    <form class="inline" method="POST" action="{{ route('platform.activity.verify') }}">
+        @csrf
+        <button class="btn" type="submit">Check that the log was not tampered with</button>
+    </form>
+</div>
+@include('platform._nav', ['active' => 'activity'])
+
+<form method="GET" action="{{ route('platform.activity') }}" class="toolbar">
+    <div class="grow">
+        <label for="q">Search</label>
+        <input type="search" id="q" name="q" value="{{ $q }}" placeholder="Action, hotel or User ID">
+    </div>
+    <div><button class="btn" type="submit">Filter</button></div>
+</form>
+
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Time (UTC)</th><th>Action</th><th>Hotel</th><th>User</th><th>Subject</th><th>Details</th><th>IP</th></tr></thead>
+        <tbody>
+        @forelse ($rows as $row)
+            <tr>
+                <td class="nowrap">{{ $row->created_at }}</td>
+                <td>{{ $row->action }}</td>
+                <td>{{ $row->account_name ?: '-' }}</td>
+                <td>{{ $row->user_code ?: '-' }}</td>
+                <td>{{ $row->subject_type }}</td>
+                <td class="muted">{{ \Illuminate\Support\Str::limit((string) $row->details, 110) }}</td>
+                <td>{{ $row->ip_address ?: '-' }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="7" class="muted">No activity recorded yet.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+
+{{ $rows->links('pagination::bootstrap-4') }}
+@endsection
+ST_EOF, 'Page: platform-wide activity and audit chain check');
+
+    dah_put('resources/views/platform/settings/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Platform settings')
+
+@section('content')
+<h1>Platform settings</h1>
+@include('platform._nav', ['active' => 'settings'])
+
+<form method="POST" action="{{ route('platform.settings.update') }}" class="card">
+    @csrf
+    @method('PUT')
+
+    <p class="muted">These are the numbers the rules read. A value marked "default" has not been confirmed by you yet: save the page to confirm or change all of them.</p>
+
+    <div class="form-grid">
+        @foreach ($rows as $row)
+            <div class="field span-2">
+                <label for="{{ $row['name'] }}">{{ $row['label'] }}</label>
+                <input type="text" id="{{ $row['name'] }}" name="{{ $row['name'] }}" value="{{ old($row['name'], $row['value']) }}" required>
+                <div class="hint">
+                    @if ($row['source'] === 'default')
+                        <span class="badge badge-pending">default, owner to confirm</span>
+                    @else
+                        <span class="badge badge-active">set by you</span>
+                    @endif
+                </div>
+            </div>
+        @endforeach
+
+        <div class="field span-3">
+            <label for="key_features">Key features on the front page (one per line: Title | short text)</label>
+            <textarea id="key_features" name="key_features" style="min-height:220px">{{ old('key_features', $featureText) }}</textarea>
+            <div class="hint">Leave empty to use the built-in list. Edit this text so that it describes what is live in your product today.</div>
+        </div>
+    </div>
+
+    <button class="btn btn-primary" type="submit">Save settings</button>
+</form>
+@endsection
+ST_EOF, 'Page: platform settings (trial days, referral %, discount, address pattern, key features)');
+
+    dah_ok(count($GLOBALS['DAH']['manifest']) . ' files recorded so far (pages, CSS and JS written).');
+}
+
+/* ===================== END OF PART 4b of 6 - continue with part 5 ===================== */

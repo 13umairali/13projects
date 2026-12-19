@@ -1,0 +1,18 @@
+Dahiinn P3.S1 ID-0003 LOCKED R3 - manifest of generated files
+Version 3.1, written (UTC) 2026-11-05 05:36:15
+ID-0001  Dahiinn_P3_S1_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: Task Assignment, Inspections, Lost & Found, Minibar Items and Entries, Laundry, Linen Stock
+ID-0005  app/Services/HousekeepingService.php  -  Service: room status rules, tasks, inspections, minibar, laundry, linen
+ID-0006  app/Http/Controllers/HousekeepingController.php  -  Controller: room status board, task buttons, minibar, laundry steps
+ID-0007  app/Http/Controllers/ModuleController.php  -  Controller: module dashboards (Housekeeping facts)
+ID-0008  app/Services/RecordService.php  -  Service: register engine (a rule may be a list of rules)
+ID-0009  resources/views/housekeeping/board.blade.php  -  Page: room status board
+ID-0010  resources/views/housekeeping/minibar.blade.php  -  Page: minibar posting
+ID-0011  resources/views/housekeeping/_task.blade.php  -  Partial: task buttons (start, finished, cancel)
+ID-0012  resources/views/housekeeping/_laundry.blade.php  -  Partial: laundry order step button
+ID-0013  routes/web.php  -  Routes (3.1 adds the Housekeeping pages)
+ID-0014  app/Support/Modules.php  -  Catalogue (3.1: the seven Housekeeping features are real screens)
+ID-0015  app/Console/Commands/DahiinnSelftest.php  -  Self-test (3.1 adds groups 32 and 33)
+
+12 generated files.

@@ -1,0 +1,47 @@
+
+DAHIINN P10.S3 - Assistant: drafts you approve - GUIDE (R2)
+
+WHAT IS NEW
+The Assistant can now PREPARE something for you. It shows a card with the details and two buttons: Approve and save, or Reject. Nothing reaches your hotel data until you press Approve.
+
+WHAT IT CAN PREPARE (a fixed list of low-risk sections)
+- Reminders (Messages > Reminders)
+- Housekeeping tasks (Task Assignment)
+- Work orders (Maintenance)
+It cannot prepare anything about money, guests, reservations, staff or accounts. Only plain fields can be filled; the number, the status and the cost are always made by the system, never by the Assistant.
+
+HOW A DRAFT WORKS
+1. You ask. The Assistant checks the details exactly as the normal form would and makes a draft.
+2. The card appears under the chat: "Waiting for your approval".
+3. Approve and save: the record is saved by the same code as the normal form, as YOU, with YOUR rights. The section and your permission are checked again at that moment.
+4. Reject: the draft is thrown away. Nothing is saved.
+My drafts (link under the chat) lists every draft with its state.
+
+SAFETY RULES
+- Only you can approve or reject your own drafts (not a colleague, not an owner).
+- A draft is approved once. A second press changes nothing.
+- A draft made at one property can only be approved at that property.
+- A waiting draft expires after 7 days. At most 20 can wait at once.
+- Passwords, card numbers, phone numbers and e-mail addresses are removed from your question before it is processed. Dates such as 2030-01-02 are kept.
+- The audit log records which section and which fields; never the text.
+
+TEST MODE (no AI key yet)
+A few plain phrases make a draft, so you can try the flow:
+- remind me to call the plumber tomorrow
+- remind me to order towels on 2030-01-02
+- deep clean room 101 tomorrow        (also: clean, turndown, inspect; the room must exist at the property you are working in)
+- work order: leaking tap in the lobby   (say where with "in" or "at", as a work order needs a place)
+Any other sentence is answered as before (screen links, or figures).
+
+WITH THE AI KEY (step 10.6)
+Claude understands ordinary sentences and prepares the draft with a tool called propose_record. The tool only stores a draft. Claude is told in plain words that it is waiting for approval and must never say it was saved.
+
+HOW TO TRY IT
+1. Run the installer (commands are in the chat). Look for ALL CHECKS PASSED.
+2. Choose a property in the top bar, open Assistant.
+3. Type: remind me to call the plumber tomorrow
+4. Press Approve and save. Open Messages > Reminders and find it.
+5. Type: work order: leaking tap in the lobby, then press Reject. Open My drafts: it shows "rejected".
+
+NOT IN THIS STEP
+Reservation drafts, guest replies, sending messages: later. Documents: 10.4. Phone: 10.5. Real AI answers: 10.6.

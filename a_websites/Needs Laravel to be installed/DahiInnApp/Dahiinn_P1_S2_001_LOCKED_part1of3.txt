@@ -1,0 +1,2209 @@
+<?php
+/**
+ * Dahiinn P1.S2 ID-0001 LOCKED R1
+ *
+ * DAHIINN - Hotel Management SaaS
+ * Installer for Phase 1, Sub-phase 1.2 (Identity: sign-in rules, roles and rank, permissions with property reach,
+ * sign-in history, Account page, password change). An UPGRADE of sub-phase 1.1.
+ * Locked file name : Dahiinn_P1_S2_001_LOCKED.php   (assembled from 3 numbered parts)
+ * Revision         : R2
+ *
+ * Run it from the Laragon Terminal, inside C:\Laragon\www\DahiInn :
+ *     php Dahiinn_P1_S2_001_LOCKED.php
+ *
+ * PART MAP (the three parts are joined in order into ONE php file):
+ *   part 1 : header, options, checks, helpers, file writer with backup, --check,
+ *            then the foundation files (migration, helpers, services, middleware, model, config)
+ *   part 2 : controllers, routes, pages, stylesheet, script
+ *   part 3 : the commands Dahiinn:install and Dahiinn:selftest, then the main program flow and the final report
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    echo "Please run this file from a terminal:  php Dahiinn_P1_S2_001_LOCKED.php\n";
+    exit(1);
+}
+
+date_default_timezone_set('UTC');
+
+const DS = DIRECTORY_SEPARATOR;
+const DAH_PRODUCT = 'Dahiinn';
+const DAH_PHASE = 1;
+const DAH_SUB = 2;
+const DAH_VERSION = '1.2';
+const DAH_REVISION = 'R2';
+const DAH_INSTALLER_FILE = 'Dahiinn_P1_S2_001_LOCKED.php';
+const DAH_TAG = 'Dahiinn P1.S2';
+
+$GLOBALS['DAH'] = [
+    'opt' => [],
+    'counter' => 3,      // ID-0001 installer, ID-0002 command guide, ID-0003 manifest; generated files start at ID-0004
+    'manifest' => [],
+    'backup' => ['dir' => null, 'count' => 0],
+];
+
+/* ------------------------------------------------------------------ */
+/* Output helpers, program runner, version markers, --check            */
+/* (the same helpers as the 1.1 installer)                              */
+/* ------------------------------------------------------------------ */
+
+function dah_say(string $m = ''): void
+{
+    echo $m . PHP_EOL;
+}
+
+function dah_ok(string $m): void
+{
+    dah_say('  [ OK ] ' . $m);
+}
+
+function dah_warn(string $m): void
+{
+    dah_say('  [WARN] ' . $m);
+}
+
+function dah_info(string $m): void
+{
+    dah_say('         ' . $m);
+}
+
+function dah_head(string $m): void
+{
+    dah_say();
+    dah_say('== ' . $m . ' ==');
+}
+
+function dah_fail(string $m, int $code = 1): never
+{
+    dah_say('  [FAIL] ' . $m);
+    dah_say();
+    dah_say('Nothing was damaged. Fix the point above, then run the same command again');
+    dah_say('(this installer is safe to re-run). If you are stuck, paste this screen to me.');
+    exit($code);
+}
+
+function dah_is_windows(): bool
+{
+    return DIRECTORY_SEPARATOR === '\\';
+}
+
+function dah_opt(string $key)
+{
+    return $GLOBALS['DAH']['opt'][$key] ?? null;
+}
+
+function dah_dir(): string
+{
+    return (string) $GLOBALS['DAH']['opt']['dir'];
+}
+
+/* Quote one argument for the Windows command line (cmd.exe). */
+function dah_q(string $s): string
+{
+    return '"' . str_replace('"', '\\"', $s) . '"';
+}
+
+function dah_rel(string $base, string $path): string
+{
+    $base = rtrim($base, '\\/') . DS;
+    return (strpos($path, $base) === 0) ? substr($path, strlen($base)) : $path;
+}
+
+/* Run a command and show its output live. Returns the exit code. */
+function dah_exec(string $cmd, ?string $cwd = null): int
+{
+    $p = @proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return 127;
+    }
+    return proc_close($p);
+}
+
+/* Run a command quietly and return [exit code, combined output]. */
+function dah_capture(string $cmd, ?string $cwd = null): array
+{
+    $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return [127, 'could not start: ' . $cmd];
+    }
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $code = proc_close($p);
+    return [$code, trim((string) $out)];
+}
+
+function dah_marker_path(string $dir): string
+{
+    return $dir . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_version.json';
+}
+
+function dah_marker_read(string $dir): ?array
+{
+    $p = dah_marker_path($dir);
+    if (!is_file($p)) {
+        return null;
+    }
+    $j = json_decode((string) file_get_contents($p), true);
+    return is_array($j) ? $j : null;
+}
+
+function dah_marker_write(string $dir): void
+{
+    $p = dah_marker_path($dir);
+    if (!is_dir(dirname($p))) {
+        @mkdir(dirname($p), 0777, true);
+    }
+    $old = dah_marker_read($dir);
+    $data = [
+        'product' => DAH_PRODUCT,
+        'version' => DAH_VERSION,
+        'phase' => DAH_PHASE,
+        'subphase' => DAH_SUB,
+        'revision' => DAH_REVISION,
+        'installer' => DAH_INSTALLER_FILE,
+        'first_installed_utc' => $old['first_installed_utc'] ?? gmdate('c'),
+        'installed_at_utc' => gmdate('c'),
+    ];
+    file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+}
+
+function dah_db_marker_table(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS dahiinn_meta ('
+        . 'meta_key VARCHAR(100) NOT NULL PRIMARY KEY, '
+        . 'meta_value TEXT NULL, '
+        . 'updated_at DATETIME NULL'
+        . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function dah_db_marker_read(PDO $pdo): ?string
+{
+    try {
+        $st = $pdo->prepare('SELECT meta_value FROM dahiinn_meta WHERE meta_key = ?');
+        $st->execute(['version']);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string) $v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+function dah_db_marker_write(PDO $pdo): void
+{
+    dah_db_marker_table($pdo);
+    $st = $pdo->prepare(
+        'INSERT INTO dahiinn_meta (meta_key, meta_value, updated_at) VALUES (?, ?, UTC_TIMESTAMP()) '
+        . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = UTC_TIMESTAMP()'
+    );
+    $st->execute(['version', DAH_VERSION]);
+}
+
+function dah_collect_generated(string $dir): array
+{
+    $found = [];
+    foreach (['app', 'routes', 'database', 'resources', 'config', 'bootstrap', 'public'] as $top) {
+        $base = $dir . DS . $top;
+        if (!is_dir($base)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            if (!in_array(strtolower($f->getExtension()), ['php', 'js', 'css'], true)) {
+                continue;
+            }
+            $fh = @fopen($f->getPathname(), 'rb');
+            if (!$fh) {
+                continue;
+            }
+            $head = (string) fread($fh, 400);
+            fclose($fh);
+            if (preg_match('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED/', $head) === 1) {
+                $found[] = $f->getPathname();
+            }
+        }
+    }
+    sort($found);
+    return $found;
+}
+
+/* Returns 0 when everything is fine, 1 when problems were found. */
+function dah_run_check(string $dir): int
+{
+    dah_head('Check: PHP syntax, route names, view references, duplicate paths');
+
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_warn('No Laravel project found in ' . $dir . ' yet. Run the installer once (without --check) first.');
+        return 1;
+    }
+
+    $errors = 0;
+    $files = dah_collect_generated($dir);
+    dah_say('  Generated files found: ' . count($files));
+
+    $php = dah_q(PHP_BINARY);
+    $linted = 0;
+    $routeRefs = [];
+    $viewRefs = [];
+    $bladePairs = ['if' => 'endif', 'foreach' => 'endforeach', 'forelse' => 'endforelse', 'isset' => 'endisset'];
+
+    foreach ($files as $f) {
+        $rel = dah_rel($dir, $f);
+        $isBlade = substr($f, -10) === '.blade.php';
+        $isPhp = substr($f, -4) === '.php';
+        $src = (string) file_get_contents($f);
+
+        if ($isPhp && !$isBlade) {
+            [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+            $linted++;
+            if ($c !== 0) {
+                $errors++;
+                dah_say('  [FAIL] syntax: ' . $rel);
+                dah_say('         ' . str_replace("\n", "\n         ", $out));
+            }
+        }
+
+        if ($isBlade) {
+            foreach ($bladePairs as $open => $close) {
+                $o = preg_match_all('/@' . $open . '\s*\(/', $src);
+                $cl = preg_match_all('/@' . $close . '\b/', $src);
+                if ($o !== $cl) {
+                    $errors++;
+                    dah_say('  [FAIL] blade: ' . $rel . ' has ' . $o . ' @' . $open . ' but ' . $cl . ' @' . $close);
+                }
+            }
+        }
+
+        if ($isPhp) {
+            if (preg_match_all('/\broute\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $routeRefs[$n] = $routeRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/\bview\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/@(?:extends|include|includeIf)\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+        }
+    }
+    dah_ok('php -l run on ' . $linted . ' generated PHP files.');
+
+    /* Views referenced must exist */
+    $missingViews = 0;
+    foreach ($viewRefs as $name => $where) {
+        $file = $dir . DS . 'resources' . DS . 'views' . DS . str_replace('.', DS, $name) . '.blade.php';
+        if (!is_file($file)) {
+            $missingViews++;
+            $errors++;
+            dah_say('  [FAIL] view "' . $name . '" (used in ' . $where . ') does not exist.');
+        }
+    }
+    dah_ok(count($viewRefs) . ' view references checked, ' . $missingViews . ' missing.');
+
+    /* Routes */
+    [$c, $out] = dah_capture($php . ' artisan route:list --json', $dir);
+    $rows = null;
+    if ($c === 0) {
+        $start = strpos($out, '[');
+        $rows = json_decode($start === false ? $out : substr($out, $start), true);
+    }
+    if (!is_array($rows)) {
+        $errors++;
+        dah_say('  [FAIL] php artisan route:list did not work. Output:');
+        dah_say('         ' . str_replace("\n", "\n         ", substr($out, 0, 1500)));
+    } else {
+        $names = [];
+        $seen = [];
+        $dups = 0;
+        foreach ($rows as $r) {
+            if (!empty($r['name'])) {
+                $names[(string) $r['name']] = true;
+            }
+            foreach (explode('|', (string) ($r['method'] ?? '')) as $method) {
+                if ($method === 'HEAD' || $method === '') {
+                    continue;
+                }
+                $key = $method . ' /' . ltrim((string) ($r['uri'] ?? ''), '/');
+                if (isset($seen[$key])) {
+                    $dups++;
+                    $errors++;
+                    dah_say('  [FAIL] duplicate path: ' . $key);
+                }
+                $seen[$key] = true;
+            }
+        }
+        ksort($names);
+        dah_ok(count($rows) . ' routes registered, ' . count($names) . ' named, ' . $dups . ' duplicate paths.');
+        dah_say('  Route names:');
+        foreach (array_keys($names) as $n) {
+            dah_say('    ' . $n);
+        }
+        $missingRoutes = 0;
+        foreach ($routeRefs as $n => $where) {
+            if (!isset($names[$n])) {
+                $missingRoutes++;
+                $errors++;
+                dah_say('  [FAIL] route name "' . $n . '" (used in ' . $where . ') is not defined.');
+            }
+        }
+        dah_ok(count($routeRefs) . ' route-name references checked, ' . $missingRoutes . ' undefined.');
+    }
+
+    dah_say();
+    if ($errors === 0) {
+        dah_say('  CHECK RESULT: PASS (no problems found)');
+        return 0;
+    }
+    dah_say('  CHECK RESULT: FAIL (' . $errors . ' problem(s) above). Paste this screen to me.');
+    return 1;
+}
+
+/* Copies a file of an earlier sub-phase into storage/app/Dahiinn_backup_P1_S1_<time>/ before it is replaced. */
+function dah_backup(string $path, string $rel): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+    $head = (string) @file_get_contents($path, false, null, 0, 400);
+    if (strpos($head, 'Dahiinn P1.S2') !== false) {
+        return; // written by this sub-phase before: nothing to keep
+    }
+    if ($GLOBALS['DAH']['backup']['dir'] === null) {
+        $GLOBALS['DAH']['backup']['dir'] = dah_dir() . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_backup_P1_S1_' . gmdate('Ymd_His');
+    }
+    $to = $GLOBALS['DAH']['backup']['dir'] . DS . str_replace('/', DS, $rel);
+    if (!is_dir(dirname($to))) {
+        @mkdir(dirname($to), 0777, true);
+    }
+    if (@copy($path, $to)) {
+        $GLOBALS['DAH']['backup']['count']++;
+    }
+}
+
+/* Writes one application file. Adds the locked ID header comment, keeps a backup of an older version, records the file for the manifest. */
+function dah_put(string $rel, string $content, string $purpose = ''): string
+{
+    $id = sprintf('ID-%04d', ++$GLOBALS['DAH']['counter']);
+    $tag = DAH_TAG . ' ' . $id . ' LOCKED ' . DAH_REVISION;
+    $name = basename($rel);
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+
+    if (substr($name, -10) === '.blade.php') {
+        $content = '{{-- ' . $tag . ' --}}' . "\n" . $content;
+    } elseif ($ext === 'php') {
+        if (strpos($content, '<?php') === 0) {
+            $nl = strpos($content, "\n");
+            $content = ($nl === false)
+                ? $content . "\n// " . $tag . "\n"
+                : substr($content, 0, $nl + 1) . '// ' . $tag . "\n" . substr($content, $nl + 1);
+        }
+    } elseif ($ext === 'css' || $ext === 'js') {
+        $content = '/* ' . $tag . ' */' . "\n" . $content;
+    }
+
+    if ($content === '' || substr($content, -1) !== "\n") {
+        $content .= "\n";
+    }
+
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    $folder = dirname($path);
+    if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
+        dah_fail('Could not create folder ' . $folder);
+    }
+    dah_backup($path, $rel);
+    if (file_put_contents($path, $content) === false) {
+        dah_fail('Could not write ' . $path);
+    }
+
+    $GLOBALS['DAH']['manifest'][] = ['id' => $id, 'path' => $rel, 'purpose' => $purpose];
+    return $id;
+}
+
+/* ------------------------------------------------------------------ */
+/* Command line options                                                */
+/* ------------------------------------------------------------------ */
+
+function dah_usage(): void
+{
+    dah_say('Dahiinn installer - Phase ' . DAH_PHASE . ', Sub-phase ' . DAH_SUB . ' (version ' . DAH_VERSION . ', ' . DAH_REVISION . ')');
+    dah_say('This is an UPGRADE of sub-phase 1.1. It needs the 1.1 project that is already installed.');
+    dah_say();
+    dah_say('Usage:  php ' . DAH_INSTALLER_FILE . ' [options]');
+    dah_say();
+    dah_say('  --dir=PATH            project folder (default C:\\Laragon\\www\\DahiInn)');
+    dah_say('  --db-name=NAME        database name (default: taken from the project .env, else Dahiinn_v1)');
+    dah_say('  --db-host=HOST        MySQL host (default: from .env)');
+    dah_say('  --db-port=PORT        MySQL port (default: from .env)');
+    dah_say('  --db-user=USER        MySQL user (default: from .env)');
+    dah_say('  --db-pass=PASSWORD    MySQL password (default: from .env)');
+    dah_say('  --no-demo             do not create missing demo data (same meaning as in 1.1)');
+    dah_say('  --files-only          write the application files only (no migration, no database step)');
+    dah_say('  --check               do not install: run php -l on every generated PHP file, list route names,');
+    dah_say('                        view references and duplicate paths');
+    dah_say('  --help                show this text');
+}
+
+function dah_parse_args(array $argv): array
+{
+    $defaultDir = dah_is_windows() ? 'C:\\Laragon\\www\\DahiInn' : (getcwd() . DS . 'DahiInn');
+    $o = [
+        'dir' => $defaultDir,
+        'db-name' => null,
+        'db-host' => null,
+        'db-port' => null,
+        'db-user' => null,
+        'db-pass' => null,
+        'no-demo' => false,
+        'files-only' => false,
+        'check' => false,
+        'help' => false,
+    ];
+
+    $count = count($argv);
+    for ($i = 1; $i < $count; $i++) {
+        $a = (string) $argv[$i];
+        if (strpos($a, '--') !== 0) {
+            dah_fail('Unknown argument "' . $a . '". Options start with two dashes. Run with --help to see them.');
+        }
+        $a = substr($a, 2);
+        $v = null;
+        if (strpos($a, '=') !== false) {
+            [$k, $v] = explode('=', $a, 2);
+        } else {
+            $k = $a;
+        }
+        if (!array_key_exists($k, $o)) {
+            dah_fail('Unknown option --' . $k . '. Run with --help to see the list.');
+        }
+        if (is_bool($o[$k])) {
+            $o[$k] = true;
+        } else {
+            if ($v === null) {
+                $i++;
+                $v = isset($argv[$i]) ? (string) $argv[$i] : '';
+            }
+            $o[$k] = $v;
+        }
+    }
+
+    $dir = (string) $o['dir'];
+    if (dah_is_windows()) {
+        $dir = str_replace('/', '\\', $dir);
+    }
+    $o['dir'] = rtrim($dir, '\\/');
+    if ($o['dir'] === '') {
+        dah_fail('The project folder (--dir) must not be empty.');
+    }
+    return $o;
+}
+
+/* Reads KEY=VALUE lines of the project .env (quotes removed). */
+function dah_read_env(string $dir): array
+{
+    $file = $dir . DS . '.env';
+    $out = [];
+    if (!is_file($file)) {
+        return $out;
+    }
+    foreach (preg_split('/\R/', (string) file_get_contents($file)) as $line) {
+        if (preg_match('/^\s*([A-Z0-9_]+)\s*=\s*(.*)$/', $line, $m)) {
+            $out[$m[1]] = trim($m[2], " \t\"'");
+        }
+    }
+    return $out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Checks                                                              */
+/* ------------------------------------------------------------------ */
+
+function dah_check_environment(): void
+{
+    dah_head('Checking your PC');
+    if (!function_exists('proc_open')) {
+        dah_fail('The PHP function proc_open is disabled in php.ini (disable_functions). The installer needs it to run artisan.');
+    }
+    if (version_compare(PHP_VERSION, '8.2.0', '<')) {
+        dah_fail('PHP ' . PHP_VERSION . ' is too old. Dahiinn needs PHP 8.2 or newer.');
+    }
+    dah_ok('PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')');
+    foreach (['mbstring', 'openssl', 'pdo_mysql', 'fileinfo', 'ctype', 'tokenizer', 'json'] as $ext) {
+        if (!extension_loaded($ext)) {
+            dah_fail('The PHP extension "' . $ext . '" is not enabled. In Laragon: right-click the window > PHP > Extensions, tick it, open a NEW terminal and run again.');
+        }
+    }
+    dah_ok('Required PHP extensions are enabled.');
+}
+
+/* The 1.1 project must be there: Laravel files, vendor folder and the .env file. */
+function dah_require_project(string $dir): void
+{
+    dah_head('Checking the project folder');
+    foreach (['artisan', 'vendor' . DS . 'autoload.php', '.env', 'app' . DS . 'Support' . DS . 'TenantContext.php'] as $must) {
+        if (!file_exists($dir . DS . $must)) {
+            dah_fail('The folder ' . $dir . ' does not hold the sub-phase 1.1 project (missing: ' . $must . '). '
+                . 'Run the sub-phase 1.1 installer first: php Dahiinn_P1_S1_001_LOCKED.php. If your project is in another folder, add --dir=THAT\\FOLDER.');
+        }
+    }
+    dah_ok('Sub-phase 1.1 project found in ' . $dir);
+}
+
+function dah_db_connect(array $o): PDO
+{
+    $dsn = 'mysql:host=' . $o['db-host'] . ';port=' . $o['db-port'] . ';dbname=' . $o['db-name'] . ';charset=utf8mb4';
+    return new PDO($dsn, (string) $o['db-user'], (string) $o['db-pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+}
+
+/* Fills the database options from the project .env where the command line gave none, then connects. */
+function dah_db_open(array &$o, array $env): PDO
+{
+    dah_head('MySQL database');
+    $o['db-name'] = $o['db-name'] ?? ($env['DB_DATABASE'] ?? 'Dahiinn_v1');
+    $o['db-host'] = $o['db-host'] ?? ($env['DB_HOST'] ?? '127.0.0.1');
+    $o['db-port'] = $o['db-port'] ?? ($env['DB_PORT'] ?? '3306');
+    $o['db-user'] = $o['db-user'] ?? ($env['DB_USERNAME'] ?? 'root');
+    $o['db-pass'] = $o['db-pass'] ?? ($env['DB_PASSWORD'] ?? '');
+    try {
+        $pdo = dah_db_connect($o);
+    } catch (PDOException $e) {
+        dah_say('  [FAIL] Could not connect to database ' . $o['db-name'] . ' at ' . $o['db-host'] . ':' . $o['db-port'] . ' as user "' . $o['db-user'] . '".');
+        dah_say('         MySQL said: ' . $e->getMessage());
+        dah_say();
+        dah_say('  What to do: in Laragon press "Start All" and wait until MySQL shows as running, then run the same command again.');
+        exit(1);
+    }
+    dah_ok('Connected to database ' . $o['db-name'] . '.');
+    return $pdo;
+}
+
+/* Stops if the project is newer than this installer, or older than 1.1. */
+function dah_guard_version(string $dir, ?PDO $pdo): void
+{
+    $fileV = dah_marker_read($dir)['version'] ?? null;
+    $dbV = $pdo ? dah_db_marker_read($pdo) : null;
+
+    foreach (['storage/app/Dahiinn_version.json' => $fileV, 'database table dahiinn_meta' => $dbV] as $where => $v) {
+        if ($v !== null && version_compare((string) $v, DAH_VERSION, '>')) {
+            dah_fail('This project is already at Dahiinn version ' . $v . ' (recorded in ' . $where . '). '
+                . 'This installer is version ' . DAH_VERSION . ' and must not run over a newer one. Use the installer of the newest sub-phase you have.');
+        }
+    }
+    $have = $fileV ?? $dbV;
+    if ($have === null || version_compare((string) $have, '1.1', '<')) {
+        dah_fail('No sub-phase 1.1 version marker was found. Run the sub-phase 1.1 installer first.');
+    }
+    dah_ok('Existing Dahiinn version ' . $have . ' found; upgrading to ' . DAH_VERSION . '.');
+}
+
+/* php -l on every generated PHP file BEFORE the database is touched. Returns the number of files with a syntax error. */
+function dah_lint_generated(string $dir): int
+{
+    $bad = 0;
+    $n = 0;
+    $php = dah_q(PHP_BINARY);
+    foreach (dah_collect_generated($dir) as $f) {
+        if (substr($f, -4) !== '.php' || substr($f, -10) === '.blade.php') {
+            continue;
+        }
+        $n++;
+        [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+        if ($c !== 0) {
+            $bad++;
+            dah_say('  [FAIL] syntax: ' . dah_rel($dir, $f));
+            dah_say('         ' . str_replace("\n", "\n         ", $out));
+        }
+    }
+    if ($bad === 0) {
+        dah_ok('Syntax check: ' . $n . ' PHP files are clean.');
+    }
+    return $bad;
+}
+
+/* Writes the manifest of everything this run generated (locked ID, path, purpose). Returns the file path. */
+function dah_write_manifest(string $dir): string
+{
+    $path = $dir . DS . 'Dahiinn_P1_S2_003_LOCKED.txt';
+    $lines = [
+        'Dahiinn P1.S2 ID-0003 LOCKED ' . DAH_REVISION . ' - manifest of generated files',
+        'Version ' . DAH_VERSION . ', written (UTC) ' . gmdate('Y-m-d H:i:s'),
+        'ID-0001  ' . DAH_INSTALLER_FILE . '  -  the installer itself',
+        'ID-0002  Dahiinn_P1_S2_002_LOCKED.txt  -  the command guide',
+        '',
+    ];
+    foreach ($GLOBALS['DAH']['manifest'] as $m) {
+        $lines[] = $m['id'] . '  ' . $m['path'] . '  -  ' . $m['purpose'];
+    }
+    $lines[] = '';
+    $lines[] = count($GLOBALS['DAH']['manifest']) . ' generated files.';
+    file_put_contents($path, implode(PHP_EOL, $lines) . PHP_EOL);
+    return $path;
+}
+
+/* Runs one artisan command in the project folder. Returns the exit code. */
+function dah_artisan(string $args): int
+{
+    return dah_exec(dah_q(PHP_BINARY) . ' artisan ' . $args, dah_dir());
+}
+
+/* ====================================================================== */
+/* Foundation files of sub-phase 1.2                                       */
+/* ====================================================================== */
+
+function dah_files_core(): void
+{
+    dah_head('Writing identity foundation (tables, rules, services, middleware)');
+
+    dah_put('database/migrations/2026_10_24_100100_create_dahiinn_identity_tables.php', <<<'ST_EOF'
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/*
+ | Sub-phase 1.2: identity tables.
+ |  - users: password age, failed-login counter, temporary lock, last sign-in address
+ |  - login_history: who signed in (or tried to), when, from which address and device (append-only)
+ |  - permission_grants: per hotel account, per role or per user, per screen and action, with a property scope
+ | Every step checks before it creates, so running it twice is safe.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (Schema::hasTable('users')) {
+            Schema::table('users', function (Blueprint $t) {
+                if (!Schema::hasColumn('users', 'password_changed_at')) {
+                    $t->timestamp('password_changed_at')->nullable();
+                }
+                if (!Schema::hasColumn('users', 'failed_login_count')) {
+                    $t->unsignedSmallInteger('failed_login_count')->default(0);
+                }
+                if (!Schema::hasColumn('users', 'locked_until')) {
+                    $t->timestamp('locked_until')->nullable();
+                }
+                if (!Schema::hasColumn('users', 'last_login_ip')) {
+                    $t->string('last_login_ip', 45)->nullable();
+                }
+            });
+        }
+
+        if (!Schema::hasTable('login_history')) {
+            Schema::create('login_history', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id')->nullable()->index();
+                $t->uuid('user_id')->nullable()->index();
+                $t->string('user_code', 190)->nullable()->index();   // what was typed, even for unknown users
+                $t->string('event', 30)->index();                    // success|failed|locked|blocked|logout|timeout|password_changed|password_reset
+                $t->string('reason', 255)->nullable();
+                $t->string('ip', 45)->nullable();
+                $t->string('user_agent', 255)->nullable();
+                $t->string('browser', 40)->nullable();
+                $t->string('os', 40)->nullable();
+                $t->string('device', 20)->nullable();                // desktop|mobile|tablet
+                $t->timestamp('created_at')->useCurrent()->index();
+            });
+        }
+
+        if (!Schema::hasTable('permission_grants')) {
+            Schema::create('permission_grants', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id')->index();
+                $t->string('subject_type', 10);                      // role | user
+                $t->string('subject', 60);                           // role key, or user id
+                $t->string('screen', 60);
+                $t->string('action', 20);                            // view|add|edit|delete|approve|print|export|import
+                $t->boolean('allowed')->default(true);
+                $t->string('scope', 10)->default('all');             // this | selected | all
+                $t->uuid('granted_by')->nullable();
+                $t->timestamps();
+                $t->unique(['hotel_account_id', 'subject_type', 'subject', 'screen', 'action'], 'uq_permission_grant');
+                $t->foreign('hotel_account_id')->references('id')->on('hotel_accounts')->cascadeOnDelete();
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('permission_grants');
+        Schema::dropIfExists('login_history');
+    }
+};
+ST_EOF, 'Migration: login_history, permission_grants, password age and lock columns on users');
+
+    dah_put('app/Support/Screens.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * Catalogue of screens and the actions each one has. Permissions are given per screen and per action.
+ * Later sub-phases add their screens here (reservations, front desk, housekeeping ...).
+ * Actions: view, add, edit, delete, approve, print, export, import.
+ */
+class Screens
+{
+    public const ACTION_LABELS = [
+        'view' => 'View',
+        'add' => 'Add',
+        'edit' => 'Edit',
+        'delete' => 'Delete',
+        'approve' => 'Approve',
+        'print' => 'Print',
+        'export' => 'Export',
+        'import' => 'Import',
+    ];
+
+    public static function all(): array
+    {
+        return [
+            'properties' => [
+                'label' => 'Chain & Properties',
+                'group' => 'Chain',
+                'actions' => ['view', 'add', 'edit', 'delete', 'approve'],
+                'note' => 'Add needs permission for all properties of the chain. Approve = activate, deactivate, suspend or block a property. Delete = remove and restore.',
+            ],
+            'users' => [
+                'label' => 'Users & Access',
+                'group' => 'Access',
+                'actions' => ['view', 'add', 'edit', 'delete'],
+                'note' => 'Edit includes status changes, password reset and personal permissions. You can only act on people ranked below you.',
+            ],
+            'roles' => [
+                'label' => 'Roles & Permissions',
+                'group' => 'Access',
+                'actions' => ['view', 'edit'],
+                'note' => 'Editing a role changes every person who has that role. It needs permission for all properties.',
+            ],
+            'login_history' => [
+                'label' => 'Sign-in history',
+                'group' => 'Access',
+                'actions' => ['view', 'export'],
+                'note' => 'Shows sign-ins of the people you manage, with address and device.',
+            ],
+        ];
+    }
+
+    public static function has(string $screen, string $action): bool
+    {
+        $all = self::all();
+        return isset($all[$screen]) && in_array($action, $all[$screen]['actions'], true);
+    }
+
+    public static function label(string $screen): string
+    {
+        return self::all()[$screen]['label'] ?? $screen;
+    }
+}
+ST_EOF, 'Helper: catalogue of screens and actions (permissions are per screen and action)');
+
+    dah_put('app/Support/ScopeLevel.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * The property reach of a permission: none < this < selected < all.
+ *   this     = the home property only
+ *   selected = the properties assigned to the person (plus the home property)
+ *   all      = every property the person's own scope allows (the whole chain for chain-level people)
+ */
+class ScopeLevel
+{
+    public const LEVELS = ['none' => 0, 'this' => 1, 'selected' => 2, 'all' => 3];
+
+    public const LABELS = [
+        'this' => 'This property',
+        'selected' => 'Selected properties',
+        'all' => 'All properties of the chain',
+    ];
+
+    public static function rank(string $level): int
+    {
+        return self::LEVELS[$level] ?? 0;
+    }
+
+    public static function min(string $a, string $b): string
+    {
+        return self::rank($a) <= self::rank($b) ? $a : $b;
+    }
+
+    public static function valid(?string $level): bool
+    {
+        return $level !== null && $level !== 'none' && isset(self::LEVELS[$level]);
+    }
+
+    /** The widest reach a person (or a role) with this scope can ever have. */
+    public static function forScope(string $scope): string
+    {
+        return match ($scope) {
+            'platform', 'account' => 'all',
+            'properties' => 'selected',
+            'property' => 'this',
+            default => 'none',
+        };
+    }
+}
+ST_EOF, 'Helper: property reach levels (none, this, selected, all)');
+
+    dah_put('app/Support/PermissionDefaults.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * What each role may do before anybody changes anything: [screen => [actions]].
+ * The reach (property scope) of a default permission is the widest reach the role has.
+ * An owner can change these per role and per person on the Roles & Permissions screen; those changes are
+ * stored as grants (see PermissionService) and never edit this file.
+ */
+class PermissionDefaults
+{
+    public static function forRole(string $role): array
+    {
+        $screens = Screens::all();
+        $full = [];
+        foreach ($screens as $key => $s) {
+            $full[$key] = $s['actions'];
+        }
+
+        return match ($role) {
+            'chain_owner' => $full,
+
+            'regional_manager', 'group_accountant', 'group_purchasing_manager', 'group_revenue_manager' => [
+                'properties' => ['view'],
+                'users' => ['view'],
+            ],
+            'group_hr_manager' => [
+                'properties' => ['view'],
+                'users' => ['view', 'add', 'edit'],
+            ],
+
+            'property_gm' => [
+                'properties' => ['view', 'edit'],
+                'users' => ['view', 'add', 'edit', 'delete'],
+                'roles' => ['view'],
+                'login_history' => ['view'],
+            ],
+
+            'hr_manager' => [
+                'users' => ['view', 'add', 'edit'],
+            ],
+
+            default => [],
+        };
+    }
+
+    public static function allows(string $role, string $screen, string $action): bool
+    {
+        return in_array($action, self::forRole($role)[$screen] ?? [], true);
+    }
+}
+ST_EOF, 'Helper: default permissions of every role');
+
+    dah_put('app/Support/PasswordPolicy.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+/**
+ * Password rules for every sign-in: at least N characters (default 10), upper and lower case letters and a digit,
+ * not the User ID, not a very common password. generate() makes temporary passwords that satisfy these rules.
+ */
+class PasswordPolicy
+{
+    private const COMMON = [
+        'password', 'password1', 'password123', 'qwerty', 'qwertyuiop', 'letmein', 'welcome', 'welcome1', 'admin', 'administrator',
+        'iloveyou', 'abc123', 'monkey', 'dragon', 'hotel', 'hotel123', 'dahiinn', 'changeme', 'passw0rd', 'p@ssw0rd',
+    ];
+
+    public static function minLength(): int
+    {
+        $n = function_exists('config') ? (int) config('dahiinn.security.password_min_length', 10) : 10;
+        return max(8, $n);
+    }
+
+    public static function hint(): string
+    {
+        return 'At least ' . self::minLength() . ' characters, with an upper case letter, a lower case letter and a digit. '
+            . 'It must not contain your User ID.';
+    }
+
+    /** Returns a list of plain-language problems; an empty list means the password is acceptable. */
+    public static function errors(string $password, ?string $userCode = null): array
+    {
+        $e = [];
+        if (mb_strlen($password) < self::minLength()) {
+            $e[] = 'The password must have at least ' . self::minLength() . ' characters.';
+        }
+        if (mb_strlen($password) > 100) {
+            $e[] = 'The password must have at most 100 characters.';
+        }
+        if (!preg_match('/\p{Ll}/u', $password)) {
+            $e[] = 'The password needs at least one lower case letter.';
+        }
+        if (!preg_match('/\p{Lu}/u', $password)) {
+            $e[] = 'The password needs at least one upper case letter.';
+        }
+        if (!preg_match('/\d/', $password)) {
+            $e[] = 'The password needs at least one digit.';
+        }
+        $code = $userCode !== null ? mb_strtolower(trim($userCode)) : '';
+        if ($code !== '' && mb_strlen($code) >= 3 && mb_strpos(mb_strtolower($password), $code) !== false) {
+            $e[] = 'The password must not contain your User ID.';
+        }
+        if (in_array(mb_strtolower($password), self::COMMON, true)) {
+            $e[] = 'This password is too common. Choose another one.';
+        }
+        return $e;
+    }
+
+    /** A random temporary password that passes errors(). Letters that look alike (I, l, O, 0) are left out. */
+    public static function generate(int $length = 14): string
+    {
+        $upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+        $lower = 'abcdefghijkmnopqrstuvwxyz';
+        $digit = '23456789';
+        $all = $upper . $lower . $digit;
+
+        $chars = [
+            $upper[random_int(0, strlen($upper) - 1)],
+            $lower[random_int(0, strlen($lower) - 1)],
+            $digit[random_int(0, strlen($digit) - 1)],
+        ];
+        $length = max($length, self::minLength() + 2);
+        while (count($chars) < $length) {
+            $chars[] = $all[random_int(0, strlen($all) - 1)];
+        }
+        for ($i = count($chars) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            [$chars[$i], $chars[$j]] = [$chars[$j], $chars[$i]];
+        }
+        return implode('', $chars);
+    }
+}
+ST_EOF, 'Helper: password rules and temporary password generator');
+
+    dah_put('app/Services/PermissionService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use App\Support\PermissionDefaults;
+use App\Support\Roles;
+use App\Support\ScopeLevel;
+use App\Support\Screens;
+use App\Support\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Who may do what, where.
+ *
+ * Order of decision for a person, a screen and an action:
+ *   1. the person's own grant (stored)          - set by a manager ranked above him
+ *   2. the grant of his role in his hotel account (stored)
+ *   3. the built-in default of the role (PermissionDefaults)
+ * The result is a reach (none, this, selected, all) that can never be wider than the person's own scope
+ * (a front desk agent of one property can never reach another property, whatever a grant says).
+ * Platform owners (rank 90 and 100) may do everything inside the hotel workspace they have opened.
+ */
+class PermissionService
+{
+    /** accountId => ["type|subject|screen|action" => ['allowed' => bool, 'scope' => string]] */
+    private static array $grants = [];
+
+    /** Forget the loaded grants (after every change, and between tests). */
+    public static function flush(): void
+    {
+        self::$grants = [];
+    }
+
+    private function grantsFor(string $accountId): array
+    {
+        if (!isset(self::$grants[$accountId])) {
+            $map = [];
+            foreach (DB::table('permission_grants')->where('hotel_account_id', $accountId)->get() as $r) {
+                $map[$r->subject_type . '|' . $r->subject . '|' . $r->screen . '|' . $r->action] = [
+                    'allowed' => (bool) $r->allowed,
+                    'scope' => (string) $r->scope,
+                ];
+            }
+            self::$grants[$accountId] = $map;
+        }
+        return self::$grants[$accountId];
+    }
+
+    /** The hotel account whose grants apply: the person's own, or the open workspace of a platform owner. */
+    public function accountOf(User $u): ?string
+    {
+        if ($u->scope === 'platform') {
+            return app(TenantContext::class)->accountId();
+        }
+        return !empty($u->hotel_account_id) ? (string) $u->hotel_account_id : null;
+    }
+
+    /** The widest reach this person can ever have. */
+    public function userMax(User $u): string
+    {
+        return ScopeLevel::forScope((string) $u->scope);
+    }
+
+    /**
+     * One cell of the matrix: ['allowed' => bool, 'scope' => string, 'source' => 'user'|'role'|'default'].
+     * With $user = null only the role level is looked at.
+     */
+    public function cell(string $roleKey, ?User $user, string $screen, string $action, ?string $accountId): array
+    {
+        if ($accountId !== null) {
+            $g = $this->grantsFor($accountId);
+            if ($user !== null) {
+                $k = 'user|' . $user->id . '|' . $screen . '|' . $action;
+                if (isset($g[$k])) {
+                    return $g[$k] + ['source' => 'user'];
+                }
+            }
+            $k = 'role|' . $roleKey . '|' . $screen . '|' . $action;
+            if (isset($g[$k])) {
+                return $g[$k] + ['source' => 'role'];
+            }
+        }
+        return [
+            'allowed' => PermissionDefaults::allows($roleKey, $screen, $action),
+            'scope' => ScopeLevel::forScope(Roles::scopeOf($roleKey)),
+            'source' => 'default',
+        ];
+    }
+
+    /** The reach of this person for one screen and action: none, this, selected or all. */
+    public function level(User $u, string $screen, string $action): string
+    {
+        if (!Screens::has($screen, $action)) {
+            return 'none';
+        }
+        if ($u->scope === 'platform') {
+            return (int) $u->rank >= 90 ? 'all' : 'none';
+        }
+        if ($u->scope === 'network' || empty($u->hotel_account_id)) {
+            return 'none';
+        }
+
+        $cell = $this->cell((string) $u->role_key, $u, $screen, $action, (string) $u->hotel_account_id);
+        if (!$cell['allowed'] || !ScopeLevel::valid($cell['scope'])) {
+            return 'none';
+        }
+        return ScopeLevel::min($cell['scope'], $this->userMax($u));
+    }
+
+    public function can(?User $u, string $screen, string $action = 'view'): bool
+    {
+        return $u !== null && $this->level($u, $screen, $action) !== 'none';
+    }
+
+    /** Ids of the properties this permission reaches (live properties of the person's hotel account only). */
+    public function propertyIds(User $u, string $screen, string $action): array
+    {
+        $level = $this->level($u, $screen, $action);
+        $accountId = $this->accountOf($u);
+        if ($level === 'none' || $accountId === null) {
+            return [];
+        }
+
+        $valid = DB::table('properties')->where('hotel_account_id', $accountId)->whereNull('deleted_at')->pluck('id')->map(fn ($i) => (string) $i)->all();
+
+        if ($level === 'all' && in_array($u->scope, ['platform', 'account'], true)) {
+            return $valid;
+        }
+
+        $ids = [];
+        if (!empty($u->home_property_id)) {
+            $ids[] = (string) $u->home_property_id;
+        }
+        if ($level !== 'this') {
+            foreach (DB::table('user_property_access')->where('user_id', $u->id)->pluck('property_id') as $pid) {
+                $ids[] = (string) $pid;
+            }
+        }
+        return array_values(array_intersect(array_unique($ids), $valid));
+    }
+
+    public function allowsProperty(User $u, string $screen, string $action, ?string $propertyId): bool
+    {
+        return $propertyId !== null && in_array((string) $propertyId, $this->propertyIds($u, $screen, $action), true);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Changing grants                                                      */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Saves the matrix of one role or one person.
+     * $matrix = [screen => ['scope' => this|selected|all, 'actions' => [action, ...]]]
+     *
+     * Rules, enforced here and not only on the screen:
+     *  - a role may be changed only by someone who ranks above it and has "Roles & Permissions: edit" for all properties;
+     *  - a person may be changed only by someone who may manage him (rank, scope, never himself);
+     *  - the actor can only change a cell he holds himself, and never gives a wider reach than his own;
+     *  - a cell that equals the default is stored as "no grant", so resetting is always clean.
+     * Returns the number of grants that were added, changed or removed.
+     */
+    public function saveMatrix(User $actor, string $accountId, string $subjectType, string $subject, array $matrix): int
+    {
+        [$roleKey, $target, $naturalMax] = $this->subjectInfo($actor, $accountId, $subjectType, $subject);
+        $changed = 0;
+
+        foreach (Screens::all() as $screen => $def) {
+            $row = $matrix[$screen] ?? [];
+            $postedScope = (string) ($row['scope'] ?? 'all');
+            $postedActions = array_map('strval', (array) ($row['actions'] ?? []));
+
+            foreach ($def['actions'] as $action) {
+                $mine = $this->level($actor, $screen, $action);
+                if ($mine === 'none') {
+                    continue;
+                }
+                $cur = $this->cell($roleKey, $target, $screen, $action, $accountId);
+                $curScope = ScopeLevel::min(ScopeLevel::valid($cur['scope']) ? $cur['scope'] : 'none', $naturalMax);
+                if ($cur['allowed'] && ScopeLevel::rank($curScope) > ScopeLevel::rank($mine)) {
+                    continue; // reaches further than the actor himself: not his to change
+                }
+
+                $want = in_array($action, $postedActions, true);
+                $scope = ScopeLevel::valid($postedScope) ? $postedScope : 'all';
+                $scope = ScopeLevel::min(ScopeLevel::min($scope, $mine), $naturalMax);
+                if ($want && $scope === 'none') {
+                    continue;
+                }
+
+                $base = $subjectType === 'user'
+                    ? $this->cell($roleKey, null, $screen, $action, $accountId)
+                    : ['allowed' => PermissionDefaults::allows($roleKey, $screen, $action), 'scope' => $naturalMax];
+                $baseScope = ScopeLevel::min(ScopeLevel::valid($base['scope']) ? $base['scope'] : 'none', $naturalMax);
+
+                $same = ($want === (bool) $base['allowed']) && (!$want || $scope === $baseScope);
+                $key = [
+                    'hotel_account_id' => $accountId,
+                    'subject_type' => $subjectType,
+                    'subject' => $subject,
+                    'screen' => $screen,
+                    'action' => $action,
+                ];
+
+                if ($same) {
+                    if (DB::table('permission_grants')->where($key)->delete() > 0) {
+                        $changed++;
+                    }
+                    continue;
+                }
+
+                $values = ['allowed' => $want ? 1 : 0, 'scope' => $want ? $scope : 'all', 'granted_by' => (string) $actor->id];
+                $existing = DB::table('permission_grants')->where($key)->first();
+                if ($existing) {
+                    if ((int) $existing->allowed !== $values['allowed'] || $existing->scope !== $values['scope']) {
+                        DB::table('permission_grants')->where($key)->update($values + ['updated_at' => gmdate('Y-m-d H:i:s')]);
+                        $changed++;
+                    }
+                } else {
+                    DB::table('permission_grants')->insert($key + $values + [
+                        'id' => (string) Str::uuid(),
+                        'created_at' => gmdate('Y-m-d H:i:s'),
+                        'updated_at' => gmdate('Y-m-d H:i:s'),
+                    ]);
+                    $changed++;
+                }
+            }
+        }
+
+        self::flush();
+        return $changed;
+    }
+
+    /** Removes the stored grants of one role or person (only the cells the actor may change). Returns the number removed. */
+    public function resetSubject(User $actor, string $accountId, string $subjectType, string $subject): int
+    {
+        $this->subjectInfo($actor, $accountId, $subjectType, $subject);
+        $removed = 0;
+        foreach (Screens::all() as $screen => $def) {
+            foreach ($def['actions'] as $action) {
+                if ($this->level($actor, $screen, $action) === 'none') {
+                    continue;
+                }
+                $removed += DB::table('permission_grants')->where([
+                    'hotel_account_id' => $accountId,
+                    'subject_type' => $subjectType,
+                    'subject' => $subject,
+                    'screen' => $screen,
+                    'action' => $action,
+                ])->delete();
+            }
+        }
+        self::flush();
+        return $removed;
+    }
+
+    /** Checks who may change this subject. Returns [role key, target user or null, the subject's widest reach]. */
+    private function subjectInfo(User $actor, string $accountId, string $subjectType, string $subject): array
+    {
+        if ($this->accountOf($actor) !== $accountId) {
+            throw new AuthorizationException('That hotel account is not yours.');
+        }
+
+        if ($subjectType === 'role') {
+            $def = Roles::all()[$subject] ?? null;
+            if (!$def || in_array($def['scope'], ['platform', 'network'], true)) {
+                throw new AuthorizationException('That role cannot be changed here.');
+            }
+            if ((int) $def['rank'] >= (int) $actor->rank) {
+                throw new AuthorizationException('You can only change roles ranked below you.');
+            }
+            if ($this->level($actor, 'roles', 'edit') !== 'all') {
+                throw new AuthorizationException('Changing a role needs permission for all properties.');
+            }
+            return [$subject, null, ScopeLevel::forScope($def['scope'])];
+        }
+
+        if ($subjectType === 'user') {
+            $target = User::query()->find($subject);
+            if (!$target || !app(AccessPolicy::class)->canManageUser($actor, $target, 'edit')) {
+                throw new AuthorizationException('You cannot change the permissions of this person.');
+            }
+            return [(string) $target->role_key, $target, $this->userMax($target)];
+        }
+
+        throw new AuthorizationException('Unknown subject type.');
+    }
+}
+ST_EOF, 'Service: permission engine (screen, action, property reach, grants per role and per person)');
+
+    dah_put('app/Services/AccessPolicy.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use App\Support\Roles;
+use App\Support\ScopeLevel;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The rank rule and the property reach for people:
+ *  - you may manage only people ranked below you, never yourself (your own data: Account page);
+ *  - only people of your own hotel account (a platform owner: of the hotel workspace he has opened);
+ *  - only people whose properties are all inside your reach for that screen and action.
+ * One query builds the answer, so the list screens and the single-person checks can never disagree.
+ */
+class AccessPolicy
+{
+    public function __construct(private PermissionService $perm)
+    {
+    }
+
+    /**
+     * The people this actor may see (or act on) for a screen and an action.
+     * Returns an Eloquent query that can be filtered, counted and paginated.
+     */
+    public function visibleUsers(User $actor, string $screen = 'users', string $action = 'view', bool $withTrashed = false)
+    {
+        $q = $withTrashed ? User::withTrashed() : User::query();
+        $accountId = $this->perm->accountOf($actor);
+        $level = $this->perm->level($actor, $screen, $action);
+
+        if ($accountId === null || $level === 'none') {
+            return $q->whereRaw('1 = 0');
+        }
+
+        $q->where('users.hotel_account_id', $accountId)
+            ->where('users.rank', '<', (int) $actor->rank)
+            ->whereNotIn('users.scope', ['platform', 'network']);
+
+        // Chain-level people (and platform owners inside a workspace) with the widest reach see the whole account.
+        if ($level === 'all' && in_array($actor->scope, ['platform', 'account'], true)) {
+            return $q;
+        }
+
+        $ids = $this->perm->propertyIds($actor, $screen, $action);
+        if (!$ids) {
+            return $q->whereRaw('1 = 0');
+        }
+
+        return $q->where(function ($w) use ($ids) {
+            // People of one property: that property must be inside the reach.
+            $w->where(function ($a) use ($ids) {
+                $a->where('users.scope', 'property')->whereIn('users.home_property_id', $ids);
+            })
+            // People of several properties: every one of their properties must be inside the reach.
+            ->orWhere(function ($b) use ($ids) {
+                $b->where('users.scope', 'properties')
+                    ->where(function ($h) use ($ids) {
+                        $h->whereNull('users.home_property_id')->orWhereIn('users.home_property_id', $ids);
+                    })
+                    ->whereExists(function ($s) {
+                        $s->select(DB::raw(1))->from('user_property_access')->whereColumn('user_property_access.user_id', 'users.id');
+                    })
+                    ->whereNotExists(function ($s) use ($ids) {
+                        $s->select(DB::raw(1))->from('user_property_access')
+                            ->whereColumn('user_property_access.user_id', 'users.id')
+                            ->whereNotIn('user_property_access.property_id', $ids);
+                    });
+            });
+        });
+    }
+
+    /** May this actor do this ("view", "edit", "add", "delete") to this person? Never to himself. */
+    public function canManageUser(User $actor, User $target, string $action = 'edit', bool $withTrashed = false): bool
+    {
+        if ((string) $actor->id === (string) $target->id) {
+            return false;
+        }
+        return $this->visibleUsers($actor, 'users', $action, $withTrashed)->whereKey($target->id)->exists();
+    }
+
+    /**
+     * Roles this actor may give: ranked below him, hotel roles only, and not reaching wider than his own permission.
+     * Guests are created by the booking process, not here.
+     */
+    public function assignableRoles(User $actor, string $action = 'add'): array
+    {
+        $level = $this->perm->level($actor, 'users', $action);
+        if ($level === 'none') {
+            return [];
+        }
+        $out = [];
+        foreach (Roles::all() as $key => $def) {
+            if (in_array($def['scope'], ['platform', 'network'], true) || $key === 'guest') {
+                continue;
+            }
+            if ((int) $def['rank'] >= (int) $actor->rank) {
+                continue;
+            }
+            if (ScopeLevel::rank(ScopeLevel::forScope($def['scope'])) > ScopeLevel::rank($level)) {
+                continue;
+            }
+            $out[$key] = $def;
+        }
+        return $out;
+    }
+
+    /** Roles whose permissions this actor may edit: hotel roles ranked below him (only with "all properties" reach). */
+    public function editableRoles(User $actor): array
+    {
+        $out = [];
+        foreach (Roles::all() as $key => $def) {
+            if (in_array($def['scope'], ['platform', 'network'], true)) {
+                continue;
+            }
+            if ((int) $def['rank'] < (int) $actor->rank) {
+                $out[$key] = $def;
+            }
+        }
+        return $out;
+    }
+
+    public function canEditRole(User $actor, string $roleKey): bool
+    {
+        return isset($this->editableRoles($actor)[$roleKey]) && $this->perm->level($actor, 'roles', 'edit') === 'all';
+    }
+
+    /** Properties this actor may assign to people (id, name, city, status). */
+    public function propertyChoices(User $actor, string $action = 'add'): array
+    {
+        $ids = $this->perm->propertyIds($actor, 'users', $action);
+        if (!$ids) {
+            return [];
+        }
+        return DB::table('properties')->whereIn('id', $ids)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name', 'city', 'status'])->all();
+    }
+}
+ST_EOF, 'Service: rank rule and property reach for people (who may be seen and changed)');
+
+    dah_put('app/Services/LoginHistoryService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Sign-in history: every sign-in, failed attempt, lock, block, sign-out, idle timeout and password change,
+ * with the time (UTC), the network address and the device. Rows are only ever added, never changed.
+ */
+class LoginHistoryService
+{
+    public const EVENTS = [
+        'success' => 'Signed in',
+        'failed' => 'Wrong password or User ID',
+        'locked' => 'Locked after too many wrong passwords',
+        'blocked' => 'Refused (account not active or locked)',
+        'logout' => 'Signed out',
+        'timeout' => 'Signed out after being idle',
+        'password_changed' => 'Password changed',
+        'password_reset' => 'Password reset by a manager',
+    ];
+
+    public function __construct(private AccessPolicy $policy, private PermissionService $perm)
+    {
+    }
+
+    /** Browser, operating system and device type from a User-Agent text. Simple and good enough for a history list. */
+    public static function parseAgent(?string $ua): array
+    {
+        $ua = (string) $ua;
+        if ($ua === '') {
+            return [null, null, null];
+        }
+
+        $browser = 'Other';
+        foreach ([
+            'Edge' => '/\bEdg(?:e|A|iOS)?\//',
+            'Opera' => '/\b(?:OPR|Opera)\//',
+            'Firefox' => '/\b(?:Firefox|FxiOS)\//',
+            'Chrome' => '/\b(?:Chrome|CriOS)\//',
+            'Safari' => '/\bSafari\//',
+            'Internet Explorer' => '/\b(?:MSIE |Trident\/)/',
+        ] as $name => $re) {
+            if (preg_match($re, $ua)) {
+                $browser = $name;
+                break;
+            }
+        }
+
+        $os = 'Other';
+        foreach ([
+            'Windows' => '/Windows NT/',
+            'Android' => '/Android/',
+            'iOS' => '/\b(?:iPhone|iPad|iPod)\b/',
+            'macOS' => '/Mac OS X|Macintosh/',
+            'Linux' => '/Linux|X11/',
+        ] as $name => $re) {
+            if (preg_match($re, $ua)) {
+                $os = $name;
+                break;
+            }
+        }
+
+        $device = 'desktop';
+        if (preg_match('/iPad|Tablet|Android(?!.*Mobile)/i', $ua)) {
+            $device = 'tablet';
+        } elseif (preg_match('/Mobi|iPhone|iPod|Android/i', $ua)) {
+            $device = 'mobile';
+        }
+
+        return [$browser, $os, $device];
+    }
+
+    /** Adds one row. A problem here must never stop a sign-in, so errors are reported and swallowed. */
+    public function record(string $event, ?User $user, ?string $typedCode, ?Request $request = null, ?string $reason = null): void
+    {
+        try {
+            $ua = $request ? mb_substr((string) $request->userAgent(), 0, 255) : null;
+            [$browser, $os, $device] = self::parseAgent($ua);
+
+            DB::table('login_history')->insert([
+                'id' => (string) Str::uuid(),
+                'hotel_account_id' => $user && !empty($user->hotel_account_id) ? (string) $user->hotel_account_id : null,
+                'user_id' => $user ? (string) $user->id : null,
+                'user_code' => $user ? (string) $user->user_code : ($typedCode !== null ? mb_substr($typedCode, 0, 190) : null),
+                'event' => $event,
+                'reason' => $reason !== null ? mb_substr($reason, 0, 255) : null,
+                'ip' => $request ? $request->ip() : null,
+                'user_agent' => $ua,
+                'browser' => $browser,
+                'os' => $os,
+                'device' => $device,
+                'created_at' => gmdate('Y-m-d H:i:s'),
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** The last events of one person (for his own Account page). */
+    public function recentFor(User $user, int $limit = 15): array
+    {
+        return DB::table('login_history')->where('user_id', $user->id)->orderByDesc('created_at')->limit($limit)->get()->all();
+    }
+
+    /**
+     * Sign-in history a manager may see: his own events and those of the people he may view
+     * (rank below him, inside his reach). Returns a query ready for filters and paging.
+     */
+    public function listFor(User $actor, array $f = [])
+    {
+        $accountId = $this->perm->accountOf($actor);
+        $q = DB::table('login_history as h')
+            ->leftJoin('users as u', 'u.id', '=', 'h.user_id')
+            ->select('h.*', 'u.name as user_name', 'u.role_key as user_role');
+
+        if ($accountId === null || $this->perm->level($actor, 'login_history', 'view') === 'none') {
+            return $q->whereRaw('1 = 0');
+        }
+
+        $visible = $this->policy->visibleUsers($actor, 'login_history', 'view', true)->select('users.id');
+        $q->where('h.hotel_account_id', $accountId)
+            ->where(function ($w) use ($visible, $actor) {
+                $w->whereIn('h.user_id', $visible)->orWhere('h.user_id', (string) $actor->id);
+            });
+
+        return $this->applyFilters($q, $f);
+    }
+
+    /** Everything on the platform (platform console only). */
+    public function listAll(array $f = [])
+    {
+        $q = DB::table('login_history as h')
+            ->leftJoin('users as u', 'u.id', '=', 'h.user_id')
+            ->leftJoin('hotel_accounts as a', 'a.id', '=', 'h.hotel_account_id')
+            ->select('h.*', 'u.name as user_name', 'u.role_key as user_role', 'a.name as account_name');
+        return $this->applyFilters($q, $f);
+    }
+
+    private function applyFilters($q, array $f)
+    {
+        $text = trim((string) ($f['q'] ?? ''));
+        if ($text !== '') {
+            $q->where(function ($w) use ($text) {
+                $w->where('h.user_code', 'like', '%' . $text . '%')->orWhere('u.name', 'like', '%' . $text . '%');
+            });
+        }
+        $event = (string) ($f['event'] ?? '');
+        if ($event !== '' && isset(self::EVENTS[$event])) {
+            $q->where('h.event', $event);
+        }
+        $from = (string) ($f['from'] ?? '');
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+            $q->where('h.created_at', '>=', $from . ' 00:00:00');
+        }
+        $to = (string) ($f['to'] ?? '');
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+            $q->where('h.created_at', '<=', $to . ' 23:59:59');
+        }
+        return $q->orderByDesc('h.created_at');
+    }
+}
+ST_EOF, 'Service: sign-in history (address, browser, device) and its lists');
+
+    dah_put('app/Services/LoginService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+
+/**
+ * The sign-in decision. The controller only starts the session when this returns ok.
+ *  - at most 5 attempts per minute for the same User ID from the same address (throttle);
+ *  - 10 wrong passwords in a row lock that login for 15 minutes (both numbers can be changed in config/dahiinn.php);
+ *  - the reason a login is refused (suspended, blocked, locked ...) is shown only AFTER the correct password,
+ *    so nobody can find out which User IDs exist or what state they are in;
+ *  - every outcome is written to the sign-in history.
+ */
+class LoginService
+{
+    public function __construct(
+        private StatusService $status,
+        private AuditService $audit,
+        private LoginHistoryService $history
+    ) {
+    }
+
+    public function throttleKey(string $login, ?string $ip): string
+    {
+        return 'dahiinn-login:' . mb_strtolower(trim($login)) . '|' . $ip;
+    }
+
+    private function fail(string $message): array
+    {
+        return ['ok' => false, 'user' => null, 'message' => $message];
+    }
+
+    /** @return array{ok: bool, user: ?User, message: ?string} */
+    public function attempt(Request $request, string $login, string $password): array
+    {
+        $login = trim($login);
+        $key = $this->throttleKey($login, $request->ip());
+        $maxFails = max(3, (int) config('dahiinn.security.max_failed_logins', 10));
+        $lockMinutes = max(1, (int) config('dahiinn.security.lock_minutes', 15));
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            return $this->fail('Too many sign-in attempts. Please try again in ' . RateLimiter::availableIn($key) . ' seconds.');
+        }
+
+        $user = User::query()
+            ->where('user_code', $login)
+            ->orWhere('email', $login)
+            ->orWhere('phone', $login)
+            ->first();
+
+        if (!$user || !Hash::check($password, (string) $user->password)) {
+            RateLimiter::hit($key, 60);
+
+            if ($user) {
+                $count = (int) $user->failed_login_count + 1;
+                $update = ['failed_login_count' => $count];
+                $locked = $count >= $maxFails;
+                if ($locked) {
+                    $update = ['failed_login_count' => 0, 'locked_until' => gmdate('Y-m-d H:i:s', time() + 60 * $lockMinutes)];
+                }
+                DB::table('users')->where('id', $user->id)->update($update);
+
+                $this->history->record('failed', $user, $login, $request, 'wrong password');
+                if ($locked) {
+                    $this->history->record('locked', $user, $login, $request, 'locked for ' . $lockMinutes . ' minutes');
+                    $this->audit->log('user.locked', $user, ['minutes' => $lockMinutes], $user->hotel_account_id, $user->home_property_id);
+                }
+            } else {
+                $this->history->record('failed', null, $login, $request, 'unknown user');
+            }
+            return $this->fail('The User ID or the password is not correct.');
+        }
+
+        // From here on the password was correct, so the reason for a refusal may be shown.
+        if ($user->locked_until !== null && $user->locked_until->isFuture()) {
+            $this->history->record('blocked', $user, $login, $request, 'temporarily locked');
+            return $this->fail('This login is locked for a short time after too many wrong passwords. Try again after '
+                . $user->locked_until->format('H:i') . ' UTC, or ask your manager to reset your password.');
+        }
+
+        $reason = $this->status->loginBlockReason($user);
+        if ($reason !== null) {
+            $this->history->record('blocked', $user, $login, $request, $reason);
+            return $this->fail($reason);
+        }
+
+        RateLimiter::clear($key);
+        DB::table('users')->where('id', $user->id)->update([
+            'failed_login_count' => 0,
+            'locked_until' => null,
+            'last_login_at' => gmdate('Y-m-d H:i:s'),
+            'last_login_ip' => $request->ip(),
+        ]);
+        $this->history->record('success', $user, $login, $request);
+        $this->audit->log('user.login', $user, ['via' => 'password'], $user->hotel_account_id, $user->home_property_id);
+
+        return ['ok' => true, 'user' => $user, 'message' => null];
+    }
+}
+ST_EOF, 'Service: sign-in decision (throttle, temporary lock, status reason after correct password)');
+
+    dah_put('app/Services/IdentityService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use App\Support\PasswordPolicy;
+use App\Support\Roles;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+
+/**
+ * Everything that creates or changes a person's identity, in one place so the screens and the self-test use the
+ * same rules: create a user, edit a user, reset a password, change your own password.
+ * The rank rule and the property reach are checked here (AccessPolicy), not only on the screens.
+ */
+class IdentityService
+{
+    public function __construct(
+        private AuditService $audit,
+        private EventService $events,
+        private AccessPolicy $policy,
+        private PermissionService $perm,
+        private PlanLimitService $limits,
+        private LoginHistoryService $history
+    ) {
+    }
+
+    /**
+     * Works out the home property and the property list for a role, and checks that the actor may assign them.
+     * @return array{0: ?string, 1: array}  [home property id, property ids to store in user_property_access]
+     */
+    private function resolveProperties(User $actor, string $roleScope, array $d, string $action): array
+    {
+        $allowed = $this->perm->propertyIds($actor, 'users', $action);
+
+        if ($roleScope === 'account') {
+            return [null, []];
+        }
+
+        if ($roleScope === 'property') {
+            $pid = (string) ($d['home_property_id'] ?? '');
+            if ($pid === '' || !in_array($pid, $allowed, true)) {
+                throw new AuthorizationException('Choose a property that you are allowed to give to this person.');
+            }
+            return [$pid, []];
+        }
+
+        // properties
+        $ids = array_values(array_unique(array_map('strval', (array) ($d['property_ids'] ?? []))));
+        if (!$ids) {
+            throw new InvalidArgumentException('Choose at least one property for this person.');
+        }
+        foreach ($ids as $id) {
+            if (!in_array($id, $allowed, true)) {
+                throw new AuthorizationException('One of the chosen properties is outside your own reach.');
+            }
+        }
+        return [$ids[0], $ids];
+    }
+
+    private function storeAccess(string $userId, array $propertyIds, ?string $grantedBy): void
+    {
+        DB::table('user_property_access')->where('user_id', $userId)->delete();
+        foreach ($propertyIds as $pid) {
+            DB::table('user_property_access')->insert([
+                'id' => (string) Str::uuid(),
+                'user_id' => $userId,
+                'property_id' => $pid,
+                'granted_by' => $grantedBy,
+                'created_at' => gmdate('Y-m-d H:i:s'),
+                'updated_at' => gmdate('Y-m-d H:i:s'),
+            ]);
+        }
+    }
+
+    /**
+     * Creates a person in the actor's hotel account with a temporary password that must be changed at first sign-in.
+     * $d: user_code, name, email?, phone?, role_key, home_property_id? (property roles), property_ids? (several-property roles)
+     * @return array{0: User, 1: string}  [the new user, the temporary password (shown once)]
+     */
+    public function createUser(User $actor, array $d): array
+    {
+        $accountId = $this->perm->accountOf($actor);
+        if ($accountId === null) {
+            throw new AuthorizationException('Open a hotel workspace first.');
+        }
+
+        $roles = $this->policy->assignableRoles($actor, 'add');
+        $roleKey = (string) ($d['role_key'] ?? '');
+        if (!isset($roles[$roleKey])) {
+            throw new AuthorizationException('You cannot give this role. You can only create people ranked below you, inside your own reach.');
+        }
+        $def = $roles[$roleKey];
+        [$home, $access] = $this->resolveProperties($actor, $def['scope'], $d, 'add');
+
+        $code = trim((string) ($d['user_code'] ?? ''));
+        if (!preg_match('/^[A-Za-z0-9._-]{3,40}$/', $code)) {
+            throw new InvalidArgumentException('The User ID needs 3 to 40 letters, digits, dots, dashes or underscores.');
+        }
+        if (User::withTrashed()->where('user_code', $code)->exists()) {
+            throw new InvalidArgumentException('This User ID is already used.');
+        }
+
+        $this->limits->assertCanAddUser($accountId);   // RuntimeException with a clear text when the plan is full
+
+        $password = PasswordPolicy::generate();
+
+        $user = DB::transaction(function () use ($actor, $accountId, $d, $code, $roleKey, $def, $home, $access, $password) {
+            $u = User::create([
+                'hotel_account_id' => $accountId,
+                'home_property_id' => $home,
+                'user_code' => $code,
+                'name' => trim((string) $d['name']),
+                'email' => ($d['email'] ?? null) ?: null,
+                'phone' => ($d['phone'] ?? null) ?: null,
+                'password' => $password,
+                'role_key' => $roleKey,
+                'rank' => $def['rank'],
+                'scope' => $def['scope'],
+                'status' => 'active',
+                'must_change_password' => true,
+                'locale' => 'en',
+                'timezone' => 'UTC',
+                'created_by' => (string) $actor->id,
+            ]);
+            $this->storeAccess((string) $u->id, $access, (string) $actor->id);
+
+            $this->audit->log('user.created', $u, ['user_code' => $code, 'role' => $roleKey], $accountId, $home);
+            $this->events->record('user.created', ['id' => (string) $u->id, 'role' => $roleKey], $accountId, $home);
+            return $u;
+        });
+
+        return [$user, $password];
+    }
+
+    /** Changes name, contact data, role and properties of a person ranked below the actor. Returns the changed field names. */
+    public function updateUser(User $actor, User $target, array $d): array
+    {
+        if (!$this->policy->canManageUser($actor, $target, 'edit')) {
+            throw new AuthorizationException('You cannot change this person.');
+        }
+
+        $roleKey = (string) ($d['role_key'] ?? $target->role_key);
+        $roles = $this->policy->assignableRoles($actor, 'edit');
+        if ($roleKey !== (string) $target->role_key && !isset($roles[$roleKey])) {
+            throw new AuthorizationException('You cannot give this role. You can only give roles ranked below you, inside your own reach.');
+        }
+        $def = Roles::all()[$roleKey] ?? null;
+        if (!$def) {
+            throw new InvalidArgumentException('Unknown role.');
+        }
+        [$home, $access] = $this->resolveProperties($actor, $def['scope'], $d, 'edit');
+
+        return DB::transaction(function () use ($actor, $target, $d, $roleKey, $def, $home, $access) {
+            $target->forceFill([
+                'name' => trim((string) ($d['name'] ?? $target->name)),
+                'email' => array_key_exists('email', $d) ? (($d['email'] ?: null)) : $target->email,
+                'phone' => array_key_exists('phone', $d) ? (($d['phone'] ?: null)) : $target->phone,
+                'role_key' => $roleKey,
+                'rank' => $def['rank'],
+                'scope' => $def['scope'],
+                'home_property_id' => $home,
+            ]);
+            $changed = array_keys($target->getDirty());
+            $target->save();
+            $this->storeAccess((string) $target->id, $access, (string) $actor->id);
+
+            $this->audit->log('user.updated', $target, ['changed' => $changed], (string) $target->hotel_account_id, $home);
+            return $changed;
+        });
+    }
+
+    /** Ends every open session of a person (database sessions), except the one named in $keep. */
+    private function endSessions(string $userId, ?string $keep = null): void
+    {
+        if (!Schema::hasTable('sessions')) {
+            return;
+        }
+        $q = DB::table('sessions')->where('user_id', $userId);
+        if ($keep !== null) {
+            $q->where('id', '!=', $keep);
+        }
+        $q->delete();
+    }
+
+    /** A manager sets a new temporary password. The person must change it at the next sign-in. Returns the password (shown once). */
+    public function resetPassword(User $actor, User $target, ?Request $request = null): string
+    {
+        if (!$this->policy->canManageUser($actor, $target, 'edit')) {
+            throw new AuthorizationException('You cannot reset the password of this person.');
+        }
+        return $this->forceReset($actor, $target, $request);
+    }
+
+    /** Same, without the reach check: for the platform console, where the caller has already checked the rank rule. */
+    public function forceReset(User $actor, User $target, ?Request $request = null): string
+    {
+        if ((string) $actor->id === (string) $target->id) {
+            throw new AuthorizationException('Use the Account page to change your own password.');
+        }
+        if ((int) $actor->rank <= (int) $target->rank) {
+            throw new AuthorizationException('You can only manage people ranked below you.');
+        }
+
+        $password = PasswordPolicy::generate();
+        $target->forceFill([
+            'password' => $password,
+            'must_change_password' => true,
+            'password_changed_at' => null,
+            'failed_login_count' => 0,
+            'locked_until' => null,
+            'remember_token' => Str::random(60),
+        ])->save();
+        $this->endSessions((string) $target->id);
+
+        $this->history->record('password_reset', $target, (string) $target->user_code, $request, 'reset by ' . $actor->user_code);
+        $this->audit->log('user.password_reset', $target, ['by' => (string) $actor->user_code], $target->hotel_account_id, $target->home_property_id);
+        return $password;
+    }
+
+    /**
+     * Changes your own password. Needs the current password; the new one must follow the password rules and differ.
+     * All your other sessions end. Throws ValidationException with plain messages.
+     */
+    public function changeOwnPassword(User $user, string $current, string $new, ?Request $request = null, ?string $keepSessionId = null): void
+    {
+        if (!Hash::check($current, (string) $user->password)) {
+            throw ValidationException::withMessages(['current_password' => 'The current password is not correct.']);
+        }
+        $errors = PasswordPolicy::errors($new, (string) $user->user_code);
+        if ($errors) {
+            throw ValidationException::withMessages(['password' => $errors]);
+        }
+        if (Hash::check($new, (string) $user->password)) {
+            throw ValidationException::withMessages(['password' => 'The new password must be different from the current one.']);
+        }
+
+        $user->forceFill([
+            'password' => $new,
+            'must_change_password' => false,
+            'password_changed_at' => gmdate('Y-m-d H:i:s'),
+            'failed_login_count' => 0,
+            'locked_until' => null,
+            'remember_token' => Str::random(60),
+        ])->save();
+        $this->endSessions((string) $user->id, $keepSessionId);
+
+        $this->history->record('password_changed', $user, (string) $user->user_code, $request);
+        $this->audit->log('user.password_changed', $user, [], $user->hotel_account_id, $user->home_property_id);
+    }
+}
+ST_EOF, 'Service: create user, edit user, reset password, change own password');
+
+    dah_put('app/Http/Middleware/IdleTimeout.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Services\LoginHistoryService;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * Signs a person out after a period without any click (default 30 minutes; 8 hours when "Keep me signed in" was ticked).
+ * The numbers live in config/dahiinn.php (security); the Settings screen for them arrives in sub-phase 1.3.
+ */
+class IdleTimeout
+{
+    public function handle(Request $request, Closure $next)
+    {
+        $user = Auth::user();
+        if ($user && $request->hasSession()) {
+            $session = $request->session();
+            $minutes = $session->get('dahiinn.remembered')
+                ? (int) config('dahiinn.security.idle_minutes_remembered', 480)
+                : (int) config('dahiinn.security.idle_minutes', 30);
+            $last = (int) $session->get('dahiinn.last_activity', time());
+
+            if ($minutes > 0 && (time() - $last) > $minutes * 60) {
+                app(LoginHistoryService::class)->record('timeout', $user, (string) $user->user_code, $request, 'idle for more than ' . $minutes . ' minutes');
+                Auth::logout();
+                $session->invalidate();
+                $session->regenerateToken();
+                return redirect()->route('login')->with('login_error', 'You were signed out because there was no activity for ' . $minutes . ' minutes. Please sign in again.');
+            }
+            $session->put('dahiinn.last_activity', time());
+        }
+        return $next($request);
+    }
+}
+ST_EOF, 'Middleware: sign out after idle time');
+
+    dah_put('app/Http/Middleware/EnforcePasswordChange.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * A person whose password was set by somebody else (new staff, reset) can use nothing but the
+ * "Change password" page and Logout until he has chosen his own password.
+ */
+class EnforcePasswordChange
+{
+    public function handle(Request $request, Closure $next)
+    {
+        $user = Auth::user();
+        if ($user && $user->must_change_password && !$request->routeIs('account.password', 'account.password.update', 'logout')) {
+            return redirect()->route('account.password')->with('warn', 'Please choose your own password before you continue.');
+        }
+        return $next($request);
+    }
+}
+ST_EOF, 'Middleware: forced password change for temporary passwords');
+
+    dah_put('app/Http/Middleware/RequirePermission.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Services\PermissionService;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** Section guard, used as  dahiinn.can:users,view  - the server refuses the page whatever the menu shows. */
+class RequirePermission
+{
+    public function handle(Request $request, Closure $next, string $screen, string $action = 'view')
+    {
+        abort_unless(app(PermissionService::class)->can(Auth::user(), $screen, $action), 403, 'You do not have permission for this screen.');
+        return $next($request);
+    }
+}
+ST_EOF, 'Middleware: section guard (dahiinn.can:screen,action)');
+
+    dah_put('app/Models/User.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Facades\Auth;
+
+class User extends Authenticatable
+{
+    use HasUuids, SoftDeletes;
+
+    protected $guarded = ['id'];
+
+    protected $hidden = ['password', 'remember_token'];
+
+    protected function casts(): array
+    {
+        return [
+            'password' => 'hashed',
+            'rank' => 'integer',
+            'must_change_password' => 'boolean',
+            'last_login_at' => 'datetime',
+            'password_changed_at' => 'datetime',
+            'locked_until' => 'datetime',
+            'failed_login_count' => 'integer',
+            'email_verified_at' => 'datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function ($m) {
+            if (Auth::check() && empty($m->created_by)) {
+                $m->created_by = Auth::id();
+            }
+        });
+        static::updating(function ($m) {
+            if (Auth::check()) {
+                $m->updated_by = Auth::id();
+            }
+        });
+    }
+
+    public function isPlatformOwner(): bool
+    {
+        return $this->scope === 'platform' && $this->rank >= 90;
+    }
+
+    public function isOriginalOwner(): bool
+    {
+        return $this->scope === 'platform' && $this->rank >= 100;
+    }
+
+    public function outranks(User $other): bool
+    {
+        return $this->rank > $other->rank;
+    }
+
+    public function account()
+    {
+        return $this->belongsTo(HotelAccount::class, 'hotel_account_id')->withoutGlobalScopes();
+    }
+
+    /** The home property, read without the tenant scope (the caller has already decided that this person may be shown). */
+    public function homeProperty()
+    {
+        return $this->belongsTo(Property::class, 'home_property_id')->withoutGlobalScopes();
+    }
+
+    /** Assigned properties (several-property roles), read without the tenant scope. */
+    public function accessProperties()
+    {
+        return $this->belongsToMany(Property::class, 'user_property_access', 'user_id', 'property_id')->withoutGlobalScopes();
+    }
+}
+ST_EOF, 'Model: User (adds password age, lock, home property and access relations)');
+
+    dah_put('config/dahiinn.php', <<<'ST_EOF'
+<?php
+
+/*
+ | Dahiinn defaults. Every value here is "default, owner to confirm".
+ | The real values live in the `settings` table (platform scope) and can be edited by the Platform Owner.
+ | This file is only the fallback when no setting row exists.
+ */
+return [
+    'product' => 'Dahiinn',
+    'version' => '1.2',
+
+    'defaults' => [
+        'trial.days' => 180,                       // trial length from the registration date
+        'referral.percent' => 20,                  // % of the referred hotel's paid subscription, to the referrer
+        'network.earning_percent' => 1,            // % earned by a Network Admin on his network's hotels
+        'registration.discount_domain' => 'dahimail.com', // e-mail domain that gets the discount ("DahiMail")
+        'registration.discount_percent' => 10,
+        'subscription.grace_days' => 7,
+        'plans.public_count' => 4,
+        'hotel.url_pattern' => '{slug}.dahiinn.com',
+        'hotel.local_url_pattern' => '/h/{slug}',  // used on a laptop until a real domain exists
+    ],
+
+    // Sign-in and password rules (sub-phase 1.2). The Settings screen for these arrives in 1.3.
+    'security' => [
+        'password_min_length' => 10,
+        'idle_minutes' => 30,              // signed out after this many minutes without a click
+        'idle_minutes_remembered' => 480,  // the same, when "Keep me signed in" was ticked
+        'max_failed_logins' => 10,         // wrong passwords in a row before a temporary lock
+        'lock_minutes' => 15,
+    ],
+
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY', ''),
+        'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
+    ],
+];
+ST_EOF, 'Config: defaults plus sign-in and password rules (version 1.2)');
+
+    dah_put('bootstrap/app.php', <<<'ST_EOF'
+<?php
+
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__ . '/../routes/web.php',
+        commands: __DIR__ . '/../routes/console.php',
+        health: '/up',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            'dahiinn.active' => \App\Http\Middleware\EnsureActiveUser::class,
+            'dahiinn.context' => \App\Http\Middleware\ResolveTenantContext::class,
+            'dahiinn.platform' => \App\Http\Middleware\PlatformOwnerOnly::class,
+            'dahiinn.idle' => \App\Http\Middleware\IdleTimeout::class,
+            'dahiinn.password' => \App\Http\Middleware\EnforcePasswordChange::class,
+            'dahiinn.can' => \App\Http\Middleware\RequirePermission::class,
+        ]);
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        //
+    })->create();
+ST_EOF, 'Bootstrap: registers the Dahiinn middleware aliases (adds idle, password, can)');
+
+    dah_ok(count($GLOBALS['DAH']['manifest']) . ' files written so far.');
+}
+
+/* ===================== END OF PART 1 of 3 - continue with part 2 ===================== */

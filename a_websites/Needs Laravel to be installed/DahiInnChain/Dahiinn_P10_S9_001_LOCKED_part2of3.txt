@@ -1,0 +1,1978 @@
+/* ====================================================================== */
+/* PART 2 of 3 - pages, routes, front-page links (Dahiinn P10.S9) */
+/* ====================================================================== */
+
+function dah_files_views(): void
+{
+    dah_put('resources/views/agent/index.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P10.S9 ID-0007 LOCKED R1: the Dahiinn Assistant chat (10.2 figures tables, 10.3 drafts to approve, 10.4 documents) --}}
+@extends('layouts.app')
+
+@section('title', $settings['agent_name'])
+
+@section('content')
+<style>
+    .ag-wrap { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+    .ag-side { display: flex; flex-direction: column; gap: 6px; }
+    .ag-chat { display: block; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); overflow-wrap: anywhere; }
+    .ag-chat.on { border-color: var(--brand); font-weight: 700; }
+    .ag-log { min-height: 260px; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px; }
+    .ag-msg { max-width: 82%; padding: 9px 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); overflow-wrap: anywhere; }
+    .ag-body { white-space: pre-wrap; }
+    .ag-fig { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: .88rem; background: var(--card); color: var(--text); }
+    .ag-fig caption { text-align: start; font-weight: 700; padding: 2px 0 6px; }
+    .ag-fig th, .ag-fig td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: start; }
+    .ag-fig td:not(:first-child), .ag-fig th:not(:first-child) { text-align: end; white-space: nowrap; }
+    .ag-figwrap { overflow-x: auto; }
+    .ag-msg.me { align-self: flex-end; background: var(--brand); color: var(--brand-text); border-color: var(--brand); }
+    .ag-msg .ag-tag { display: block; margin-top: 6px; font-size: .78rem; opacity: .75; }
+    .ag-links { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+    .ag-form { display: flex; gap: 8px; margin-top: 12px; }
+    .ag-form textarea { flex: 1; min-height: 48px; max-height: 160px; font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); resize: vertical; }
+    .ag-note { padding: 10px 14px; border-radius: 10px; background: var(--warn-bg, #fff3dc); color: var(--warn, #a15c07); margin-bottom: 12px; }
+    .ag-drafts { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .ag-draft { border: 1px solid var(--brand); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+    .ag-draft h3 { margin: 0 0 4px; font-size: 1rem; }
+    .ag-draft dl { margin: 6px 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; }
+    .ag-draft dt { color: var(--muted, #667); }
+    .ag-draft dd { margin: 0; overflow-wrap: anywhere; }
+    .ag-draft .ag-act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .ag-draft .ag-res { margin: 6px 0 0; }
+    .ag-doc { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+    .ag-doc h3 { margin: 0 0 4px; font-size: 1rem; }
+    .ag-doc .ag-prev { white-space: pre-wrap; margin: 6px 0; overflow-wrap: anywhere; color: var(--muted, #667); }
+    .ag-doc .ag-act { display: flex; gap: 8px; flex-wrap: wrap; }
+    @media (max-width: 800px) { .ag-wrap { grid-template-columns: minmax(0, 1fr); } .ag-msg { max-width: 94%; } }
+</style>
+
+<div class="head">
+    <h1>{{ $settings['agent_name'] }}</h1>
+    @if ($mayManage)
+        <a class="btn" href="{{ route('agent.settings') }}">Assistant settings</a>
+    @endif
+</div>
+
+@if (! $status['ok'])
+    <div class="ag-note" role="alert">{{ $status['reason'] }}</div>
+@elseif ($status['mode'] === 'test')
+    <div class="ag-note" role="status">Test mode: the AI key is not connected yet. The assistant can only point you to the right screens. Nothing leaves this server.</div>
+@endif
+
+<div class="ag-wrap">
+    <aside class="card ag-side" aria-label="Your chats">
+        <a class="btn btn-primary" href="{{ route('agent') }}">New chat</a>
+        @forelse ($chats as $c)
+            <a class="ag-chat {{ $current && $current->id === $c->id ? 'on' : '' }}" href="{{ route('agent', ['c' => $c->id]) }}">{{ $c->title }}</a>
+        @empty
+            <p class="muted" style="margin:6px 0 0">No chats yet.</p>
+        @endforelse
+        <p class="muted" style="margin:10px 0 0;font-size:.85rem">Used this month: <strong id="ag-used">{{ $status['used'] }}</strong> of {{ $status['limit'] }} requests.</p>
+        @if ($current)
+            <form method="POST" action="{{ route('agent.delete', $current->id) }}" onsubmit="return confirm('Delete this chat?');">
+                @csrf
+                @method('DELETE')
+                <button class="btn btn-ghost" type="submit">Delete this chat</button>
+            </form>
+        @endif
+    </aside>
+
+    <section class="card" aria-label="Chat">
+        <div class="ag-log" id="ag-log" aria-live="polite">
+            @if (! count($messages))
+                <div class="ag-msg">{{ $settings['greeting'] }}</div>
+            @endif
+            @foreach ($messages as $m)
+                <div class="ag-msg {{ $m->role === 'user' ? 'me' : '' }}">
+                    <span class="ag-body">{{ $m->body }}</span>
+                    @php
+                        $fig = $m->figures ? json_decode($m->figures, true) : null;
+                    @endphp
+                    @if (is_array($fig) && ! empty($fig['columns']))
+                        <div class="ag-figwrap">
+                            <table class="ag-fig">
+                                <caption>{{ $fig['title'] ?? '' }}</caption>
+                                <thead>
+                                    <tr>
+                                        @foreach ($fig['columns'] as $col)
+                                            <th>{{ $col }}</th>
+                                        @endforeach
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (($fig['rows'] ?? []) as $row)
+                                        <tr>
+                                            @foreach ($row as $cell)
+                                                <td>{{ $cell }}</td>
+                                            @endforeach
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                    @if ($m->role !== 'user' && $m->source !== 'ai')
+                        <span class="ag-tag">{{ $m->source === 'test' ? 'Test mode' : 'Built-in help' }}</span>
+                    @endif
+                </div>
+            @endforeach
+        </div>
+        <div class="ag-drafts" id="ag-drafts" aria-live="polite">
+            @foreach ($drafts as $d)
+                <div class="ag-draft" data-id="{{ $d['id'] }}">
+                    <h3>Waiting for your approval: {{ $d['label'] }}</h3>
+                    @if ($d['summary'] !== '')<p class="muted" style="margin:0">{{ $d['summary'] }}</p>@endif
+                    <dl>@foreach ($d['lines'] as $l)<dt>{{ $l[0] }}</dt><dd>{{ $l[1] }}</dd>@endforeach</dl>
+                    <div class="ag-act">
+                        <button class="btn btn-primary" type="button" data-decision="approve">Approve and save</button>
+                        <button class="btn btn-ghost" type="button" data-decision="reject">Reject</button>
+                    </div>
+                    <p class="muted ag-res" role="status"></p>
+                </div>
+            @endforeach
+        </div>
+        <p style="margin:8px 0 0"><a href="{{ route('agent.drafts') }}">All my drafts</a> &middot; <a href="{{ route('agent.documents') }}">My documents</a> &middot; <a href="{{ route('agent.phone') }}">Phone</a> &middot; <a href="{{ route('cameras') }}">Cameras</a></p>
+        <form class="ag-form" id="ag-form" autocomplete="off">
+            <label class="sr-only" for="ag-input">Your message</label>
+            <textarea id="ag-input" maxlength="4000" placeholder="Write your question" @if (! $status['ok']) disabled @endif></textarea>
+            <button class="btn btn-primary" type="submit" id="ag-send" @if (! $status['ok']) disabled @endif>Send</button>
+        </form>
+        <p class="muted" style="margin:8px 0 0;font-size:.82rem">Do not type passwords, card numbers or identity numbers. E-mail addresses and phone numbers are removed before a question is processed.</p>
+    </section>
+</div>
+
+<script>
+(function () {
+    var form = document.getElementById('ag-form');
+    if (!form) { return; }
+    var log = document.getElementById('ag-log');
+    var input = document.getElementById('ag-input');
+    var send = document.getElementById('ag-send');
+    var used = document.getElementById('ag-used');
+    var token = document.querySelector('meta[name="csrf-token"]');
+    var conv = @json($current ? $current->id : null);
+    log.scrollTop = log.scrollHeight;
+    var drafts = document.getElementById('ag-drafts');
+    var draftBase = @json(url('/assistant/drafts'));
+
+    function el(tag, cls, text) {
+        var e = document.createElement(tag);
+        if (cls) { e.className = cls; }
+        if (text !== undefined) { e.textContent = text; }
+        return e;
+    }
+    function decide(box, decision) {
+        var res = box.querySelector('.ag-res');
+        var btns = box.querySelectorAll('button');
+        btns.forEach(function (b) { b.disabled = true; });
+        var headers = { 'Accept': 'application/json' };
+        if (token) { headers['X-CSRF-TOKEN'] = token.getAttribute('content'); }
+        fetch(draftBase + '/' + encodeURIComponent(box.getAttribute('data-id')) + '/' + decision, { method: 'POST', headers: headers, credentials: 'same-origin' })
+            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (x) {
+                if (x.ok && x.j.ok) {
+                    box.querySelector('.ag-act').remove();
+                    box.querySelector('h3').textContent = x.j.status === 'approved' ? 'Approved and saved' : 'Rejected, nothing was saved';
+                    res.textContent = (x.j.card && x.j.card.note) ? x.j.card.note : '';
+                } else {
+                    res.textContent = (x.j && x.j.error) || 'The draft could not be decided.';
+                    if (x.j && x.j.card && x.j.card.status && x.j.card.status !== 'pending') { box.querySelector('.ag-act').remove(); } else { btns.forEach(function (b) { b.disabled = false; }); }
+                }
+            })
+            .catch(function () { res.textContent = 'The server could not be reached. Nothing was changed.'; btns.forEach(function (b) { b.disabled = false; }); });
+    }
+    function wire(box) {
+        box.querySelectorAll('button[data-decision]').forEach(function (b) {
+            b.addEventListener('click', function () { decide(box, b.getAttribute('data-decision')); });
+        });
+    }
+    function addDoc(d) {
+        if (!drafts || !d || !d.id) { return; }
+        var box = el('div', 'ag-doc');
+        box.appendChild(el('h3', '', d.kind_label + ': ' + d.title));
+        box.appendChild(el('p', 'ag-prev', d.body));
+        var act = el('div', 'ag-act');
+        [['Open and edit', d.url, false], ['Print', d.print_url, true]].forEach(function (x) {
+            if (!x[1] || x[1].charAt(0) !== '/') { return; }
+            var a = el('a', 'btn', x[0]); a.href = x[1];
+            if (x[2]) { a.target = '_blank'; a.rel = 'noopener'; }
+            act.appendChild(a);
+        });
+        box.appendChild(act);
+        drafts.appendChild(box);
+    }
+    function addDraft(d) {
+        if (!drafts || !d || !d.id) { return; }
+        var box = el('div', 'ag-draft');
+        box.setAttribute('data-id', d.id);
+        box.appendChild(el('h3', '', 'Waiting for your approval: ' + d.label));
+        if (d.summary) { var s = el('p', 'muted', d.summary); s.style.margin = '0'; box.appendChild(s); }
+        var dl = el('dl');
+        (d.lines || []).forEach(function (l) { dl.appendChild(el('dt', '', l[0])); dl.appendChild(el('dd', '', l[1])); });
+        box.appendChild(dl);
+        var act = el('div', 'ag-act');
+        var a = el('button', 'btn btn-primary', 'Approve and save'); a.type = 'button'; a.setAttribute('data-decision', 'approve');
+        var r = el('button', 'btn btn-ghost', 'Reject'); r.type = 'button'; r.setAttribute('data-decision', 'reject');
+        act.appendChild(a); act.appendChild(r); box.appendChild(act);
+        var res = el('p', 'muted ag-res'); res.setAttribute('role', 'status'); box.appendChild(res);
+        drafts.appendChild(box);
+        wire(box);
+    }
+    if (drafts) { drafts.querySelectorAll('.ag-draft').forEach(wire); }
+
+    function figures(fig) {
+        var wrap = document.createElement('div');
+        wrap.className = 'ag-figwrap';
+        var t = document.createElement('table');
+        t.className = 'ag-fig';
+        var cap = document.createElement('caption');
+        cap.textContent = fig.title || '';
+        t.appendChild(cap);
+        var head = document.createElement('tr');
+        (fig.columns || []).forEach(function (c) { var th = document.createElement('th'); th.textContent = c; head.appendChild(th); });
+        var thead = document.createElement('thead');
+        thead.appendChild(head);
+        t.appendChild(thead);
+        var tb = document.createElement('tbody');
+        (fig.rows || []).forEach(function (r) {
+            var tr = document.createElement('tr');
+            r.forEach(function (c) { var td = document.createElement('td'); td.textContent = c; tr.appendChild(td); });
+            tb.appendChild(tr);
+        });
+        t.appendChild(tb);
+        wrap.appendChild(t);
+        return wrap;
+    }
+
+    function add(text, me, tag, links, fig) {
+        var box = document.createElement('div');
+        box.className = 'ag-msg' + (me ? ' me' : '');
+        var body = document.createElement('span');
+        body.className = 'ag-body';
+        body.textContent = text;
+        box.appendChild(body);
+        if (tag) {
+            var t = document.createElement('span');
+            t.className = 'ag-tag';
+            t.textContent = tag;
+            box.appendChild(t);
+        }
+        if (fig && fig.columns && fig.columns.length) {
+            box.appendChild(figures(fig));
+        }
+        if (links && links.length) {
+            var wrap = document.createElement('div');
+            wrap.className = 'ag-links';
+            links.forEach(function (l) {
+                try {
+                    var u = new URL(l.url, window.location.href);
+                    if (u.origin !== window.location.origin) { return; }
+                    var a = document.createElement('a');
+                    a.href = u.pathname + u.search;
+                    a.textContent = l.label;
+                    wrap.appendChild(a);
+                } catch (e) {}
+            });
+            box.appendChild(wrap);
+        }
+        log.appendChild(box);
+        log.scrollTop = log.scrollHeight;
+    }
+
+    form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var text = input.value.trim();
+        if (!text || send.disabled) { return; }
+        add(text, true);
+        input.value = '';
+        send.disabled = true;
+        var headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+        if (token) { headers['X-CSRF-TOKEN'] = token.getAttribute('content'); }
+        fetch(@json(route('agent.ask')), { method: 'POST', headers: headers, credentials: 'same-origin', body: JSON.stringify({ message: text, conversation_id: conv }) })
+            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (res) {
+                if (res.ok && res.j.ok) {
+                    conv = res.j.conversation_id;
+                    add(res.j.answer, false, res.j.source === 'ai' ? '' : (res.j.source === 'test' ? 'Test mode' : 'Built-in help'), res.j.links, res.j.figures);
+                    (res.j.drafts || []).forEach(addDraft);
+                    (res.j.documents || []).forEach(addDoc);
+                    if (used) { used.textContent = res.j.used; }
+                    send.disabled = false;
+                } else {
+                    add((res.j && (res.j.reason || res.j.message)) || 'Something went wrong. Please try again.', false, 'Not sent');
+                    send.disabled = !(res.j && res.j.code === 'empty');
+                    if (res.j && ['limit', 'off', 'plan', 'demo', 'role'].indexOf(res.j.code) >= 0) { input.disabled = true; send.disabled = true; }
+                }
+            })
+            .catch(function () { add('The server could not be reached. Please try again.', false, 'Not sent'); send.disabled = false; });
+    });
+    input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.dispatchEvent(new Event('submit', { cancelable: true })); }
+    });
+})();
+</script>
+@endsection
+ST_EOF, 'Page: Dahiinn Assistant chat (figures, drafts, documents, Phone link)');
+
+    dah_put('resources/views/agent/drafts.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P10.S3 ID-0010 LOCKED R1: the person's own Assistant drafts --}}
+@extends('layouts.app')
+
+@section('title', 'My drafts')
+
+@section('content')
+<div class="narrow-wide">
+    <div class="head">
+        <h1>My drafts</h1>
+        <a class="btn" href="{{ route('agent') }}">Back to the assistant</a>
+    </div>
+    <p class="muted">The assistant only prepares drafts. A draft is saved into your hotel data only when you press Approve. A waiting draft expires after {{ \App\Services\AgentDraftService::EXPIRES_DAYS }} days.</p>
+    @if ($errors->any())
+        <div class="alert" role="alert"><ul style="margin:0;padding-inline-start:18px">@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
+    @endif
+    @forelse ($items as $d)
+        <div class="card" style="margin-bottom:12px">
+            <p style="margin:0"><strong>{{ $d['label'] }}</strong>
+                <span class="muted">
+                    @if ($d['status'] === 'pending') - waiting for approval
+                    @elseif ($d['status'] === 'approved') - approved and saved
+                    @elseif ($d['status'] === 'rejected') - rejected
+                    @else - {{ $d['status'] }}
+                    @endif
+                    - {{ $d['created_at'] }} UTC
+                </span>
+            </p>
+            @if ($d['summary'] !== '')<p class="muted" style="margin:4px 0 0">{{ $d['summary'] }}</p>@endif
+            <dl style="margin:8px 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 12px">
+                @foreach ($d['lines'] as $l)<dt class="muted">{{ $l[0] }}</dt><dd style="margin:0;overflow-wrap:anywhere">{{ $l[1] }}</dd>@endforeach
+            </dl>
+            @if ($d['note'] !== '')<p class="muted" style="margin:0 0 6px">{{ $d['note'] }}@if ($d['url']) <a href="{{ $d['url'] }}">Open the list</a>@endif</p>@endif
+            @if ($d['status'] === 'pending')
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <form method="POST" action="{{ route('agent.draft.decide', [$d['id'], 'approve']) }}">@csrf<button class="btn btn-primary" type="submit">Approve and save</button></form>
+                    <form method="POST" action="{{ route('agent.draft.decide', [$d['id'], 'reject']) }}">@csrf<button class="btn btn-ghost" type="submit">Reject</button></form>
+                </div>
+            @endif
+        </div>
+    @empty
+        <div class="card"><p class="muted" style="margin:0">No drafts yet. Ask the assistant, for example: remind me to call the plumber tomorrow.</p></div>
+    @endforelse
+</div>
+@endsection
+ST_EOF, 'Page: My drafts');
+
+    dah_put('resources/views/agent/documents.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P10.S4 ID-0012 LOCKED R1: the person's own Assistant documents --}}
+@extends('layouts.app')
+
+@section('title', 'My documents')
+
+@section('content')
+<div class="narrow-wide">
+    <div class="head">
+        <h1>My documents</h1>
+        <a class="btn" href="{{ route('agent') }}">Back to the assistant</a>
+    </div>
+    <p class="muted">Texts the assistant wrote for you. Only you can see them. Nothing is ever sent from here: check the text, fill in the [brackets], then print it or copy it into your own e-mail or message.</p>
+    @forelse ($items as $d)
+        <div class="card" style="margin-bottom:12px">
+            <p style="margin:0"><strong>{{ $d['title'] }}</strong> <span class="muted">- {{ $d['kind_label'] }} - {{ $d['created_at'] }} UTC</span></p>
+            <p class="muted" style="margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere">{{ $d['body'] }}</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <a class="btn btn-primary" href="{{ route('agent.document', $d['id']) }}">Open and edit</a>
+                <a class="btn" href="{{ route('agent.document.print', $d['id']) }}" target="_blank" rel="noopener">Print</a>
+                <form method="POST" action="{{ route('agent.document.delete', $d['id']) }}" onsubmit="return confirm('Delete this document?');">@csrf @method('DELETE')<button class="btn btn-ghost" type="submit">Delete</button></form>
+            </div>
+        </div>
+    @empty
+        <div class="card"><p class="muted" style="margin:0">No documents yet. Ask the assistant, for example: write a letter to the staff: new shift times.</p></div>
+    @endforelse
+</div>
+@endsection
+ST_EOF, 'Page: My documents');
+
+    dah_put('resources/views/agent/document.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P10.S4 ID-0013 LOCKED R1: read, edit, copy and print one Assistant document --}}
+@extends('layouts.app')
+
+@section('title', $d['title'])
+
+@section('content')
+<div class="narrow-wide">
+    <div class="head">
+        <h1>{{ $d['kind_label'] }}</h1>
+        <a class="btn" href="{{ route('agent.documents') }}">Back to My documents</a>
+    </div>
+    @if (in_array($d['kind'], ['contract', 'wording']))
+        <p class="muted">This text was prepared by the assistant. Have it checked, for example by a lawyer, before you use it.</p>
+    @endif
+    @if ($d['kind'] === 'guest_reply')
+        <p class="muted">Text only. Nothing is sent: copy it into your own e-mail or message after you have checked it.</p>
+    @endif
+    @if ($errors->any())
+        <div class="alert" role="alert"><ul style="margin:0;padding-inline-start:18px">@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
+    @endif
+    <form method="POST" action="{{ route('agent.document.save', $d['id']) }}" class="card">
+        @csrf
+        @method('PUT')
+        <div class="field">
+            <label for="title">Title</label>
+            <input type="text" id="title" name="title" maxlength="{{ \App\Services\AgentDocumentService::MAX_TITLE }}" value="{{ old('title', $d['title']) }}">
+        </div>
+        <div class="field">
+            <label for="body">Text</label>
+            <textarea id="body" name="body" rows="18" maxlength="{{ \App\Services\AgentDocumentService::MAX_BODY }}" style="width:100%;font:inherit">{{ old('body', $d['body']) }}</textarea>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-primary" type="submit">Save changes</button>
+            <button class="btn" type="button" id="doc-copy">Copy the text</button>
+            <a class="btn" href="{{ route('agent.document.print', $d['id']) }}" target="_blank" rel="noopener">Print on letterhead</a>
+        </div>
+        <p class="muted" id="doc-msg" role="status" style="margin:8px 0 0"></p>
+    </form>
+    <form method="POST" action="{{ route('agent.document.delete', $d['id']) }}" onsubmit="return confirm('Delete this document?');" style="margin-top:12px">
+        @csrf
+        @method('DELETE')
+        <button class="btn btn-ghost" type="submit">Delete this document</button>
+    </form>
+</div>
+<script>
+(function () {
+    var b = document.getElementById('doc-copy'), t = document.getElementById('body'), m = document.getElementById('doc-msg');
+    if (!b) { return; }
+    b.addEventListener('click', function () {
+        var done = function () { m.textContent = 'Copied.'; };
+        var fail = function () { t.focus(); t.select(); m.textContent = 'Select the text and copy it with Ctrl+C.'; };
+        if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t.value).then(done, fail); } else { fail(); }
+    });
+})();
+</script>
+@endsection
+ST_EOF, 'Page: one document (edit, copy, print)');
+
+    dah_put('resources/views/agent/print.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P10.S4 ID-0014 LOCKED R2: an Assistant document as a letter sheet. On screen: a toolbar and a white A4 sheet. On paper: only the letter. --}}
+@php
+    $h = $header ?? [];
+@endphp
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ $docTitle }} - {{ $h['name'] ?? '' }}</title>
+<style id="dp-page">@page { size: A4 portrait; margin: 20mm; }</style>
+<style>
+html, body { margin: 0; padding: 0; }
+body { font-family: Georgia, 'Times New Roman', serif; font-size: 14px; color: #111; background: #e6eaee; }
+.bar { font-family: Arial, sans-serif; font-size: 13px; background: #fff; border-bottom: 1px solid #cfd8e0; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; position: sticky; top: 0; z-index: 5; }
+.bar button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid #2a72a1; background: #2a72a1; color: #fff; cursor: pointer; }
+.bar button.plain { background: #fff; color: #2a72a1; }
+.bar input[type=number] { width: 64px; font: inherit; }
+.bar .hint { color: #555; flex-basis: 100%; }
+.sheet { background: #fff; box-sizing: border-box; width: 210mm; min-height: 297mm; margin: 14px auto; padding: 20mm; box-shadow: 0 2px 14px rgba(0, 0, 0, .18); }
+.sheet.land { width: 297mm; min-height: 210mm; }
+.lh { width: 100%; border-collapse: collapse; border-bottom: 2px solid #222; margin-bottom: 14px; }
+.lh td { vertical-align: top; padding: 0 0 10px; }
+.lh .right { text-align: right; width: 32%; }
+.lh-name { font-size: 20px; font-weight: bold; font-family: Arial, sans-serif; margin: 0 0 2px; }
+.lh-line { font-size: 12px; font-family: Arial, sans-serif; color: #333; margin: 0; }
+.lh img { max-height: 60px; max-width: 170px; }
+.mono { display: inline-block; width: 52px; height: 52px; line-height: 52px; text-align: center; border-radius: 26px; background: #2a72a1; color: #fff; font-weight: bold; font-size: 18px; font-family: Arial, sans-serif; }
+.meta { font-family: Arial, sans-serif; font-size: 12px; color: #444; margin: 0 0 12px; }
+h1 { font-size: 16px; margin: 0 0 8px; }
+.body { white-space: pre-wrap; line-height: 1.55; overflow-wrap: anywhere; }
+.padtop { display: none; }
+body.nolh .lh, body.nolh .meta { display: none; }
+body.nolh .padtop { display: block; }
+@media print {
+    html, body { background: #fff; }
+    .noprint { display: none !important; }
+    .sheet, .sheet.land { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+}
+</style>
+</head>
+<body>
+<div class="bar noprint">
+    <button type="button" onclick="window.print()">Print</button>
+    <button type="button" class="plain" onclick="window.close()">Close</button>
+    <label>Page <select id="dp-orient"><option value="portrait">A4 portrait</option><option value="landscape">A4 landscape</option></select></label>
+    <label><input type="checkbox" id="dp-lh" checked> Print the hotel letterhead</label>
+    <label id="dp-padwrap" hidden>Space at the top for the letter pad <input type="number" id="dp-pad" min="0" max="100" value="40"> mm</label>
+    <span class="hint">Only the letter is printed, not this bar. Untick the letterhead to print on your own pre-printed letter pad, and set the space your pad needs at the top. In the print window choose A4, and untick "Headers and footers" so no web address is printed.@if (($note ?? '') !== '') {{ $note }}@endif</span>
+</div>
+<div class="sheet" id="dp-sheet">
+    <div class="padtop" id="dp-padtop"></div>
+    <table class="lh"><tr>
+        <td class="left">
+            <p class="lh-name">{{ $h['name'] ?? '' }}</p>
+            @if (!empty($h['property']) && $h['property'] !== ($h['name'] ?? ''))<p class="lh-line">{{ $h['property'] }}</p>@endif
+            @if (!empty($h['address']))<p class="lh-line">{{ $h['address'] }}</p>@endif
+            @if (!empty($h['phone']))<p class="lh-line">Phone: {{ $h['phone'] }}</p>@endif
+        </td>
+        <td class="right">@if (!empty($h['logo']))<img src="{{ asset('storage/' . $h['logo']) }}" alt="">@else<span class="mono">{{ $h['monogram'] ?? '' }}</span>@endif</td>
+    </tr></table>
+    <p class="meta">Date issued <strong>{{ $h['issued'] ?? '' }}</strong></p>
+    @if ($subject !== '')<h1>{{ $subject }}</h1>@endif
+    <div class="body">{{ $body }}</div>
+</div>
+<script>
+(function () {
+    var o = document.getElementById('dp-orient'), l = document.getElementById('dp-lh'), pg = document.getElementById('dp-page');
+    var sheet = document.getElementById('dp-sheet'), pad = document.getElementById('dp-pad'), pw = document.getElementById('dp-padwrap'), pt = document.getElementById('dp-padtop');
+    function apply() {
+        pg.textContent = '@page { size: A4 ' + o.value + '; margin: 20mm; }';
+        sheet.classList.toggle('land', o.value === 'landscape');
+        document.body.classList.toggle('nolh', !l.checked);
+        pw.hidden = l.checked;
+        var mm = Math.max(0, Math.min(100, parseInt(pad.value, 10) || 0));
+        pt.style.height = mm + 'mm';
+    }
+    o.addEventListener('change', apply); l.addEventListener('change', apply); pad.addEventListener('input', apply); apply();
+})();
+</script>
+</body>
+</html>
+ST_EOF, 'Page: a document as a letter sheet (only the letter prints)');
+
+    dah_put('resources/views/agent/phone.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P10.S9 ID-0018 LOCKED R1: the Phone page (receptionist lines, messages, calls, try a call) --}}
+@extends('layouts.app')
+
+@section('title', 'Phone receptionist')
+
+@section('content')
+<style>
+    .ph-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+    .ph-msg { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: var(--card); }
+    .ph-msg p { margin: 4px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .ph-try-log { min-height: 120px; max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+    .ph-bubble { max-width: 85%; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); overflow-wrap: anywhere; white-space: pre-wrap; }
+    .ph-bubble.me { align-self: flex-end; background: var(--brand); color: var(--brand-text); border-color: var(--brand); }
+</style>
+<div class="narrow-wide">
+    <div class="head">
+        <h1>Phone receptionist</h1>
+        <a class="btn" href="{{ route('agent') }}">Back to the assistant</a>
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+        <p style="margin:0"><strong>Phone service:</strong>
+            @if ($twilio) Twilio is connected, calls to an enabled line are answered. @else Not connected yet. Calls cannot arrive until the Twilio keys are added to the server; you can still try the receptionist below. @endif
+        </p>
+        <p class="muted" style="margin:6px 0 0"><strong>Answers:</strong>
+            @if ($mode === 'ai') Claude speaks to callers. @else Test mode: a fixed question-and-answer script (message, booking request, put through to a person). @endif
+            The receptionist never confirms a booking, never quotes a price and never records the audio. Card numbers are removed.
+        </p>
+    </div>
+
+    @if ($errors->any())
+        <div class="alert" role="alert"><ul style="margin:0;padding-inline-start:18px">@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
+    @endif
+
+    <h2>Messages and booking requests to call back</h2>
+    @forelse ($new as $m)
+        <div class="ph-msg">
+            <p><strong>{{ $m['kind_label'] }}</strong> from {{ $m['name'] !== '' ? $m['name'] : 'a caller' }} <span class="muted">- {{ $m['created_at'] }} UTC</span></p>
+            <p>{{ $m['body'] }}</p>
+            @foreach ($m['details'] as $k => $v)<p class="muted" style="margin:0">{{ ucfirst(str_replace('_', ' ', $k)) }}: {{ $v }}</p>@endforeach
+            <p class="muted">Call back: {{ $m['callback'] !== '' ? $m['callback'] : 'number not available' }}</p>
+            <form method="POST" action="{{ route('agent.phone.done', $m['id']) }}">@csrf<button class="btn" type="submit">Mark as handled</button></form>
+        </div>
+    @empty
+        <div class="card" style="margin-bottom:14px"><p class="muted" style="margin:0">Nothing waiting.</p></div>
+    @endforelse
+    @if (count($done))
+        <details style="margin:8px 0 18px"><summary>Handled recently ({{ count($done) }})</summary>
+            @foreach ($done as $m)
+                <div class="ph-msg"><p><strong>{{ $m['kind_label'] }}</strong> from {{ $m['name'] !== '' ? $m['name'] : 'a caller' }} <span class="muted">- {{ $m['created_at'] }} UTC</span></p><p>{{ $m['body'] }}</p></div>
+            @endforeach
+        </details>
+    @endif
+
+    <h2>Try a call</h2>
+    <div class="card" style="margin-bottom:18px">
+        <p class="muted" style="margin-top:0">Type what a caller would say. Nothing is dialled. Test calls are not counted against the monthly limit.</p>
+        <div class="field">
+            <label for="ph-line">Phone line</label>
+            <select id="ph-line">
+                <option value="">No line (default greeting)</option>
+                @foreach ($lines as $l)<option value="{{ $l->id }}">{{ $l->label !== '' ? $l->label : $l->number }}</option>@endforeach
+            </select>
+        </div>
+        <div class="ph-try-log" id="ph-log" aria-live="polite"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-primary" type="button" id="ph-start">Start a test call</button>
+            <input type="text" id="ph-say" maxlength="500" placeholder="What the caller says" style="flex:1;min-width:200px" disabled>
+            <button class="btn" type="button" id="ph-send" disabled>Say it</button>
+        </div>
+    </div>
+
+    <h2>Phone lines</h2>
+    @if (! $mayManage)
+        <p class="muted">Only an owner can change the phone lines.</p>
+    @endif
+    @foreach ($lines as $l)
+        <details class="card" style="margin-bottom:10px">
+            <summary><strong>{{ $l->label !== '' ? $l->label : $l->number }}</strong> <span class="muted">{{ $l->number }} - {{ $l->enabled ? 'on' : 'off' }}</span></summary>
+            @if ($mayManage)
+                @include('agent.phone-line', ['l' => $l, 'props' => $props, 'langs' => $langs])
+                <form method="POST" action="{{ route('agent.phone.line.delete', $l->id) }}" onsubmit="return confirm('Delete this phone line?');" style="margin-top:8px">@csrf @method('DELETE')<button class="btn btn-ghost" type="submit">Delete this line</button></form>
+            @endif
+        </details>
+    @endforeach
+    @if ($mayManage)
+        <details class="card" style="margin-bottom:18px"><summary><strong>Add a phone line</strong></summary>
+            @include('agent.phone-line', ['l' => null, 'props' => $props, 'langs' => $langs])
+        </details>
+    @endif
+
+    <h2>Recent calls</h2>
+    @forelse ($calls as $c)
+        <div class="card" style="margin-bottom:8px">
+            <a href="{{ route('agent.phone.call', $c->id) }}">{{ $c->started_at }} UTC</a>
+            <span class="muted">- {{ $c->is_test ? 'test call' : 'call' }} - {{ $c->status }} - {{ $c->turns }} turns</span>
+            @if ($c->summary !== '')<div class="muted">{{ $c->summary }}</div>@endif
+        </div>
+    @empty
+        <div class="card"><p class="muted" style="margin:0">No calls yet.</p></div>
+    @endforelse
+</div>
+
+<script>
+(function () {
+    var log = document.getElementById('ph-log'), start = document.getElementById('ph-start'), say = document.getElementById('ph-say'), send = document.getElementById('ph-send'), line = document.getElementById('ph-line');
+    var token = document.querySelector('meta[name="csrf-token"]');
+    var callId = null;
+    function bubble(text, me) {
+        var b = document.createElement('div');
+        b.className = 'ph-bubble' + (me ? ' me' : '');
+        b.textContent = text;
+        log.appendChild(b);
+        log.scrollTop = log.scrollHeight;
+    }
+    function post(body) {
+        var h = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+        if (token) { h['X-CSRF-TOKEN'] = token.getAttribute('content'); }
+        return fetch(@json(route('agent.phone.try')), { method: 'POST', headers: h, credentials: 'same-origin', body: JSON.stringify(body) })
+            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); });
+    }
+    function handle(res) {
+        if (!res.ok || !res.j.ok) { bubble((res.j && res.j.error) || 'Something went wrong.', false); return; }
+        callId = res.j.call_id;
+        bubble(res.j.say, false);
+        if (res.j.action === 'handover') { bubble('[The caller would now be put through to ' + (res.j.number || 'a person') + '.]', false); }
+        var over = res.j.action !== 'listen';
+        if (over) { bubble('[The call has ended.]', false); callId = null; }
+        say.disabled = over; send.disabled = over; start.disabled = !over;
+        if (!over) { say.focus(); }
+    }
+    start.addEventListener('click', function () {
+        log.textContent = '';
+        start.disabled = true;
+        post({ line_id: line.value }).then(handle).catch(function () { bubble('The server could not be reached.', false); start.disabled = false; });
+    });
+    function speak() {
+        var t = say.value.trim();
+        if (!t || !callId) { return; }
+        bubble(t, true);
+        say.value = '';
+        send.disabled = true;
+        post({ call_id: callId, text: t }).then(handle).catch(function () { bubble('The server could not be reached.', false); send.disabled = false; });
+    }
+    send.addEventListener('click', speak);
+    say.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); speak(); } });
+})();
+</script>
+@endsection
+ST_EOF, 'Page: Phone receptionist (messages, try a call, lines, calls)');
+
+    dah_put('resources/views/agent/phone-line.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P10.S9 ID-0019 LOCKED R1: the form for one phone line (owners) --}}
+<form method="POST" action="{{ route('agent.phone.line') }}" style="margin-top:10px">
+    @csrf
+    @if ($l)<input type="hidden" name="id" value="{{ $l->id }}">@endif
+    <div class="field"><label>Label (for your own use)</label><input type="text" name="label" maxlength="60" value="{{ $l ? $l->label : '' }}"></div>
+    <div class="field"><label>Phone number (the Twilio number, with + and country code)</label><input type="text" name="number" maxlength="25" value="{{ $l ? $l->number : '' }}" placeholder="+15551234567"></div>
+    <div class="field"><label>Property</label>
+        <select name="property_id"><option value="">All properties</option>
+            @foreach ($props as $p)<option value="{{ $p->id }}" @selected($l && $l->property_id === $p->id)>{{ $p->name }}</option>@endforeach
+        </select>
+    </div>
+    <div class="field"><label>Put callers through to (a person's number, optional)</label><input type="text" name="handover_number" maxlength="25" value="{{ $l ? $l->handover_number : '' }}" placeholder="+15557654321"></div>
+    <div class="field"><label>First sentence of the greeting (optional; the notice that it is an automated assistant is always added)</label><input type="text" name="greeting" maxlength="300" value="{{ $l ? $l->greeting : '' }}"></div>
+    <div class="field"><label>Language</label>
+        <select name="language">@foreach ($langs as $k => $name)<option value="{{ $k }}" @selected($l && $l->language === $k)>{{ $name }}</option>@endforeach</select>
+    </div>
+    <div class="field"><label>Calls allowed per month</label><input type="number" name="monthly_call_limit" min="1" max="5000" value="{{ $l ? $l->monthly_call_limit : 200 }}"></div>
+    <div class="field"><label>Keep what was said for (days)</label><input type="number" name="retention_days" min="1" max="365" value="{{ $l ? $l->retention_days : 30 }}"></div>
+    <div class="field"><label class="check"><input type="checkbox" name="enabled" value="1" @checked($l && $l->enabled)> Answer calls on this line</label></div>
+    <button class="btn btn-primary" type="submit">Save this line</button>
+</form>
+ST_EOF, 'Page part: one phone line form');
+
+    dah_put('resources/views/agent/phone-call.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P10.S9 ID-0020 LOCKED R1: what was said on one call --}}
+@extends('layouts.app')
+
+@section('title', 'Call')
+
+@section('content')
+<div class="narrow-wide">
+    <div class="head">
+        <h1>Call</h1>
+        <a class="btn" href="{{ route('agent.phone') }}">Back to Phone</a>
+    </div>
+    <p class="muted">{{ $d['call']->started_at }} UTC - {{ $d['call']->is_test ? 'test call' : 'call' }} - {{ $d['call']->status }}. The audio is never recorded; this is the written note.</p>
+    <div class="card">
+        @foreach ($d['turns'] as $t)
+            <p style="margin:0 0 8px;overflow-wrap:anywhere;white-space:pre-wrap"><strong>{{ $t->role === 'caller' ? 'Caller' : 'Receptionist' }}:</strong> {{ $t->body }}</p>
+        @endforeach
+    </div>
+</div>
+@endsection
+ST_EOF, 'Page: what was said on one call');
+
+    dah_put('resources/views/security/cameras.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P10.S9 ID-0033 LOCKED R1: the Cameras page (live wall, camera list, events) --}}
+@extends('layouts.app')
+
+@section('title', 'Cameras')
+
+@section('content')
+<style>
+    .cam-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-bottom: 18px; }
+    .cam-tile { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+    .cam-tile .cam-view { aspect-ratio: 16 / 9; background: #0b1020; display: flex; align-items: center; justify-content: center; color: #9fb0d0; font-size: 13px; text-align: center; padding: 6px; }
+    .cam-tile iframe, .cam-tile img { width: 100%; height: 100%; border: 0; object-fit: contain; background: #000; }
+    .cam-tile .cam-bar { padding: 8px 10px; display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .cam-token { word-break: break-all; font-family: monospace; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; margin: 6px 0; }
+    .cam-ev { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; background: var(--card); overflow-wrap: anywhere; }
+</style>
+<div class="narrow-wide">
+    <div class="head">
+        <h1>Cameras</h1>
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+        <p style="margin:0">Dahiinn does not carry or store video. Your browser plays each camera straight from the hotel's own camera system or converter, and every live view is written to the audit log.</p>
+        <p class="muted" style="margin:6px 0 0">Your plan allows up to {{ $limit }} camera(s), at most 64 per property. Up to {{ $maxLive }} can play live at once.</p>
+    </div>
+
+    @if ($errors->any())
+        <div class="alert" role="alert"><ul style="margin:0;padding-inline-start:18px">@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
+    @endif
+
+    @if ($token)
+        <div class="card" style="margin-bottom:14px">
+            <p style="margin:0"><strong>Event address and token (shown once, copy them now)</strong></p>
+            <p class="muted" style="margin:4px 0">Set the camera or recorder to call this address when it detects something. It can use GET or POST. Add ?kind=motion&amp;note=Lobby if it can send text.</p>
+            <div class="cam-token">{{ $eventBase }}/camera/event/{{ $tokenCamera }}?token={{ $token }}</div>
+            <p class="muted" style="margin:0">Better, when the camera can send a header: address {{ $eventBase }}/camera/event/{{ $tokenCamera }} and header X-Camera-Token: {{ $token }}</p>
+        </div>
+    @endif
+
+    <h2>Live wall</h2>
+    <div style="margin-bottom:10px"><button class="btn" type="button" id="cam-all">Show the first {{ $maxLive }} live</button></div>
+    @if (count($cameras))
+        <div class="cam-wall">
+            @foreach ($cameras as $c)
+                <div class="cam-tile" data-id="{{ $c->id }}" data-live="{{ route('cameras.live', $c->id) }}" data-kind="{{ $c->kind }}">
+                    <div class="cam-view"><span>{{ $c->enabled ? 'Not playing' : 'Switched off' }}</span></div>
+                    <div class="cam-bar">
+                        <span><strong>{{ $c->name }}</strong> <span class="muted">{{ $c->location }}</span></span>
+                        @if ($c->enabled)<button class="btn cam-go" type="button">{{ $c->kind === 'link' ? 'Open' : 'Go live' }}</button>@endif
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    @else
+        <div class="card" style="margin-bottom:18px"><p class="muted" style="margin:0">No cameras yet.</p></div>
+    @endif
+
+    <h2>Camera events</h2>
+    @forelse ($events as $e)
+        <div class="cam-ev">
+            <strong>{{ $e->kind_label }}</strong> at {{ $e->camera }}@if ($e->location !== '') ({{ $e->location }})@endif <span class="muted">- {{ $e->created_at }} UTC</span>
+            @if ($e->note !== '')<div>{{ $e->note }}</div>@endif
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+                @if ($e->has_snapshot)<a class="btn" href="{{ route('cameras.snapshot', $e->id) }}" target="_blank" rel="noopener noreferrer">Open the snapshot</a>@endif
+                @if ($e->incident_id)<span class="muted">An incident was made.</span>@else
+                    <form method="POST" action="{{ route('cameras.incident', $e->id) }}">@csrf<button class="btn" type="submit">Make a Security incident</button></form>
+                @endif
+            </div>
+        </div>
+    @empty
+        <div class="card" style="margin-bottom:18px"><p class="muted" style="margin:0">No events yet.</p></div>
+    @endforelse
+
+    <h2>Camera list</h2>
+    @if (! $mayManage)<p class="muted">Only an owner can change the cameras.</p>@endif
+    @foreach ($cameras as $c)
+        <details class="card" style="margin-bottom:10px">
+            <summary><strong>{{ $c->name }}</strong> <span class="muted">{{ $c->host }} - {{ $c->enabled ? 'on' : 'off' }}</span></summary>
+            @if ($mayManage)
+                @include('security.camera-form', ['c' => $c, 'props' => $props, 'kinds' => $kinds])
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                    <form method="POST" action="{{ route('cameras.token', $c->id) }}" onsubmit="return confirm('Make a new event token? The old one stops working.');">@csrf<button class="btn" type="submit">{{ $c->has_token ? 'New event token' : 'Make an event token' }}</button></form>
+                    <form method="POST" action="{{ route('cameras.delete', $c->id) }}" onsubmit="return confirm('Delete this camera and its events?');">@csrf @method('DELETE')<button class="btn btn-ghost" type="submit">Delete this camera</button></form>
+                </div>
+            @endif
+        </details>
+    @endforeach
+    @if ($mayManage)
+        <details class="card" style="margin-bottom:18px"><summary><strong>Add a camera</strong></summary>
+            @include('security.camera-form', ['c' => null, 'props' => $props, 'kinds' => $kinds])
+        </details>
+    @endif
+</div>
+<script>
+(function () {
+    var csrf = document.querySelector('meta[name="csrf-token"]');
+    var token = csrf ? csrf.getAttribute('content') : '';
+    var timers = {};
+    function show(tile, text) { var v = tile.querySelector('.cam-view'); v.textContent = ''; var s = document.createElement('span'); s.textContent = text; v.appendChild(s); }
+    function safe(u) { return /^https?:\/\//i.test(u); }
+    function go(tile) {
+        return fetch(tile.getAttribute('data-live'), { method: 'POST', headers: { 'X-CSRF-TOKEN': token, 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d.ok || !safe(d.url)) { show(tile, d.error || 'Not available'); return; }
+                var v = tile.querySelector('.cam-view');
+                if (d.kind === 'link') { window.open(d.url, '_blank', 'noopener,noreferrer'); return; }
+                v.textContent = '';
+                if (d.kind === 'frame') {
+                    var f = document.createElement('iframe');
+                    f.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+                    f.setAttribute('referrerpolicy', 'no-referrer');
+                    f.src = d.url; v.appendChild(f);
+                } else {
+                    var im = document.createElement('img');
+                    im.setAttribute('referrerpolicy', 'no-referrer');
+                    var sep = d.url.indexOf('?') === -1 ? '?' : '&';
+                    var set = function () { if (!document.hidden) { im.src = d.url + sep + '_=' + Date.now(); } };
+                    set(); v.appendChild(im);
+                    var id = tile.getAttribute('data-id');
+                    if (timers[id]) { clearInterval(timers[id]); }
+                    timers[id] = setInterval(set, Math.max(2, d.refresh || 5) * 1000);
+                }
+            })
+            .catch(function () { show(tile, 'Could not start'); });
+    }
+    document.querySelectorAll('.cam-tile').forEach(function (t) {
+        var b = t.querySelector('.cam-go');
+        if (b) { b.addEventListener('click', function () { go(t); }); }
+    });
+    var all = document.getElementById('cam-all');
+    if (all) {
+        all.addEventListener('click', function () {
+            var tiles = Array.prototype.filter.call(document.querySelectorAll('.cam-tile'), function (t) { return t.querySelector('.cam-go') && t.getAttribute('data-kind') !== 'link'; }).slice(0, {{ $maxLive }});
+            tiles.forEach(function (t) { go(t); });
+        });
+    }
+})();
+</script>
+@endsection
+ST_EOF, 'Page: Cameras (live wall, events, list)');
+
+    dah_put('resources/views/security/camera-form.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P10.S9 ID-0034 LOCKED R1: the form for one camera (owners). The saved address is never shown again; leave it empty to keep it. --}}
+<form method="POST" action="{{ route('cameras.save') }}" style="margin-top:10px" autocomplete="off">
+    @csrf
+    @if ($c)<input type="hidden" name="id" value="{{ $c->id }}">@endif
+    <div class="field"><label>Name</label><input type="text" name="name" maxlength="80" value="{{ $c ? $c->name : '' }}"></div>
+    <div class="field"><label>Where it is (for example Lobby, Car park)</label><input type="text" name="location" maxlength="80" value="{{ $c ? $c->location : '' }}"></div>
+    <div class="field"><label>Property</label>
+        <select name="property_id">@foreach ($props as $p)<option value="{{ $p->id }}" @selected($c && $c->property_id === $p->id)>{{ $p->name }}</option>@endforeach</select>
+    </div>
+    <div class="field"><label>How it is shown</label>
+        <select name="kind">@foreach ($kinds as $k => $name)<option value="{{ $k }}" @selected($c && $c->kind === $k)>{{ $name }}</option>@endforeach</select>
+    </div>
+    <div class="field"><label>Address (http:// or https://){{ $c ? ' - leave empty to keep the saved one' : '' }}</label><input type="text" name="url" maxlength="500" placeholder="https://camera-converter.example/stream.html?src=lobby" autocomplete="off"></div>
+    <div class="field"><label>Picture refresh in seconds (snapshot type only)</label><input type="number" name="refresh_seconds" min="2" max="60" value="{{ $c ? $c->refresh_seconds : 5 }}"></div>
+    <div class="field"><label class="check"><input type="checkbox" name="enabled" value="1" @checked(! $c || $c->enabled)> Camera is on</label></div>
+    <button class="btn btn-primary" type="submit">Save this camera</button>
+</form>
+ST_EOF, 'Page part: one camera form');
+
+    dah_put('resources/views/kitchen/drive-through.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P10.S9 ID-0042 LOCKED R1: Kitchen > Drive-Through (new car, cars waiting, window, report) --}}
+@extends('layouts.app')
+
+@section('title', 'Drive-Through')
+
+@section('content')
+<style>
+    .dt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-bottom: 18px; }
+    .dt-car { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+    .dt-car.over { border-color: #e5484d; box-shadow: 0 0 0 1px #e5484d inset; }
+    .dt-no { font-size: 22px; font-weight: 700; }
+    .dt-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; }
+    .dt-chip.ready { background: #1f9d55; color: #fff; border-color: #1f9d55; }
+    .dt-clock { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .dt-bars { display: flex; align-items: flex-end; gap: 3px; height: 90px; margin: 8px 0; }
+    .dt-bars div { flex: 1; background: var(--brand); border-radius: 3px 3px 0 0; min-height: 2px; }
+    .dt-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+</style>
+<div class="narrow-wide">
+    <div class="head">
+        <h1>Drive-Through</h1>
+        <a class="btn" href="{{ route('drive_through.board') }}" target="_blank" rel="noopener">Open the Order-ready board</a>
+    </div>
+
+    @if (! $prop)
+        <div class="card"><p style="margin:0">Choose a property in the top bar first. Drive-Through works one property at a time.</p></div>
+    @else
+        @if ($mayWork)
+        <h2>A new car</h2>
+        <form method="POST" action="{{ route('drive_through.open') }}" class="card" style="margin-bottom:18px">
+            @csrf
+            <div class="field"><label for="dt-lane">Lane</label>
+                <select id="dt-lane" name="lane">@for ($i = 1; $i <= $settings['lanes']; $i++)<option value="{{ $i }}" @selected((int) old('lane', 1) === $i)>Lane {{ $i }}</option>@endfor</select>
+            </div>
+            <div class="field"><label for="dt-car">Car (colour and make, optional)</label><input id="dt-car" type="text" name="car" maxlength="60" value="{{ old('car') }}"></div>
+            <div class="field"><label for="dt-plate">Number plate (optional)</label><input id="dt-plate" type="text" name="plate" maxlength="20" value="{{ old('plate') }}"></div>
+            <div class="field"><label for="dt-name">Name (optional)</label><input id="dt-name" type="text" name="customer" maxlength="60" value="{{ old('customer') }}"></div>
+            <button class="btn btn-primary" type="submit">Open the ticket</button>
+        </form>
+        @endif
+
+        <h2>Cars waiting ({{ count($board) }})</h2>
+        <p class="muted" style="margin-top:0">Target: {{ \App\Services\DriveThroughService::clock($settings['target_seconds']) }} minutes from the order to the window. A car over the target is shown in red.</p>
+        @if (count($board))
+            <div class="dt-grid" id="dt-grid">
+                @foreach ($board as $c)
+                    <div class="dt-car {{ $c['over'] ? 'over' : '' }}">
+                        <div class="dt-no">{{ $c['ticket'] }} <span class="muted" style="font-size:14px">Lane {{ $c['lane'] }}</span></div>
+                        <div><span class="dt-chip {{ $c['stage'] === 'ready' ? 'ready' : '' }}">{{ $c['stage_label'] }}</span> <span class="dt-clock" data-wait="{{ $c['wait'] }}">{{ \App\Services\DriveThroughService::clock($c['wait']) }}</span></div>
+                        @if ($c['car'] !== '' || $c['plate'] !== '' || $c['customer'] !== '')<div class="muted">{{ trim($c['car'] . ' ' . $c['plate'] . ' ' . $c['customer']) }}</div>@endif
+                        <div class="dt-row">
+                            <a class="btn" href="{{ route('kitchen.order', ['id' => $c['order_id']]) }}">Open the order</a>
+                            @if ($mayWork)
+                                @if ($c['stage'] === 'ready')
+                                    <form method="POST" action="{{ route('drive_through.hand', $c['id']) }}" class="dt-row" style="margin:0">@csrf
+                                        <select name="method" aria-label="Paid by"><option value="cash">Cash</option><option value="card">Card</option></select>
+                                        <button class="btn btn-primary" type="submit">Hand over and pay</button>
+                                    </form>
+                                @endif
+                                <form method="POST" action="{{ route('drive_through.left', $c['id']) }}" onsubmit="return confirm('Close this car as left?');" style="margin:0">@csrf<button class="btn btn-ghost" type="submit">Car left</button></form>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        @else
+            <div class="card" style="margin-bottom:18px"><p class="muted" style="margin:0">No cars waiting.</p></div>
+        @endif
+
+        <h2>Report</h2>
+        <p>
+            @foreach ([1 => 'Today', 7 => 'Last 7 days', 30 => 'Last 30 days'] as $d => $label)
+                <a class="btn {{ $days === $d ? 'btn-primary' : '' }}" href="{{ route('drive_through', ['days' => $d]) }}">{{ $label }}</a>
+            @endforeach
+        </p>
+        @if ($report)
+            <div class="card" style="margin-bottom:18px">
+                <p style="margin:0"><strong>{{ $report['cars'] }}</strong> cars, <strong>{{ $report['handed'] }}</strong> handed over, <strong>{{ $report['left'] }}</strong> left without an order.</p>
+                <p style="margin:6px 0 0">Average time at the window: <strong>{{ \App\Services\DriveThroughService::clock($report['avg']) }}</strong> (target {{ \App\Services\DriveThroughService::clock($report['target']) }}); <strong>{{ $report['over'] }}</strong> over the target.</p>
+                @if (count($report['lanes']))<p class="muted" style="margin:6px 0 0">@foreach ($report['lanes'] as $ln => $n)Lane {{ $ln }}: {{ $n }} @endforeach</p>@endif
+                @php($maxH = max(1, max($report['hours'])))
+                <div class="dt-bars" aria-label="Cars by hour of the day">@foreach ($report['hours'] as $h => $n)<div title="{{ $h }}:00 - {{ $n }} cars" style="height: {{ (int) round(100 * $n / $maxH) }}%"></div>@endforeach</div>
+                <div class="muted" style="display:flex;justify-content:space-between"><span>00:00</span><span>12:00</span><span>23:00</span> </div>
+                <p class="muted" style="margin:6px 0 0">Hours are in {{ $report['tz'] }}.</p>
+                @if (count($report['slowest']))
+                    <p style="margin:10px 0 2px"><strong>Slowest</strong></p>
+                    @foreach ($report['slowest'] as $s)<div class="muted">{{ $s['ticket'] }} on {{ $s['date'] }}: {{ \App\Services\DriveThroughService::clock($s['seconds']) }}</div>@endforeach
+                @endif
+            </div>
+        @endif
+
+        @if ($mayManage)
+        <h2>Lanes and target time</h2>
+        <form method="POST" action="{{ route('drive_through.settings') }}" class="card" style="margin-bottom:18px">
+            @csrf
+            <div class="field"><label for="dt-lanes">Number of lanes (1 to 3)</label><input id="dt-lanes" type="number" name="lanes" min="1" max="3" value="{{ $settings['lanes'] }}"></div>
+            <div class="field"><label for="dt-target">Target time at the window, in seconds (60 to 1800)</label><input id="dt-target" type="number" name="target_seconds" min="60" max="1800" value="{{ $settings['target_seconds'] }}"></div>
+            <button class="btn btn-primary" type="submit">Save</button>
+        </form>
+        @endif
+    @endif
+</div>
+<script>
+(function () {
+    var clocks = document.querySelectorAll('.dt-clock');
+    var start = Date.now();
+    function fmt(s) { return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+    setInterval(function () {
+        var add = Math.floor((Date.now() - start) / 1000);
+        clocks.forEach(function (c) { c.textContent = fmt(parseInt(c.getAttribute('data-wait'), 10) + add); });
+    }, 1000);
+    @if ($prop)
+    setTimeout(function () { if (!document.hidden) { location.reload(); } }, 20000);
+    @endif
+})();
+</script>
+@endsection
+ST_EOF, 'Page: Kitchen > Drive-Through');
+
+    dah_put('resources/views/kitchen/drive-through-board.blade.php', <<<'ST_EOF'
+{{-- Dahiinn P10.S9 ID-0043 LOCKED R1: the Order-ready board (a big screen at the window: ticket numbers that are ready or being made) --}}
+@extends('layouts.app')
+
+@section('title', 'Order ready')
+
+@section('content')
+<style>
+    .dtb { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 700px) { .dtb { grid-template-columns: 1fr; } }
+    .dtb h2 { font-size: 26px; margin: 0 0 8px; }
+    .dtb-col { border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-height: 50vh; background: var(--card); }
+    .dtb-no { display: inline-block; font-size: 44px; font-weight: 800; margin: 6px 10px 6px 0; padding: 4px 16px; border-radius: 12px; border: 2px solid var(--line); }
+    .dtb-ready .dtb-no { background: #1f9d55; color: #fff; border-color: #1f9d55; }
+    .dtb-no.over { border-color: #e5484d; }
+</style>
+<div class="narrow-wide">
+    <div class="head"><h1>Order ready</h1></div>
+    @if (! $prop)
+        <div class="card"><p style="margin:0">Choose a property in the top bar first.</p></div>
+    @else
+        <div class="dtb">
+            <div class="dtb-col"><h2>Being made</h2><div id="dtb-prep" aria-live="polite"></div></div>
+            <div class="dtb-col dtb-ready"><h2>Ready: please drive to the window</h2><div id="dtb-ready" aria-live="polite"></div></div>
+        </div>
+    @endif
+</div>
+<script>
+(function () {
+    var prep = document.getElementById('dtb-prep'), ready = document.getElementById('dtb-ready');
+    if (!prep || !ready) { return; }
+    function fill(box, rows) {
+        box.textContent = '';
+        rows.forEach(function (r) {
+            var s = document.createElement('span');
+            s.className = 'dtb-no' + (r.over ? ' over' : '');
+            s.textContent = r.ticket;
+            box.appendChild(s);
+        });
+    }
+    function load() {
+        if (document.hidden) { return; }
+        fetch('{{ route('drive_through.board_json') }}', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d.ok) { return; }
+                fill(prep, d.rows.filter(function (r) { return r.stage === 'ordering' || r.stage === 'preparing'; }));
+                fill(ready, d.rows.filter(function (r) { return r.stage === 'ready'; }));
+            })
+            .catch(function () {});
+    }
+    load();
+    setInterval(load, 8000);
+})();
+</script>
+@endsection
+ST_EOF, 'Page: Order-ready board');
+
+    dah_ok('12 pages written.');
+}
+
+/* The four Android project files that 9.2 changes (the rest of the project from 9.1 stays as it is). */
+function dah_files_android(): void
+{
+    dah_put('mobile/android/app/src/main/AndroidManifest.xml', <<<'ST_EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <supports-screens
+        android:smallScreens="true"
+        android:normalScreens="true"
+        android:largeScreens="true"
+        android:xlargeScreens="true" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Dahiinn"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <activity
+            android:name=".SetupActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+</manifest>
+ST_EOF, 'Android app project file');
+    dah_put('mobile/android/app/src/main/java/com/dahiinn/hotel/MainActivity.kt', <<<'ST_EOF'
+package com.dahiinn.hotel
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Dialog
+import android.app.DownloadManager
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Message
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.provider.MediaStore
+import android.util.Base64
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.URLUtil
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import java.io.File
+import java.io.FileOutputStream
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var web: WebView
+    private lateinit var swipe: SwipeRefreshLayout
+    private lateinit var bar: ProgressBar
+    private var server = ""
+    private var popup: WebView? = null
+    private var popupDialog: Dialog? = null
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingSave: (() -> Unit)? = null
+
+    private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val cb = fileCallback
+        fileCallback = null
+        cb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
+    }
+
+    private val storagePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val job = pendingSave
+        pendingSave = null
+        if (ok) job?.invoke() else toast(getString(R.string.no_storage))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        server = Prefs.server(this)
+        if (server.isEmpty()) {
+            startActivity(Intent(this, SetupActivity::class.java))
+            finish()
+            return
+        }
+        setContentView(R.layout.activity_main)
+        web = findViewById(R.id.web)
+        swipe = findViewById(R.id.swipe)
+        bar = findViewById(R.id.bar)
+
+        setupWeb(web, false)
+        swipe.setOnRefreshListener { web.reload() }
+        swipe.setOnChildScrollUpCallback(SwipeRefreshLayout.OnChildScrollUpCallback { _, _ -> web.scrollY > 0 })
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (web.canGoBack()) web.goBack() else finish()
+            }
+        })
+
+        if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
+            web.loadUrl("$server/")
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::web.isInitialized) web.saveState(outState)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        CookieManager.getInstance().flush()
+    }
+
+    override fun onDestroy() {
+        closePopup()
+        if (::web.isInitialized) web.destroy()
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ tablets (9.2)
+
+    private var manualFull = false
+
+    private fun isTablet(): Boolean = resources.configuration.smallestScreenWidthDp >= 600
+
+    /** Screens that stay on all day (kitchen display, order-ready board, camera wall) keep the tablet awake; the two boards also hide the system bars. */
+    private fun applyPageMode(url: String?) {
+        val path = (if (url == null) "" else Uri.parse(url).path ?: "").trimEnd('/')
+        val boards = path == "/kitchen/display" || path == "/kitchen/drive-through/board"
+        val awake = boards || path == "/security/cameras"
+        if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setImmersive(manualFull || (boards && isTablet()))
+    }
+
+    private fun setImmersive(on: Boolean) {
+        val c = WindowCompat.getInsetsController(window, window.decorView)
+        if (on) {
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            c.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    /** Keyboard shortcuts for tablets with a keyboard: F5 or Ctrl+R reload, Alt+Left and Alt+Right back and forward, Ctrl+P print, F11 full screen, Esc closes the pop-up. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && ::web.isInitialized) {
+            val ctrl = event.isCtrlPressed
+            val alt = event.isAltPressed
+            val key = event.keyCode
+            if (key == KeyEvent.KEYCODE_F5 || (ctrl && key == KeyEvent.KEYCODE_R)) {
+                web.reload()
+                return true
+            }
+            if (alt && key == KeyEvent.KEYCODE_DPAD_LEFT) {
+                if (web.canGoBack()) web.goBack()
+                return true
+            }
+            if (alt && key == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (web.canGoForward()) web.goForward()
+                return true
+            }
+            if (ctrl && key == KeyEvent.KEYCODE_P) {
+                printView(popup ?: web)
+                return true
+            }
+            if (key == KeyEvent.KEYCODE_F11) {
+                manualFull = !manualFull
+                setImmersive(manualFull)
+                return true
+            }
+            if (key == KeyEvent.KEYCODE_ESCAPE && popup != null) {
+                closePopup()
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    // ------------------------------------------------------------------ web view
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupWeb(w: WebView, isPopup: Boolean) {
+        val s = w.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.useWideViewPort = true
+        s.loadWithOverviewMode = true
+        s.setSupportZoom(true)
+        s.builtInZoomControls = true
+        s.displayZoomControls = false
+        s.mediaPlaybackRequiresUserGesture = true
+        s.allowFileAccess = false
+        s.setSupportMultipleWindows(true)
+        s.javaScriptCanOpenWindowsAutomatically = true
+        s.cacheMode = WebSettings.LOAD_DEFAULT
+        s.userAgentString = s.userAgentString + " DahiinnApp/9.2" + (if (isTablet()) " DahiinnTablet" else "")
+
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, false)
+
+        w.addJavascriptInterface(Bridge(w), "Dahiinn")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(w, INJECT, setOf("*"))
+        }
+
+        w.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            when {
+                url.startsWith("blob:") -> w.evaluateJavascript(blobScript(url), null)
+                url.startsWith("data:") -> saveDataUrl(url, URLUtil.guessFileName(url, contentDisposition, mimeType))
+                else -> startDownload(url, userAgent, contentDisposition, mimeType)
+            }
+        }
+
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url
+                val scheme = u.scheme ?: return false
+                if (scheme == "about" || scheme == "blob" || scheme == "data" || scheme == "javascript") return false
+                if (u.toString().startsWith("file:///android_asset/")) return false
+                if ((scheme == "http" || scheme == "https") && sameServer(u)) return false
+                openOutside(u)
+                return true
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (!isPopup) {
+                    swipe.isRefreshing = false
+                    bar.visibility = View.GONE
+                }
+                if (!isPopup) applyPageMode(url)
+                view.evaluateJavascript(INJECT, null)
+                CookieManager.getInstance().flush()
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame && !isPopup) {
+                    swipe.isRefreshing = false
+                    view.loadUrl("file:///android_asset/offline.html")
+                }
+            }
+        }
+
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, newProgress: Int) {
+                if (!isPopup) {
+                    bar.progress = newProgress
+                    bar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+                }
+            }
+
+            override fun onShowFileChooser(
+                view: WebView,
+                callback: ValueCallback<Array<Uri>>,
+                params: FileChooserParams
+            ): Boolean {
+                fileCallback?.onReceiveValue(null)
+                fileCallback = callback
+                try {
+                    chooser.launch(params.createIntent())
+                } catch (e: Exception) {
+                    fileCallback = null
+                    callback.onReceiveValue(null)
+                }
+                return true
+            }
+
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message
+            ): Boolean {
+                val pop = WebView(this@MainActivity)
+                setupWeb(pop, true)
+                showPopup(pop)
+                val transport = resultMsg.obj as WebView.WebViewTransport
+                transport.webView = pop
+                resultMsg.sendToTarget()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                closePopup()
+            }
+        }
+    }
+
+    private fun sameServer(u: Uri): Boolean {
+        val s = Uri.parse(server)
+        return u.host.equals(s.host, true) && u.port == s.port
+    }
+
+    private fun openOutside(u: Uri) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, u))
+        } catch (e: Exception) {
+            toast(getString(R.string.no_app))
+        }
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    // ------------------------------------------------------------------ pop-up window (print preview and similar)
+
+    private fun showPopup(pop: WebView) {
+        closePopup()
+        val d = Dialog(this, android.R.style.Theme_DeviceDefault_Light_NoActionBar)
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        val close = Button(this)
+        close.text = getString(R.string.close)
+        close.setOnClickListener { closePopup() }
+        val print = Button(this)
+        print.text = getString(R.string.print)
+        print.setOnClickListener { printView(pop) }
+        row.addView(close)
+        row.addView(print)
+
+        root.addView(row)
+        root.addView(pop, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        d.setContentView(root)
+        d.setOnDismissListener {
+            pop.stopLoading()
+            pop.destroy()
+            if (popup === pop) {
+                popup = null
+                popupDialog = null
+            }
+        }
+        popup = pop
+        popupDialog = d
+        d.show()
+        if (isTablet()) {
+            val wide = minOf(resources.displayMetrics.widthPixels, (960 * resources.displayMetrics.density).toInt())
+            d.window?.setLayout(wide, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+    }
+
+    private fun closePopup() {
+        popupDialog?.dismiss()
+    }
+
+    private fun printView(v: WebView) {
+        val pm = getSystemService(Context.PRINT_SERVICE) as PrintManager
+        val name = getString(R.string.app_name) + " document"
+        pm.print(name, v.createPrintDocumentAdapter(name), PrintAttributes.Builder().build())
+    }
+
+    // ------------------------------------------------------------------ downloads
+
+    private fun startDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
+        val job: () -> Unit = {
+            try {
+                val name = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                val req = DownloadManager.Request(Uri.parse(url))
+                if (!mimeType.isNullOrEmpty()) req.setMimeType(mimeType)
+                CookieManager.getInstance().getCookie(url)?.let { req.addRequestHeader("Cookie", it) }
+                if (userAgent != null) req.addRequestHeader("User-Agent", userAgent)
+                req.setTitle(name)
+                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+                (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
+                toast(getString(R.string.downloading, name))
+            } catch (e: Exception) {
+                toast(getString(R.string.save_failed))
+            }
+        }
+        runWithStorage(job)
+    }
+
+    private fun runWithStorage(job: () -> Unit) {
+        if (Build.VERSION.SDK_INT < 29 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingSave = job
+            storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            job()
+        }
+    }
+
+    private fun blobScript(url: String): String {
+        val u = url.replace("\\", "\\\\").replace("'", "\\'")
+        return "(function(){var n=window.__dahName||'download';var x=new XMLHttpRequest();" +
+            "x.open('GET','" + u + "',true);x.responseType='blob';" +
+            "x.onload=function(){var r=new FileReader();r.onloadend=function(){Dahiinn.saveBlob(r.result,n);};" +
+            "r.readAsDataURL(x.response);};x.send();})();"
+    }
+
+    private fun saveDataUrl(dataUrl: String, name: String) {
+        val i = dataUrl.indexOf(",")
+        if (i < 0) {
+            toast(getString(R.string.save_failed))
+            return
+        }
+        val head = dataUrl.substring(0, i)
+        val mime = head.removePrefix("data:").substringBefore(";").ifEmpty { "application/octet-stream" }
+        val bytes = try {
+            Base64.decode(dataUrl.substring(i + 1), Base64.DEFAULT)
+        } catch (e: Exception) {
+            toast(getString(R.string.save_failed))
+            return
+        }
+        val clean = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifEmpty { "dahiinn-download" }
+        runWithStorage { writeToDownloads(clean, mime, bytes) }
+    }
+
+    private fun writeToDownloads(name: String, mime: String, bytes: ByteArray) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues()
+                values.put(MediaStore.Downloads.DISPLAY_NAME, name)
+                values.put(MediaStore.Downloads.MIME_TYPE, mime)
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("no uri")
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            } else {
+                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                dir.mkdirs()
+                FileOutputStream(File(dir, name)).use { it.write(bytes) }
+            }
+            toast(getString(R.string.saved_to_downloads, name))
+        } catch (e: Exception) {
+            toast(getString(R.string.save_failed))
+        }
+    }
+
+    // ------------------------------------------------------------------ bridge to the pages
+
+    inner class Bridge(private val view: WebView) {
+        @JavascriptInterface
+        fun print() {
+            runOnUiThread { printView(view) }
+        }
+
+        @JavascriptInterface
+        fun retry() {
+            runOnUiThread { web.loadUrl("$server/") }
+        }
+
+        @JavascriptInterface
+        fun settings() {
+            runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) }
+        }
+
+        @JavascriptInterface
+        fun server(): String = this@MainActivity.server
+
+        @JavascriptInterface
+        fun saveBlob(data: String, name: String) {
+            runOnUiThread { saveDataUrl(data, name) }
+        }
+    }
+
+    companion object {
+        private const val INJECT = "(function(){if(window.__dahInjected){return;}window.__dahInjected=true;" +
+            "window.print=function(){try{Dahiinn.print();}catch(e){}};" +
+            "var oc=HTMLAnchorElement.prototype.click;" +
+            "HTMLAnchorElement.prototype.click=function(){if(this.download){window.__dahName=this.download;}return oc.apply(this,arguments);};" +
+            "document.addEventListener('click',function(e){var a=(e.target&&e.target.closest)?e.target.closest('a[download]'):null;" +
+            "if(a){window.__dahName=a.getAttribute('download');}},true);})();"
+    }
+}
+ST_EOF, 'Android app project file');
+    dah_put('mobile/android/app/src/main/java/com/dahiinn/hotel/SetupActivity.kt', <<<'ST_EOF'
+package com.dahiinn.hotel
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import java.net.HttpURLConnection
+import java.net.URL
+
+class SetupActivity : AppCompatActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_setup)
+
+        val card = findViewById<LinearLayout>(R.id.card)
+        if (resources.configuration.smallestScreenWidthDp >= 600) {
+            val lp = card.layoutParams as FrameLayout.LayoutParams
+            lp.width = (520 * resources.displayMetrics.density).toInt()
+            lp.gravity = Gravity.CENTER
+            card.layoutParams = lp
+        }
+
+        val field = findViewById<EditText>(R.id.server)
+        val save = findViewById<Button>(R.id.save)
+        val status = findViewById<TextView>(R.id.status)
+        field.setText(Prefs.server(this))
+
+        save.setOnClickListener {
+            val address = Prefs.normalize(field.text.toString())
+            if (address == null) {
+                status.text = getString(R.string.setup_bad_address)
+                return@setOnClickListener
+            }
+            save.isEnabled = false
+            status.text = getString(R.string.setup_testing)
+            Thread {
+                var problem: String? = null
+                try {
+                    val c = URL("$address/login").openConnection() as HttpURLConnection
+                    c.connectTimeout = 6000
+                    c.readTimeout = 8000
+                    c.requestMethod = "GET"
+                    c.setRequestProperty("User-Agent", "DahiinnApp/9.2")
+                    val code = c.responseCode
+                    c.disconnect()
+                    if (code >= 500) problem = "HTTP $code"
+                } catch (e: Exception) {
+                    problem = e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")
+                }
+                runOnUiThread {
+                    save.isEnabled = true
+                    if (problem != null) {
+                        status.text = getString(R.string.setup_unreachable, problem)
+                    } else {
+                        Prefs.save(this, address)
+                        startActivity(
+                            Intent(this, MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                        )
+                        finish()
+                    }
+                }
+            }.start()
+        }
+    }
+}
+ST_EOF, 'Android app project file');
+    dah_put('mobile/android/app/build.gradle.kts', <<<'ST_EOF'
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.dahiinn.hotel"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.dahiinn.hotel"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 2
+        versionName = "9.2"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    implementation("androidx.webkit:webkit:1.11.0")
+}
+ST_EOF, 'Android app project file');
+    dah_ok('4 Android project files written (mobile\\android).');
+}
+
+function dah_files_patched(): void
+{
+    /* Adds the draft routes to the routes file that an earlier sub-phase wrote. The addition is made once and is safe to repeat. */
+    $routes = dah_agent_patch(
+        'routes/web.php',
+        "->name('agent.drafts')",
+        "Route::put('/assistant/settings', [\\App\\Http\\Controllers\\AgentController::class, 'saveSettings'])->name('agent.settings.save');",
+        <<<'ST_EOF'
+
+    // Dahiinn Assistant drafts (sub-phase 10.3)
+    Route::get('/assistant/drafts', [\App\Http\Controllers\AgentController::class, 'drafts'])->name('agent.drafts');
+    Route::post('/assistant/drafts/{id}/{decision}', [\App\Http\Controllers\AgentController::class, 'decide'])->where('decision', 'approve|reject')->middleware('throttle:30,1')->name('agent.draft.decide');
+ST_EOF
+    );
+    if ($routes) {
+        dah_ok('The routes file now has the draft routes. A copy of the old one is kept.');
+    } else {
+        dah_warn('The draft routes could not be added (see the note above). Paste this screen to me and I will send a corrected file.');
+    }
+
+    /* Adds the document routes to the routes file that an earlier sub-phase wrote. The addition is made once and is safe to repeat. */
+    $routes = dah_agent_patch(
+        'routes/web.php',
+        "->name('agent.documents')",
+        "->middleware('throttle:30,1')->name('agent.draft.decide');",
+        <<<'ST_EOF'
+
+    // Dahiinn Assistant documents (sub-phase 10.4)
+    Route::get('/assistant/documents', [\App\Http\Controllers\AgentController::class, 'documents'])->name('agent.documents');
+    Route::get('/assistant/documents/{id}', [\App\Http\Controllers\AgentController::class, 'document'])->name('agent.document');
+    Route::put('/assistant/documents/{id}', [\App\Http\Controllers\AgentController::class, 'documentSave'])->name('agent.document.save');
+    Route::delete('/assistant/documents/{id}', [\App\Http\Controllers\AgentController::class, 'documentDelete'])->name('agent.document.delete');
+    Route::get('/assistant/documents/{id}/print', [\App\Http\Controllers\AgentController::class, 'documentPrint'])->name('agent.document.print');
+ST_EOF
+    );
+    if ($routes) {
+        dah_ok('The routes file now has the document routes. A copy of the old one is kept.');
+    } else {
+        dah_warn('The document routes could not be added (see the note above). Paste this screen to me and I will send a corrected file.');
+    }
+
+    /* Adds the phone routes. The staff routes go inside the signed-in group; the two Twilio routes are added at the end of the file. Both are made once and are safe to repeat. */
+    $routes = dah_agent_patch(
+        'routes/web.php',
+        "->name('agent.phone')",
+        "->name('agent.document.print');",
+        <<<'ST_EOF'
+
+    // Dahiinn Assistant phone receptionist, staff pages (sub-phase 10.5)
+    Route::get('/assistant/phone', [\App\Http\Controllers\PhoneController::class, 'index'])->name('agent.phone');
+    Route::post('/assistant/phone/line', [\App\Http\Controllers\PhoneController::class, 'saveLine'])->name('agent.phone.line');
+    Route::delete('/assistant/phone/line/{id}', [\App\Http\Controllers\PhoneController::class, 'deleteLine'])->name('agent.phone.line.delete');
+    Route::post('/assistant/phone/message/{id}/done', [\App\Http\Controllers\PhoneController::class, 'done'])->name('agent.phone.done');
+    Route::get('/assistant/phone/call/{id}', [\App\Http\Controllers\PhoneController::class, 'call'])->name('agent.phone.call');
+    Route::post('/assistant/phone/try', [\App\Http\Controllers\PhoneController::class, 'tryCall'])->middleware('throttle:40,1')->name('agent.phone.try');
+ST_EOF
+    );
+    if ($routes) {
+        dah_ok('The routes file now has the phone pages. A copy of the old one is kept.');
+    } else {
+        dah_warn('The phone page routes could not be added (see the note above). Paste this screen to me and I will send a corrected file.');
+    }
+
+    $path = dah_dir() . DS . 'routes' . DS . 'web.php';
+    $cur = is_file($path) ? (string) file_get_contents($path) : '';
+        $csrfBlock = "\n// The Twilio addresses never carry a CSRF token (their signature is checked instead).\nforeach (['\\Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken', '\\Illuminate\\Foundation\\Http\\Middleware\\PreventRequestForgery', '\\Illuminate\\Foundation\\Http\\Middleware\\VerifyCsrfToken'] as \$dahCsrf) {\n    if (class_exists(\$dahCsrf) && method_exists(\$dahCsrf, 'except')) {\n        \$dahCsrf::except(['twilio/voice', 'twilio/turn']);\n    }\n}\n";
+    if ($cur === '') {
+        dah_warn('routes/web.php was not found, so the Twilio routes could not be added.');
+    } elseif (strpos($cur, "->name('twilio.voice')") !== false) {
+        if (strpos($cur, 'dahCsrf') === false) {
+            dah_backup($path, 'routes/web.php');
+            @file_put_contents($path, rtrim($cur) . "\n" . $csrfBlock);
+            dah_ok('The Twilio routes were already there; the CSRF exemption was added.');
+        } else {
+            dah_ok('The Twilio routes are already in the routes file.');
+        }
+    } else {
+        dah_backup($path, 'routes/web.php');
+        $add = <<<'ST_EOF'
+
+// Dahiinn phone receptionist: Twilio calls these two addresses. No sign-in and no CSRF token; the signature is checked inside (sub-phase 10.5).
+Route::post('/twilio/voice', [\App\Http\Controllers\PhoneWebhookController::class, 'voice'])
+    ->middleware('throttle:120,1')
+    ->withoutMiddleware(array_values(array_filter([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class, \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class], 'class_exists')))
+    ->name('twilio.voice');
+Route::post('/twilio/turn', [\App\Http\Controllers\PhoneWebhookController::class, 'turn'])
+    ->middleware('throttle:120,1')
+    ->withoutMiddleware(array_values(array_filter([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class, \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class], 'class_exists')))
+    ->name('twilio.turn');
+ST_EOF;
+        if (@file_put_contents($path, rtrim($cur) . "\n" . $add . "\n" . $csrfBlock) === false) {
+            dah_fail('Could not write routes/web.php.');
+        }
+        dah_ok('The Twilio routes were added at the end of the routes file.');
+    }
+
+    /* Adds the camera routes: staff routes inside the signed-in group, and the camera event address at the end of the file. Safe to repeat. */
+    $routes = dah_agent_patch(
+        'routes/web.php',
+        "->name('cameras')",
+        "->name('agent.phone.try');",
+        <<<'ST_EOF'
+
+    // Cameras (sub-phase 10.7)
+    Route::get('/security/cameras', [\App\Http\Controllers\CameraController::class, 'index'])->name('cameras');
+    Route::post('/security/cameras', [\App\Http\Controllers\CameraController::class, 'save'])->name('cameras.save');
+    Route::delete('/security/cameras/{id}', [\App\Http\Controllers\CameraController::class, 'delete'])->name('cameras.delete');
+    Route::post('/security/cameras/{id}/token', [\App\Http\Controllers\CameraController::class, 'token'])->name('cameras.token');
+    Route::post('/security/cameras/{id}/live', [\App\Http\Controllers\CameraController::class, 'live'])->middleware('throttle:120,1')->name('cameras.live');
+    Route::get('/security/cameras/event/{id}/snapshot', [\App\Http\Controllers\CameraController::class, 'snapshot'])->name('cameras.snapshot');
+    Route::post('/security/cameras/event/{id}/incident', [\App\Http\Controllers\CameraController::class, 'incident'])->name('cameras.incident');
+ST_EOF
+    );
+    if ($routes) {
+        dah_ok('The routes file now has the camera pages. A copy of the old one is kept.');
+    } else {
+        dah_warn('The camera page routes could not be added (see the note above). Paste this screen to me and I will send a corrected file.');
+    }
+
+    $path = dah_dir() . DS . 'routes' . DS . 'web.php';
+    $cur = is_file($path) ? (string) file_get_contents($path) : '';
+    if ($cur === '') {
+        dah_warn('routes/web.php was not found, so the camera event address could not be added.');
+    } elseif (strpos($cur, "->name('camera.event')") !== false) {
+        dah_ok('The camera event address is already in the routes file.');
+    } else {
+        dah_backup($path, 'routes/web.php');
+        $add = <<<'ST_EOF'
+
+// Cameras and recorders report events here (GET or POST). No sign-in and no CSRF token; the secret token is checked inside (sub-phase 10.7).
+Route::match(['get', 'post'], '/camera/event/{id}', [\App\Http\Controllers\CameraWebhookController::class, 'event'])
+    ->middleware('throttle:120,1')
+    ->withoutMiddleware(array_values(array_filter([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class, \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class, \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class], 'class_exists')))
+    ->name('camera.event');
+foreach (['\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken', '\Illuminate\Foundation\Http\Middleware\PreventRequestForgery', '\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken'] as $dahCamCsrf) {
+    if (class_exists($dahCamCsrf) && method_exists($dahCamCsrf, 'except')) {
+        $dahCamCsrf::except(['camera/event/*']);
+    }
+}
+ST_EOF;
+        if (@file_put_contents($path, rtrim($cur) . "\n" . $add . "\n") === false) {
+            dah_fail('Could not write routes/web.php.');
+        }
+        dah_ok('The camera event address was added at the end of the routes file.');
+    }
+
+    /* Adds Drive-Through to Kitchen: the routes (inside the signed-in group), the sub-feature in the catalogue and its screen in the tile map. Each is added once and is safe to repeat. */
+    $routes = dah_agent_patch(
+        'routes/web.php',
+        "->name('drive_through')",
+        "->name('cameras.incident');",
+        <<<'ST_EOF'
+
+    // Kitchen > Drive-Through (sub-phase 10.8)
+    Route::get('/kitchen/drive-through', [\App\Http\Controllers\DriveThroughController::class, 'index'])->name('drive_through');
+    Route::post('/kitchen/drive-through', [\App\Http\Controllers\DriveThroughController::class, 'open'])->name('drive_through.open');
+    Route::post('/kitchen/drive-through/settings', [\App\Http\Controllers\DriveThroughController::class, 'settings'])->name('drive_through.settings');
+    Route::get('/kitchen/drive-through/board', [\App\Http\Controllers\DriveThroughController::class, 'board'])->name('drive_through.board');
+    Route::get('/kitchen/drive-through/board.json', [\App\Http\Controllers\DriveThroughController::class, 'boardJson'])->name('drive_through.board_json');
+    Route::post('/kitchen/drive-through/{id}/hand-over', [\App\Http\Controllers\DriveThroughController::class, 'hand'])->name('drive_through.hand');
+    Route::post('/kitchen/drive-through/{id}/left', [\App\Http\Controllers\DriveThroughController::class, 'left'])->name('drive_through.left');
+ST_EOF
+    );
+    $cat = dah_agent_patch('app/Support/Modules.php', "'Drive-Through'", "'Take-away & Delivery',", " 'Drive-Through',");
+    $map = dah_agent_patch('app/Support/Modules.php', "'kitchen.drive_through' =>", "'kitchen.take_away_delivery' => 'kitchen.take_away',", "\n        'kitchen.drive_through' => 'drive_through',");
+    if ($routes && $cat && $map) {
+        dah_ok('Kitchen now has the Drive-Through feature, its screen and its routes. Copies of the old files are kept.');
+    } else {
+        dah_warn('Drive-Through could not be fully added to Kitchen (see the notes above). Paste this screen to me and I will send a corrected file.');
+    }
+}
+
+/* Adds text to a file this installer does not own, at a known line of YOUR copy. Returns true when the text is there afterwards. */
+function dah_agent_patch(string $rel, string $marker, string $anchor, string $insert): bool
+{
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    if (!is_file($path)) {
+        dah_warn($rel . ' was not found, so the Assistant could not be added there.');
+        return false;
+    }
+    $cur = (string) file_get_contents($path);
+    if (strpos($cur, $marker) !== false) {
+        return true;
+    }
+    $pos = strpos($cur, $anchor);
+    if ($pos === false) {
+        $pos = strpos(str_replace("\r\n", "\n", $cur), $anchor);
+        if ($pos !== false) {
+            $cur = str_replace("\r\n", "\n", $cur);
+        }
+    }
+    if ($pos === false) {
+        dah_warn($rel . ' looks different from what was expected, so nothing was added there.');
+        return false;
+    }
+    dah_backup($path, $rel);
+    $cut = $pos + strlen($anchor);
+    if (@file_put_contents($path, substr($cur, 0, $cut) . $insert . substr($cur, $cut)) === false) {
+        dah_fail('Could not write ' . $rel . '.');
+    }
+    return true;
+}
+
+/* Adds a link or a section to a file that this installer does not own (the front page), by finding a known line in YOUR copy.
+   If the line is not there, nothing is changed and a note is printed. Running it again does not add it twice. */
+function dah_anchor_patch(string $rel, string $marker, string $anchor, string $insert, bool $before): bool
+{
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    if (!is_file($path)) {
+        dah_warn($rel . ' was not found, so the guide link was not added there.');
+        return false;
+    }
+    $cur = (string) file_get_contents($path);
+    if (strpos($cur, $marker) !== false) {
+        return true;
+    }
+    $pos = strpos($cur, $anchor);
+    if ($pos === false) {
+        dah_warn($rel . ' looks different from what was expected, so the guide link was not added there. Everything else works; the guide is at /guide.');
+        return false;
+    }
+    dah_backup($path, $rel);
+    $cut = $before ? $pos : $pos + strlen($anchor);
+    $new = substr($cur, 0, $cut) . $insert . substr($cur, $cut);
+    if (@file_put_contents($path, $new) === false) {
+        dah_fail('Could not write ' . $rel . '.');
+    }
+    return true;
+}
+
+function dah_files_anchored(): void
+{
+    $nav = dah_anchor_patch(
+        'resources/views/layouts/public.blade.php',
+        "route('public.guide')",
+        "<a href=\"{{ route('public.home') }}#plans\">Plans</a>",
+        "\n        <a href=\"{{ route('public.guide') }}\">Guide</a>",
+        false
+    );
+    $section = <<<'ST_EOF'
+<section id="guide" class="section">
+    <h2>Operating guide and demo downloads</h2>
+    <p>New to Dahiinn? Read the step-by-step guide in plain English, download it as a file, try the demo hotel, or download the demo people (with their roles) and the demo staff register as spreadsheets.</p>
+    <p>
+        <a class="btn btn-primary" href="{{ route('public.guide') }}">Read the operating guide</a>
+        <a class="btn" href="{{ route('public.guide.file') }}">Download the guide</a>
+        @if (app(\App\Services\DemoCloneService::class)->templateAccountId())
+            <a class="btn" href="{{ route('demo') }}">Try the demo hotel</a>
+            <a class="btn" href="{{ route('public.demo.people') }}">Download demo people (CSV)</a>
+            <a class="btn" href="{{ route('public.demo.staff') }}">Download demo staff (CSV)</a>
+        @endif
+    </p>
+</section>
+
+ST_EOF;
+    $home = dah_anchor_patch('resources/views/public/home.blade.php', 'id="guide"', '<section id="plans"', $section, true);
+    if ($nav && $home) {
+        dah_ok('The front page now links to the guide and the downloads.');
+    }
+}
+
+/* ===================== END OF PART 2 of 3 - continue with part 3 ===================== */

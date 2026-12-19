@@ -1,0 +1,469 @@
+
+/* ====================================================================== */
+/* PART 2 of 6 - database migrations (Dahiinn P1.S1)                       */
+/* Tables: users, reference data, tenancy hierarchy, platform tables.      */
+/* Rules applied: UUID ids, money as integer minor units + currency code,  */
+/* audit columns, soft delete, fixed status lists, tenant_id = the         */
+/* hotel_account_id column, property_id where relevant.                    */
+/* ====================================================================== */
+
+/* Removes any other "create users table" migration that the Laravel skeleton may ship with, so only ours remains. */
+function dah_clean_default_user_migrations(): void
+{
+    $folder = dah_dir() . DS . 'database' . DS . 'migrations';
+    if (!is_dir($folder)) {
+        return;
+    }
+    foreach (glob($folder . DS . '*create_users_table.php') ?: [] as $f) {
+        if (basename($f) !== '0001_01_01_000000_create_users_table.php') {
+            @unlink($f);
+            dah_info('Removed duplicate default migration: ' . basename($f));
+        }
+    }
+}
+
+function dah_files_migrations(): void
+{
+    dah_head('Writing database migrations');
+    dah_clean_default_user_migrations();
+
+    /* ---------------------------------------------------------------- */
+    /* 1. users (replaces the Laravel default file of the same name)     */
+    /* ---------------------------------------------------------------- */
+    dah_put('database/migrations/0001_01_01_000000_create_users_table.php', <<<'ST_EOF'
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (!Schema::hasTable('users')) {
+            Schema::create('users', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id')->nullable()->index();   // tenant (null for platform and network users)
+                $t->uuid('partner_network_id')->nullable()->index(); // set for Network Admins
+                $t->uuid('home_property_id')->nullable()->index();
+                $t->string('user_code', 40)->unique();               // the login "User ID"
+                $t->string('name');
+                $t->string('email')->nullable()->unique();
+                $t->string('phone', 40)->nullable()->unique();
+                $t->string('password');
+                $t->string('role_key', 60)->index();                 // e.g. platform_owner, property_gm
+                $t->unsignedSmallInteger('rank')->default(30);       // 100 owner ... 10 guest
+                $t->string('scope', 20)->default('property');        // platform|network|account|properties|property
+                $t->string('status', 20)->default('active');         // active|inactive|suspended|blocked
+                $t->string('status_reason')->nullable();
+                $t->boolean('must_change_password')->default(false);
+                $t->string('locale', 10)->nullable();
+                $t->string('timezone', 64)->nullable();
+                $t->timestamp('email_verified_at')->nullable();
+                $t->timestamp('last_login_at')->nullable();
+                $t->rememberToken();
+                $this->audit($t);
+            });
+        }
+
+        if (!Schema::hasTable('password_reset_tokens')) {
+            Schema::create('password_reset_tokens', function (Blueprint $t) {
+                $t->string('email')->primary();
+                $t->string('token');
+                $t->timestamp('created_at')->nullable();
+            });
+        }
+
+        if (!Schema::hasTable('sessions')) {
+            Schema::create('sessions', function (Blueprint $t) {
+                $t->string('id')->primary();
+                $t->char('user_id', 36)->nullable()->index();
+                $t->string('ip_address', 45)->nullable();
+                $t->text('user_agent')->nullable();
+                $t->longText('payload');
+                $t->integer('last_activity')->index();
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('sessions');
+        Schema::dropIfExists('password_reset_tokens');
+        Schema::dropIfExists('users');
+    }
+
+    private function audit(Blueprint $t): void
+    {
+        $t->uuid('created_by')->nullable();
+        $t->uuid('updated_by')->nullable();
+        $t->timestamps();
+        $t->softDeletes();
+    }
+};
+ST_EOF, 'Migration: users (UUID), password reset tokens, sessions');
+
+    /* ---------------------------------------------------------------- */
+    /* 2. reference tables: languages, countries, timezones, plans       */
+    /* ---------------------------------------------------------------- */
+    dah_put('database/migrations/2026_10_09_100010_create_dahiinn_reference_tables.php', <<<'ST_EOF'
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (!Schema::hasTable('languages')) {
+            Schema::create('languages', function (Blueprint $t) {
+                $t->string('code', 10)->primary();               // e.g. en, ar, ur, pa-Arab
+                $t->string('name');
+                $t->string('native_name');
+                $t->string('direction', 3)->default('ltr');      // ltr|rtl
+                $t->boolean('is_enabled')->default(true);
+                $t->boolean('needs_review')->default(true);      // machine-made seed text, needs human review
+                $t->unsignedSmallInteger('sort_order')->default(0);
+                $t->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('countries')) {
+            Schema::create('countries', function (Blueprint $t) {
+                $t->char('code', 2)->primary();                  // ISO 3166-1 alpha-2
+                $t->string('name');
+                $t->char('currency_code', 3);
+                $t->string('default_timezone', 64);
+                $t->json('timezones')->nullable();
+                $t->json('languages')->nullable();
+                $t->string('phone_prefix', 8)->nullable();
+                $t->string('date_format', 20)->default('d/m/Y');
+                $t->unsignedTinyInteger('week_start')->default(1);   // 0 Sunday ... 6 Saturday
+                $t->json('tax_defaults')->nullable();                // starting points, confirm with a local accountant
+                $t->json('emergency_numbers')->nullable();
+                $t->json('payment_defaults')->nullable();
+                $t->string('einvoice_status', 20)->default('none');  // none|placeholder|clearance|realtime
+                $t->text('einvoice_note')->nullable();
+                $t->boolean('verify_required')->default(true);       // every country pack is "(verify)"
+                $t->date('last_reviewed_on')->nullable();
+                $t->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('timezones')) {
+            Schema::create('timezones', function (Blueprint $t) {
+                $t->string('name', 64)->primary();               // IANA name, e.g. Asia/Karachi
+                $t->string('region', 40)->index();
+                $t->string('label');
+            });
+        }
+
+        if (!Schema::hasTable('plans')) {
+            Schema::create('plans', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->string('code', 40)->unique();
+                $t->string('name');
+                $t->text('description')->nullable();
+                $t->unsignedBigInteger('price_minor')->default(0);   // smallest currency unit
+                $t->char('currency_code', 3)->default('USD');
+                $t->string('billing_period', 10)->default('monthly'); // monthly|yearly
+                $t->unsignedSmallInteger('trial_days')->nullable();   // null = use the platform default (180)
+                $t->unsignedInteger('max_properties')->nullable();    // null = unlimited
+                $t->unsignedInteger('max_rooms')->nullable();
+                $t->unsignedInteger('max_users')->nullable();
+                $t->unsignedInteger('max_channels')->nullable();
+                $t->json('features')->nullable();                     // feature flags per plan
+                $t->unsignedSmallInteger('sort_order')->default(0);
+                $t->boolean('is_active')->default(true);
+                $t->boolean('is_public')->default(true);              // shown on the front page
+                $t->boolean('is_default_value')->default(true);       // "default, owner to confirm"
+                $t->uuid('created_by')->nullable();
+                $t->uuid('updated_by')->nullable();
+                $t->timestamps();
+                $t->softDeletes();
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('plans');
+        Schema::dropIfExists('timezones');
+        Schema::dropIfExists('countries');
+        Schema::dropIfExists('languages');
+    }
+};
+ST_EOF, 'Migration: languages, countries, timezones, plans');
+
+    /* ---------------------------------------------------------------- */
+    /* 3. tenancy hierarchy                                              */
+    /* Platform -> Partner Network -> Hotel Account -> Property ->       */
+    /* Outlet / Department / Store                                       */
+    /* ---------------------------------------------------------------- */
+    dah_put('database/migrations/2026_10_09_100020_create_dahiinn_tenancy_tables.php', <<<'ST_EOF'
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (!Schema::hasTable('partner_networks')) {
+            Schema::create('partner_networks', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->string('code', 40)->unique();
+                $t->string('name');
+                $t->uuid('admin_user_id')->nullable()->index();      // the Network Admin
+                $t->string('status', 20)->default('active');         // active|inactive|suspended|blocked
+                $t->string('status_reason')->nullable();
+                $this->audit($t);
+            });
+        }
+
+        if (!Schema::hasTable('hotel_accounts')) {
+            Schema::create('hotel_accounts', function (Blueprint $t) {
+                $t->uuid('id')->primary();                           // this id is the tenant id everywhere
+                $t->uuid('partner_network_id')->nullable()->index();
+                $t->uuid('plan_id')->nullable()->index();
+                $t->string('name')->unique();                        // a hotel name can be registered only once
+                $t->string('slug', 80)->unique();                    // used in the hotel web address
+                $t->string('account_type', 20)->default('independent'); // independent|chain
+                $t->string('status', 20)->default('active');         // active|inactive|suspended|blocked
+                $t->string('status_reason')->nullable();
+                $t->string('email')->unique();                       // an email can be registered only once
+                $t->string('phone', 40)->nullable();
+                $t->string('owner_name')->nullable();
+                $t->string('tax_number', 60)->nullable();
+                $t->string('licence_number', 60)->nullable();
+                $t->string('verification_status', 20)->default('pending'); // pending|verified|rejected
+                $t->timestamp('verified_at')->nullable();
+                $t->char('country_code', 2)->nullable();
+                $t->char('reporting_currency', 3)->default('USD');
+                $t->string('default_timezone', 64)->default('UTC');
+                $t->string('default_language', 10)->default('en');
+                $t->string('hotel_type_preset', 30)->default('mid_level'); // small|mid_level|resort|luxury|chain
+                $t->timestamp('trial_starts_at')->nullable();
+                $t->timestamp('trial_ends_at')->nullable();
+                $t->string('registered_via', 40)->nullable();        // e.g. dahimail (10% discount rule is a setting)
+                $t->unsignedSmallInteger('discount_percent')->default(0);
+                $t->uuid('referred_by_account_id')->nullable()->index(); // referral link owner (percentage is a setting)
+                $this->audit($t);
+                $t->foreign('partner_network_id')->references('id')->on('partner_networks');
+                $t->foreign('plan_id')->references('id')->on('plans');
+            });
+        }
+
+        if (!Schema::hasTable('regions')) {
+            Schema::create('regions', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id');
+                $t->string('code', 30);
+                $t->string('name');
+                $this->audit($t);
+                $t->unique(['hotel_account_id', 'code']);
+                $t->foreign('hotel_account_id')->references('id')->on('hotel_accounts');
+            });
+        }
+
+        if (!Schema::hasTable('properties')) {
+            Schema::create('properties', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id');
+                $t->uuid('region_id')->nullable()->index();
+                $t->string('code', 30);
+                $t->string('name');
+                $t->string('status', 20)->default('active');         // active|inactive|suspended|blocked
+                $t->string('status_reason')->nullable();
+                $t->char('country_code', 2)->nullable();
+                $t->string('city')->nullable();
+                $t->string('state')->nullable();
+                $t->string('postal_code', 20)->nullable();
+                $t->string('address_line1')->nullable();
+                $t->string('address_line2')->nullable();
+                $t->string('phone', 40)->nullable();
+                $t->string('email')->nullable();
+                $t->char('currency_code', 3)->default('USD');
+                $t->string('timezone', 64)->default('UTC');         // IANA name, per property
+                $t->string('language', 10)->default('en');
+                $t->char('tax_country', 2)->nullable();
+                $t->unsignedTinyInteger('star_rating')->nullable();
+                $t->string('logo_path')->nullable();
+                $t->string('monogram', 4)->nullable();              // shown when there is no logo
+                $t->decimal('latitude', 10, 7)->nullable();
+                $t->decimal('longitude', 10, 7)->nullable();
+                $t->unsignedSmallInteger('declared_rooms')->default(0);
+                $t->timestamp('activated_at')->nullable();
+                $t->timestamp('deactivated_at')->nullable();
+                $this->audit($t);
+                $t->unique(['hotel_account_id', 'code']);
+                $t->index(['hotel_account_id', 'status']);
+                $t->foreign('hotel_account_id')->references('id')->on('hotel_accounts');
+                $t->foreign('region_id')->references('id')->on('regions');
+            });
+        }
+
+        foreach (['outlets' => 'outlet_type', 'departments' => 'department_type', 'stores' => 'store_type'] as $table => $typeColumn) {
+            if (Schema::hasTable($table)) {
+                continue;
+            }
+            Schema::create($table, function (Blueprint $t) use ($typeColumn) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id')->index();
+                $t->uuid('property_id');
+                $t->string('code', 30);
+                $t->string('name');
+                $t->string($typeColumn, 30)->default('other');
+                $t->string('status', 20)->default('active');
+                $this->audit($t);
+                $t->unique(['property_id', 'code']);
+                $t->foreign('property_id')->references('id')->on('properties');
+            });
+        }
+
+        if (!Schema::hasTable('user_property_access')) {
+            Schema::create('user_property_access', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('user_id');
+                $t->uuid('property_id');
+                $t->uuid('granted_by')->nullable();
+                $t->timestamps();
+                $t->unique(['user_id', 'property_id']);
+                $t->foreign('user_id')->references('id')->on('users')->cascadeOnDelete();
+                $t->foreign('property_id')->references('id')->on('properties')->cascadeOnDelete();
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('user_property_access');
+        Schema::dropIfExists('stores');
+        Schema::dropIfExists('departments');
+        Schema::dropIfExists('outlets');
+        Schema::dropIfExists('properties');
+        Schema::dropIfExists('regions');
+        Schema::dropIfExists('hotel_accounts');
+        Schema::dropIfExists('partner_networks');
+    }
+
+    private function audit(Blueprint $t): void
+    {
+        $t->uuid('created_by')->nullable();
+        $t->uuid('updated_by')->nullable();
+        $t->timestamps();
+        $t->softDeletes();
+    }
+};
+ST_EOF, 'Migration: partner networks, hotel accounts, regions, properties, outlets, departments, stores, user property access');
+
+    /* ---------------------------------------------------------------- */
+    /* 4. platform tables: subscriptions, settings, audit log, events    */
+    /* ---------------------------------------------------------------- */
+    dah_put('database/migrations/2026_10_09_100030_create_dahiinn_platform_tables.php', <<<'ST_EOF'
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (!Schema::hasTable('subscriptions')) {
+            Schema::create('subscriptions', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id')->index();
+                $t->uuid('plan_id')->nullable()->index();
+                $t->string('status', 20)->default('trial');           // trial|active|grace|expired|suspended|cancelled
+                $t->timestamp('trial_starts_at')->nullable();
+                $t->timestamp('trial_ends_at')->nullable();
+                $t->timestamp('current_period_start')->nullable();
+                $t->timestamp('current_period_end')->nullable();
+                $t->timestamp('grace_ends_at')->nullable();
+                $t->timestamp('cancelled_at')->nullable();
+                $t->string('billing_period', 10)->default('monthly');
+                $t->unsignedBigInteger('price_minor')->default(0);    // smallest currency unit
+                $t->char('currency_code', 3)->default('USD');
+                $t->uuid('created_by')->nullable();
+                $t->uuid('updated_by')->nullable();
+                $t->timestamps();
+                $t->softDeletes();
+                $t->foreign('hotel_account_id')->references('id')->on('hotel_accounts');
+                $t->foreign('plan_id')->references('id')->on('plans');
+            });
+        }
+
+        if (!Schema::hasTable('settings')) {
+            Schema::create('settings', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->string('scope', 20);                              // platform|account|region|property
+                $t->string('scope_ref', 60);                          // platform | account:<uuid> | region:<uuid> | property:<uuid>
+                $t->uuid('hotel_account_id')->nullable()->index();
+                $t->uuid('region_id')->nullable();
+                $t->uuid('property_id')->nullable()->index();
+                $t->string('setting_key', 120);
+                $t->longText('setting_value')->nullable();            // JSON text
+                $t->boolean('is_locked')->default(false);             // locked by head office
+                $t->date('effective_from')->nullable();
+                $t->date('last_reviewed_on')->nullable();
+                $t->string('note')->nullable();                       // e.g. "default, owner to confirm"
+                $t->uuid('created_by')->nullable();
+                $t->uuid('updated_by')->nullable();
+                $t->timestamps();
+                $t->unique(['scope_ref', 'setting_key']);
+                $t->index('scope');
+            });
+        }
+
+        if (!Schema::hasTable('audit_logs')) {
+            Schema::create('audit_logs', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->uuid('hotel_account_id')->nullable()->index();
+                $t->uuid('property_id')->nullable()->index();
+                $t->uuid('user_id')->nullable()->index();
+                $t->string('action', 80)->index();
+                $t->string('subject_type', 80)->nullable();
+                $t->string('subject_id', 40)->nullable();
+                $t->json('details')->nullable();
+                $t->string('ip_address', 45)->nullable();
+                $t->string('user_agent')->nullable();
+                $t->char('prev_hash', 64)->nullable();                // tamper-evident chain of hashes
+                $t->char('hash', 64);
+                $t->timestamp('created_at')->useCurrent();            // append-only: no updated_at, no soft delete
+            });
+        }
+
+        if (!Schema::hasTable('domain_events')) {
+            Schema::create('domain_events', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->string('event_name', 80)->index();                // e.g. property.added
+                $t->uuid('hotel_account_id')->nullable()->index();
+                $t->uuid('property_id')->nullable()->index();
+                $t->json('payload')->nullable();
+                $t->timestamp('occurred_at')->useCurrent();
+                $t->timestamp('processed_at')->nullable();
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('domain_events');
+        Schema::dropIfExists('audit_logs');
+        Schema::dropIfExists('settings');
+        Schema::dropIfExists('subscriptions');
+    }
+};
+ST_EOF, 'Migration: subscriptions, settings (with locks), audit log (hash chain), domain events');
+
+    dah_ok('4 migration files written.');
+}
+
+/* ===================== END OF PART 2 of 6 - continue with part 3 ===================== */

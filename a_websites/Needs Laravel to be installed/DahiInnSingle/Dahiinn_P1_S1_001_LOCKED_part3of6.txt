@@ -1,0 +1,1499 @@
+
+/* ====================================================================== */
+/* PART 3 of 6 - core code (Dahiinn P1.S1)                                 */
+/* config, TenantContext, tenant scopes, models, services, middleware,     */
+/* bootstrap/app.php, AppServiceProvider.                                  */
+/* ====================================================================== */
+
+function dah_files_core(): void
+{
+    dah_head('Writing core code (tenancy, models, services, middleware)');
+
+    /* ---------------------------------------------------------------- */
+    /* Config: every number is a DEFAULT, owner to confirm. The platform */
+    /* console stores the real values in the settings table.             */
+    /* ---------------------------------------------------------------- */
+    dah_put('config/dahiinn.php', <<<'ST_EOF'
+<?php
+
+/*
+ | Dahiinn defaults. Every value here is "default, owner to confirm".
+ | The real values live in the `settings` table (platform scope) and can be edited by the Platform Owner.
+ | This file is only the fallback when no setting row exists.
+ */
+return [
+    'product' => 'Dahiinn',
+    'version' => '1.1',
+
+    'defaults' => [
+        'trial.days' => 180,                       // trial length from the registration date
+        'referral.percent' => 20,                  // % of the referred hotel's paid subscription, to the referrer
+        'network.earning_percent' => 1,            // % earned by a Network Admin on his network's hotels
+        'registration.discount_domain' => 'dahimail.com', // e-mail domain that gets the discount ("DahiMail")
+        'registration.discount_percent' => 10,
+        'subscription.grace_days' => 7,
+        'plans.public_count' => 4,
+        'hotel.url_pattern' => '{slug}.dahiinn.com',
+        'hotel.local_url_pattern' => '/h/{slug}',  // used on a laptop until a real domain exists
+    ],
+
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY', ''),
+        'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
+    ],
+];
+ST_EOF, 'Config: default numbers (trial days, referral %, discount, grace days)');
+
+    /* ---------------------------------------------------------------- */
+    /* Providers and bootstrap                                           */
+    /* ---------------------------------------------------------------- */
+    dah_put('app/Providers/AppServiceProvider.php', <<<'ST_EOF'
+<?php
+
+namespace App\Providers;
+
+use App\Support\TenantContext;
+use Illuminate\Support\ServiceProvider;
+
+class AppServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        // One request-scoped tenant context, shared by scopes, middleware, services and views.
+        $this->app->singleton(TenantContext::class, fn () => new TenantContext());
+    }
+
+    public function boot(): void
+    {
+        //
+    }
+}
+ST_EOF, 'Provider: registers the TenantContext singleton');
+
+    dah_put('bootstrap/app.php', <<<'ST_EOF'
+<?php
+
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__ . '/../routes/web.php',
+        commands: __DIR__ . '/../routes/console.php',
+        health: '/up',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            'dahiinn.active' => \App\Http\Middleware\EnsureActiveUser::class,
+            'dahiinn.context' => \App\Http\Middleware\ResolveTenantContext::class,
+            'dahiinn.platform' => \App\Http\Middleware\PlatformOwnerOnly::class,
+        ]);
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        //
+    })->create();
+ST_EOF, 'Bootstrap: registers the Dahiinn middleware aliases');
+
+    /* ---------------------------------------------------------------- */
+    /* TenantContext                                                     */
+    /* ---------------------------------------------------------------- */
+    dah_put('app/Support/TenantContext.php', <<<'ST_EOF'
+<?php
+
+namespace App\Support;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Request-scoped answer to: "which hotel account and which properties may this request see?"
+ *
+ *  - not active + console  : unrestricted (installer, seeders, artisan)
+ *  - not active + web      : fail closed (scopes return nothing)
+ *  - platform owner        : unrestricted, unless "open workspace" is used (then limited to that account)
+ *  - network admin         : no tenant data at all (only hotel_accounts of his network, by the model scope)
+ *  - chain scope           : every property of the account
+ *  - properties scope      : assigned properties only
+ *  - property scope        : the home property only
+ */
+class TenantContext
+{
+    private bool $active = false;
+    private bool $platform = false;
+    private bool $workspace = false;
+    private int $bypass = 0;
+    private ?string $userId = null;
+    private ?string $accountId = null;
+    private ?string $networkId = null;
+    private ?string $propertyId = null;   // null = combined view (all allowed properties)
+    private array $allowed = [];
+
+    public function reset(): void
+    {
+        $this->active = false;
+        $this->platform = false;
+        $this->workspace = false;
+        $this->userId = null;
+        $this->accountId = null;
+        $this->networkId = null;
+        $this->propertyId = null;
+        $this->allowed = [];
+    }
+
+    public function initForUser(User $user, ?string $workspaceAccountId = null, ?string $selectedPropertyId = null): void
+    {
+        $this->reset();
+        $this->active = true;
+        $this->userId = (string) $user->id;
+
+        if ($user->scope === 'platform') {
+            if ($workspaceAccountId !== null && $user->rank >= 90) {
+                $this->workspace = true;
+                $this->accountId = $workspaceAccountId;
+                $this->allowed = $this->allPropertyIds($workspaceAccountId);
+            } else {
+                $this->platform = true;
+            }
+        } elseif ($user->scope === 'network') {
+            $this->networkId = $user->partner_network_id;
+        } elseif (!empty($user->hotel_account_id)) {
+            $this->accountId = (string) $user->hotel_account_id;
+            if ($user->scope === 'account') {
+                $this->allowed = $this->allPropertyIds($this->accountId);
+            } else {
+                $ids = [];
+                if ($user->scope === 'properties') {
+                    $ids = DB::table('user_property_access')->where('user_id', $user->id)->pluck('property_id')->all();
+                }
+                if (!empty($user->home_property_id)) {
+                    $ids[] = $user->home_property_id;
+                }
+                $this->allowed = $this->validPropertyIds($this->accountId, array_values(array_unique($ids)));
+            }
+        }
+
+        $this->propertyId = null;
+        if ($selectedPropertyId !== null && in_array($selectedPropertyId, $this->allowed, true)) {
+            $this->propertyId = $selectedPropertyId;
+        } elseif (count($this->allowed) === 1) {
+            $this->propertyId = $this->allowed[0];
+        }
+    }
+
+    private function allPropertyIds(string $accountId): array
+    {
+        return DB::table('properties')
+            ->where('hotel_account_id', $accountId)
+            ->whereNull('deleted_at')
+            ->pluck('id')->all();
+    }
+
+    private function validPropertyIds(string $accountId, array $ids): array
+    {
+        if (!$ids) {
+            return [];
+        }
+        return DB::table('properties')
+            ->where('hotel_account_id', $accountId)
+            ->whereNull('deleted_at')
+            ->whereIn('id', $ids)
+            ->pluck('id')->all();
+    }
+
+    /** Property switcher. Returns false when the property is not allowed (nothing changes). */
+    public function switchProperty(?string $propertyId): bool
+    {
+        if ($propertyId === null || $propertyId === '' || $propertyId === 'all') {
+            if (count($this->allowed) === 1) {
+                $this->propertyId = $this->allowed[0];
+                return true;
+            }
+            $this->propertyId = null;
+            return true;
+        }
+        if (!in_array($propertyId, $this->allowed, true)) {
+            return false;
+        }
+        $this->propertyId = $propertyId;
+        return true;
+    }
+
+    /** Run code with the scopes switched off (system jobs only). Always restores the state. */
+    public function runUnrestricted(callable $fn)
+    {
+        $this->bypass++;
+        try {
+            return $fn();
+        } finally {
+            $this->bypass--;
+        }
+    }
+
+    /**
+     * Run code with the combined view (every property this user may see), whatever the property switcher shows.
+     * Used by management screens (Chain & Properties) and by the switcher list itself. Never widens access:
+     * the allowed list is unchanged. Always restores the chosen property.
+     */
+    public function runCombined(callable $fn)
+    {
+        $saved = $this->propertyId;
+        $this->propertyId = null;
+        try {
+            return $fn();
+        } finally {
+            $this->propertyId = $saved;
+        }
+    }
+
+    public function isActive(): bool
+    {
+        return $this->active;
+    }
+
+    public function isPlatform(): bool
+    {
+        return $this->platform;
+    }
+
+    public function isWorkspace(): bool
+    {
+        return $this->workspace;
+    }
+
+    public function userId(): ?string
+    {
+        return $this->userId;
+    }
+
+    public function accountId(): ?string
+    {
+        return $this->accountId;
+    }
+
+    public function networkId(): ?string
+    {
+        return $this->networkId;
+    }
+
+    /** The selected property, or null in the combined ("All properties") view. */
+    public function propertyId(): ?string
+    {
+        return $this->propertyId;
+    }
+
+    public function isCombined(): bool
+    {
+        return $this->propertyId === null;
+    }
+
+    public function allowedPropertyIds(): array
+    {
+        return $this->allowed;
+    }
+
+    /** Property ids a query may touch right now (selected one, or all allowed in the combined view). */
+    public function scopedPropertyIds(): array
+    {
+        return $this->propertyId !== null ? [$this->propertyId] : $this->allowed;
+    }
+
+    public function isUnrestricted(): bool
+    {
+        if ($this->bypass > 0) {
+            return true;
+        }
+        if (!$this->active) {
+            return app()->runningInConsole();
+        }
+        return $this->platform;
+    }
+
+    public function canAccessProperty(?string $propertyId): bool
+    {
+        if ($this->isUnrestricted()) {
+            return true;
+        }
+        return $propertyId !== null && in_array($propertyId, $this->allowed, true);
+    }
+
+    public function describe(): array
+    {
+        return [
+            'active' => $this->active,
+            'platform' => $this->platform,
+            'workspace' => $this->workspace,
+            'account' => $this->accountId,
+            'network' => $this->networkId,
+            'property' => $this->propertyId,
+            'allowed' => $this->allowed,
+        ];
+    }
+}
+ST_EOF, 'TenantContext: current account, property or "all", allowed property ids');
+
+    /* ---------------------------------------------------------------- */
+    /* Scope traits                                                      */
+    /* ---------------------------------------------------------------- */
+    dah_put('app/Models/Concerns/BelongsToTenant.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models\Concerns;
+
+use App\Support\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
+
+/** Rows that carry hotel_account_id (the tenant id). Fail-closed outside a tenant. */
+trait BelongsToTenant
+{
+    public static function bootBelongsToTenant(): void
+    {
+        static::addGlobalScope('dahiinn_tenant', function (Builder $q) {
+            $ctx = app(TenantContext::class);
+            if ($ctx->isUnrestricted()) {
+                return;
+            }
+            if ($ctx->accountId() === null) {
+                $q->whereRaw('1 = 0');
+                return;
+            }
+            $q->where($q->getModel()->qualifyColumn('hotel_account_id'), $ctx->accountId());
+        });
+
+        static::creating(function ($model) {
+            $ctx = app(TenantContext::class);
+            if (empty($model->hotel_account_id) && $ctx->accountId() !== null) {
+                $model->hotel_account_id = $ctx->accountId();
+            }
+            if (!$ctx->isUnrestricted() && (string) $model->hotel_account_id !== (string) $ctx->accountId()) {
+                throw new AuthorizationException('Writing into another hotel account is blocked.');
+            }
+        });
+
+        // An existing record can never be moved to another hotel account (only system code may do that).
+        static::updating(function ($model) {
+            $ctx = app(TenantContext::class);
+            if (!$ctx->isUnrestricted() && $model->isDirty('hotel_account_id')) {
+                throw new AuthorizationException('Moving a record to another hotel account is blocked.');
+            }
+        });
+    }
+}
+ST_EOF, 'Trait: tenant (hotel account) global scope');
+
+    dah_put('app/Models/Concerns/BelongsToProperty.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models\Concerns;
+
+use App\Support\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
+
+/** Rows that carry property_id. A property_id of NULL means a chain-wide row (visible inside the tenant). */
+trait BelongsToProperty
+{
+    public static function bootBelongsToProperty(): void
+    {
+        static::addGlobalScope('dahiinn_property', function (Builder $q) {
+            $ctx = app(TenantContext::class);
+            if ($ctx->isUnrestricted()) {
+                return;
+            }
+            if ($ctx->accountId() === null) {
+                $q->whereRaw('1 = 0');
+                return;
+            }
+            $col = $q->getModel()->qualifyColumn('property_id');
+            $ids = $ctx->scopedPropertyIds();
+            $q->where(function (Builder $w) use ($col, $ids) {
+                $w->whereIn($col, $ids)->orWhereNull($col);
+            });
+        });
+
+        static::creating(function ($model) {
+            $ctx = app(TenantContext::class);
+            if (empty($model->property_id) && $ctx->propertyId() !== null) {
+                $model->property_id = $ctx->propertyId();
+            }
+            if (!empty($model->property_id) && !$ctx->canAccessProperty((string) $model->property_id)) {
+                throw new AuthorizationException('Writing into a property you cannot access is blocked.');
+            }
+        });
+
+        // Moving an existing record to a property the user cannot access is blocked as well.
+        static::updating(function ($model) {
+            $ctx = app(TenantContext::class);
+            if ($ctx->isUnrestricted() || !$model->isDirty('property_id')) {
+                return;
+            }
+            $new = $model->property_id;
+            if (!empty($new) && !$ctx->canAccessProperty((string) $new)) {
+                throw new AuthorizationException('Moving a record into a property you cannot access is blocked.');
+            }
+        });
+    }
+}
+ST_EOF, 'Trait: property global scope');
+
+    dah_put('app/Models/Concerns/IsTenantRoot.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models\Concerns;
+
+use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
+
+/** For hotel_accounts: the tenant IS the row. A network admin sees only the accounts of his network. */
+trait IsTenantRoot
+{
+    public static function bootIsTenantRoot(): void
+    {
+        static::addGlobalScope('dahiinn_tenant_root', function (Builder $q) {
+            $ctx = app(TenantContext::class);
+            if ($ctx->isUnrestricted()) {
+                return;
+            }
+            $m = $q->getModel();
+            if ($ctx->accountId() !== null) {
+                $q->where($m->qualifyColumn('id'), $ctx->accountId());
+            } elseif ($ctx->networkId() !== null) {
+                $q->where($m->qualifyColumn('partner_network_id'), $ctx->networkId());
+            } else {
+                $q->whereRaw('1 = 0');
+            }
+        });
+    }
+}
+ST_EOF, 'Trait: scope for hotel_accounts');
+
+    dah_put('app/Models/Concerns/IsPropertyRoot.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models\Concerns;
+
+use App\Support\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
+
+/** For properties: the property IS the row. Limited to the allowed (or selected) property ids. */
+trait IsPropertyRoot
+{
+    public static function bootIsPropertyRoot(): void
+    {
+        static::addGlobalScope('dahiinn_property_root', function (Builder $q) {
+            $ctx = app(TenantContext::class);
+            if ($ctx->isUnrestricted()) {
+                return;
+            }
+            if ($ctx->accountId() === null) {
+                $q->whereRaw('1 = 0');
+                return;
+            }
+            $m = $q->getModel();
+            $q->where($m->qualifyColumn('hotel_account_id'), $ctx->accountId())
+                ->whereIn($m->qualifyColumn('id'), $ctx->scopedPropertyIds());
+        });
+
+        static::creating(function ($model) {
+            $ctx = app(TenantContext::class);
+            if (empty($model->hotel_account_id) && $ctx->accountId() !== null) {
+                $model->hotel_account_id = $ctx->accountId();
+            }
+            if (!$ctx->isUnrestricted() && (string) $model->hotel_account_id !== (string) $ctx->accountId()) {
+                throw new AuthorizationException('Adding a property to another hotel account is blocked.');
+            }
+        });
+    }
+}
+ST_EOF, 'Trait: scope for properties');
+
+    /* ---------------------------------------------------------------- */
+    /* Models                                                            */
+    /* ---------------------------------------------------------------- */
+    dah_put('app/Models/DahiinnModel.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Auth;
+
+/** Base class: UUID id, soft delete, created_by / updated_by filled automatically. */
+abstract class DahiinnModel extends Model
+{
+    use HasUuids, SoftDeletes;
+
+    protected $guarded = ['id'];
+
+    protected static function booted(): void
+    {
+        static::creating(function ($m) {
+            if (Auth::check()) {
+                if (empty($m->created_by)) {
+                    $m->created_by = Auth::id();
+                }
+                $m->updated_by = Auth::id();
+            }
+        });
+        static::updating(function ($m) {
+            if (Auth::check()) {
+                $m->updated_by = Auth::id();
+            }
+        });
+    }
+}
+ST_EOF, 'Base model for all Dahiinn tables');
+
+    dah_put('app/Models/User.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Facades\Auth;
+
+class User extends Authenticatable
+{
+    use HasUuids, SoftDeletes;
+
+    protected $guarded = ['id'];
+
+    protected $hidden = ['password', 'remember_token'];
+
+    protected function casts(): array
+    {
+        return [
+            'password' => 'hashed',
+            'rank' => 'integer',
+            'must_change_password' => 'boolean',
+            'last_login_at' => 'datetime',
+            'email_verified_at' => 'datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function ($m) {
+            if (Auth::check() && empty($m->created_by)) {
+                $m->created_by = Auth::id();
+            }
+        });
+        static::updating(function ($m) {
+            if (Auth::check()) {
+                $m->updated_by = Auth::id();
+            }
+        });
+    }
+
+    public function isPlatformOwner(): bool
+    {
+        return $this->scope === 'platform' && $this->rank >= 90;
+    }
+
+    public function isOriginalOwner(): bool
+    {
+        return $this->scope === 'platform' && $this->rank >= 100;
+    }
+
+    public function outranks(User $other): bool
+    {
+        return $this->rank > $other->rank;
+    }
+
+    public function account()
+    {
+        return $this->belongsTo(HotelAccount::class, 'hotel_account_id')->withoutGlobalScopes();
+    }
+}
+ST_EOF, 'Model: User (login by User ID, rank, scope, status)');
+
+    dah_put('app/Models/Language.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Language extends Model
+{
+    protected $primaryKey = 'code';
+    public $incrementing = false;
+    protected $keyType = 'string';
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return ['is_enabled' => 'boolean', 'needs_review' => 'boolean'];
+    }
+}
+ST_EOF, 'Model: Language (30 seeded)');
+
+    dah_put('app/Models/Country.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Country extends Model
+{
+    protected $primaryKey = 'code';
+    public $incrementing = false;
+    protected $keyType = 'string';
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return [
+            'timezones' => 'array',
+            'languages' => 'array',
+            'tax_defaults' => 'array',
+            'emergency_numbers' => 'array',
+            'payment_defaults' => 'array',
+            'verify_required' => 'boolean',
+            'last_reviewed_on' => 'date',
+        ];
+    }
+}
+ST_EOF, 'Model: Country (currency, time zones, tax starting points)');
+
+    dah_put('app/Models/Plan.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+class Plan extends DahiinnModel
+{
+    protected function casts(): array
+    {
+        return [
+            'features' => 'array',
+            'is_active' => 'boolean',
+            'is_public' => 'boolean',
+            'is_default_value' => 'boolean',
+            'price_minor' => 'integer',
+        ];
+    }
+}
+ST_EOF, 'Model: Plan (editable by the Platform Owner)');
+
+    dah_put('app/Models/PartnerNetwork.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
+
+class PartnerNetwork extends DahiinnModel
+{
+    protected static function booted(): void
+    {
+        parent::booted();
+
+        // A network admin sees only his own network. Other tenant users see no networks at all.
+        static::addGlobalScope('dahiinn_network', function (Builder $q) {
+            $ctx = app(TenantContext::class);
+            if ($ctx->isUnrestricted()) {
+                return;
+            }
+            if ($ctx->networkId() !== null) {
+                $q->where($q->getModel()->qualifyColumn('id'), $ctx->networkId());
+            } else {
+                $q->whereRaw('1 = 0');
+            }
+        });
+    }
+
+    public function hotels()
+    {
+        return $this->hasMany(HotelAccount::class, 'partner_network_id');
+    }
+}
+ST_EOF, 'Model: PartnerNetwork');
+
+    dah_put('app/Models/HotelAccount.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\IsTenantRoot;
+
+class HotelAccount extends DahiinnModel
+{
+    use IsTenantRoot;
+
+    protected function casts(): array
+    {
+        return [
+            'verified_at' => 'datetime',
+            'trial_starts_at' => 'datetime',
+            'trial_ends_at' => 'datetime',
+            'discount_percent' => 'integer',
+        ];
+    }
+
+    public function network()
+    {
+        return $this->belongsTo(PartnerNetwork::class, 'partner_network_id')->withoutGlobalScopes();
+    }
+
+    public function plan()
+    {
+        return $this->belongsTo(Plan::class, 'plan_id');
+    }
+
+    public function properties()
+    {
+        return $this->hasMany(Property::class, 'hotel_account_id');
+    }
+
+    public function regions()
+    {
+        return $this->hasMany(Region::class, 'hotel_account_id');
+    }
+
+    public function subscriptions()
+    {
+        return $this->hasMany(Subscription::class, 'hotel_account_id');
+    }
+}
+ST_EOF, 'Model: HotelAccount (the tenant; independent hotel or chain)');
+
+    dah_put('app/Models/Region.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToTenant;
+
+class Region extends DahiinnModel
+{
+    use BelongsToTenant;
+
+    public function properties()
+    {
+        return $this->hasMany(Property::class, 'region_id');
+    }
+}
+ST_EOF, 'Model: Region / cluster');
+
+    dah_put('app/Models/Property.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\IsPropertyRoot;
+
+class Property extends DahiinnModel
+{
+    use IsPropertyRoot;
+
+    protected function casts(): array
+    {
+        return [
+            'activated_at' => 'datetime',
+            'deactivated_at' => 'datetime',
+            'declared_rooms' => 'integer',
+        ];
+    }
+
+    public function account()
+    {
+        return $this->belongsTo(HotelAccount::class, 'hotel_account_id')->withoutGlobalScopes();
+    }
+
+    public function region()
+    {
+        return $this->belongsTo(Region::class, 'region_id')->withoutGlobalScopes();
+    }
+
+    public function outlets()
+    {
+        return $this->hasMany(Outlet::class, 'property_id');
+    }
+
+    public function departments()
+    {
+        return $this->hasMany(Department::class, 'property_id');
+    }
+
+    public function stores()
+    {
+        return $this->hasMany(Store::class, 'property_id');
+    }
+
+    /** One line address for printed documents (standing rule: documents show the property address). */
+    public function fullAddress(): string
+    {
+        return implode(', ', array_filter([
+            $this->address_line1, $this->address_line2, $this->city, $this->state, $this->postal_code, $this->country_code,
+        ]));
+    }
+}
+ST_EOF, 'Model: Property (one hotel in one city)');
+
+    foreach (['Outlet' => 'restaurant, spa, banquet and similar outlets', 'Department' => 'departments', 'Store' => 'stores (main, kitchen, housekeeping, minibar)'] as $cls => $what) {
+        dah_put('app/Models/' . $cls . '.php', <<<ST_EOF
+<?php
+
+namespace App\\Models;
+
+use App\\Models\\Concerns\\BelongsToProperty;
+use App\\Models\\Concerns\\BelongsToTenant;
+
+class $cls extends DahiinnModel
+{
+    use BelongsToTenant, BelongsToProperty;
+
+    public function property()
+    {
+        return \$this->belongsTo(Property::class, 'property_id')->withoutGlobalScopes();
+    }
+}
+ST_EOF, 'Model: ' . $cls . ' (' . $what . ')');
+    }
+
+    dah_put('app/Models/Subscription.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToTenant;
+
+class Subscription extends DahiinnModel
+{
+    use BelongsToTenant;
+
+    protected function casts(): array
+    {
+        return [
+            'trial_starts_at' => 'datetime',
+            'trial_ends_at' => 'datetime',
+            'current_period_start' => 'datetime',
+            'current_period_end' => 'datetime',
+            'grace_ends_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+            'price_minor' => 'integer',
+        ];
+    }
+
+    public function plan()
+    {
+        return $this->belongsTo(Plan::class, 'plan_id');
+    }
+}
+ST_EOF, 'Model: Subscription');
+
+    dah_put('app/Models/Setting.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+class Setting extends Model
+{
+    use HasUuids;
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'is_locked' => 'boolean',
+            'effective_from' => 'date',
+            'last_reviewed_on' => 'date',
+        ];
+    }
+}
+ST_EOF, 'Model: Setting (platform, account, region, property scopes; locks)');
+
+    dah_put('app/Models/AuditLog.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+/** Append-only. Updates and deletes are refused. */
+class AuditLog extends Model
+{
+    use HasUuids;
+
+    public $timestamps = false;
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return ['details' => 'array'];
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function () {
+            throw new \LogicException('The audit log is append-only: rows cannot be changed.');
+        });
+        static::deleting(function () {
+            throw new \LogicException('The audit log is append-only: rows cannot be deleted.');
+        });
+    }
+}
+ST_EOF, 'Model: AuditLog (append-only, hash chain)');
+
+    dah_put('app/Models/DomainEvent.php', <<<'ST_EOF'
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+class DomainEvent extends Model
+{
+    use HasUuids;
+
+    public $timestamps = false;
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return ['payload' => 'array'];
+    }
+}
+ST_EOF, 'Model: DomainEvent (stored, replayable)');
+
+    /* ---------------------------------------------------------------- */
+    /* Services                                                          */
+    /* ---------------------------------------------------------------- */
+    dah_put('app/Services/AuditService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\AuditLog;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/** Writes the append-only audit log. Every row stores the hash of the row before it (tamper-evident chain). */
+class AuditService
+{
+    public function log(string $action, ?Model $subject = null, array $details = [], ?string $accountId = null, ?string $propertyId = null): AuditLog
+    {
+        return DB::transaction(function () use ($action, $subject, $details, $accountId, $propertyId) {
+            $prev = AuditLog::query()->orderByDesc('id')->lockForUpdate()->first();
+            $id = (string) Str::uuid7();
+            $createdAt = now()->utc()->format('Y-m-d H:i:s');
+
+            $row = [
+                'id' => $id,
+                'hotel_account_id' => $accountId,
+                'property_id' => $propertyId,
+                'user_id' => Auth::id(),
+                'action' => $action,
+                'subject_type' => $subject ? $subject->getTable() : null,
+                'subject_id' => $subject ? (string) $subject->getKey() : null,
+                'details' => $details,
+                'ip_address' => request()?->ip(),
+                'user_agent' => $this->clip((string) request()?->userAgent(), 250),
+                'prev_hash' => $prev?->hash,
+                'created_at' => $createdAt,
+            ];
+            $row['hash'] = $this->hashRow($row);
+
+            return AuditLog::create($row);
+        });
+    }
+
+    public function hashRow(array $r): string
+    {
+        $parts = [
+            $r['prev_hash'] ?? '',
+            $r['id'],
+            $r['hotel_account_id'] ?? '',
+            $r['property_id'] ?? '',
+            $r['user_id'] ?? '',
+            $r['action'],
+            $r['subject_type'] ?? '',
+            $r['subject_id'] ?? '',
+            $this->canonical($r['details'] ?? []),
+            $r['created_at'],
+        ];
+        return hash('sha256', implode('|', $parts));
+    }
+
+    /** Same JSON text no matter how MySQL re-orders keys. */
+    private function canonical($v): string
+    {
+        return json_encode($this->sortKeys($v ?? []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    private function sortKeys($v)
+    {
+        if (!is_array($v)) {
+            return $v;
+        }
+        foreach ($v as $k => $x) {
+            $v[$k] = $this->sortKeys($x);
+        }
+        if (array_keys($v) !== range(0, count($v) - 1)) {
+            ksort($v);
+        }
+        return $v;
+    }
+
+    private function clip(string $s, int $n): string
+    {
+        return mb_substr($s, 0, $n);
+    }
+
+    /** Re-computes the whole chain. Returns [ok, rows checked, id of the first broken row or null]. */
+    public function verifyChain(): array
+    {
+        $prevHash = null;
+        $n = 0;
+        foreach (AuditLog::query()->orderBy('id')->cursor() as $r) {
+            $n++;
+            $data = [
+                'prev_hash' => $r->prev_hash,
+                'id' => $r->id,
+                'hotel_account_id' => $r->hotel_account_id,
+                'property_id' => $r->property_id,
+                'user_id' => $r->user_id,
+                'action' => $r->action,
+                'subject_type' => $r->subject_type,
+                'subject_id' => $r->subject_id,
+                'details' => $r->details,
+                'created_at' => $r->getRawOriginal('created_at'),
+            ];
+            if ($r->prev_hash !== $prevHash || $this->hashRow($data) !== $r->hash) {
+                return [false, $n, $r->id];
+            }
+            $prevHash = $r->hash;
+        }
+        return [true, $n, null];
+    }
+}
+ST_EOF, 'Service: audit log writer and hash-chain verifier');
+
+    dah_put('app/Services/EventService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\DomainEvent;
+
+/** Stores domain events (property.added, hotel.suspended ...). Later phases attach ledger, notification and webhook handlers. */
+class EventService
+{
+    public function record(string $name, array $payload = [], ?string $accountId = null, ?string $propertyId = null): DomainEvent
+    {
+        return DomainEvent::create([
+            'event_name' => $name,
+            'hotel_account_id' => $accountId,
+            'property_id' => $propertyId,
+            'payload' => $payload,
+            'occurred_at' => now()->utc()->format('Y-m-d H:i:s'),
+        ]);
+    }
+}
+ST_EOF, 'Service: domain event store');
+
+    dah_put('app/Services/SettingsResolver.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Setting;
+use RuntimeException;
+
+/**
+ * Settings inheritance: platform -> account (chain) -> region -> property.
+ * A lower level may override a higher one unless the higher level is "locked by head office".
+ * resolve() always says where the value came from.
+ */
+class SettingsResolver
+{
+    private function levels(?string $accountId, ?string $regionId, ?string $propertyId): array
+    {
+        $l = [['platform', 'platform']];
+        if ($accountId) {
+            $l[] = ['account', 'account:' . $accountId];
+        }
+        if ($regionId) {
+            $l[] = ['region', 'region:' . $regionId];
+        }
+        if ($propertyId) {
+            $l[] = ['property', 'property:' . $propertyId];
+        }
+        return $l;
+    }
+
+    /** @return array{value:mixed, source:string, locked:bool} */
+    public function resolve(string $key, ?string $accountId = null, ?string $regionId = null, ?string $propertyId = null): array
+    {
+        $levels = $this->levels($accountId, $regionId, $propertyId);
+        $rows = Setting::query()
+            ->where('setting_key', $key)
+            ->whereIn('scope_ref', array_column($levels, 1))
+            ->get()->keyBy('scope_ref');
+
+        $defaults = config('dahiinn.defaults', []);
+        $value = $defaults[$key] ?? null;
+        $source = 'default';
+        $locked = false;
+
+        foreach ($levels as [$scope, $ref]) {
+            $row = $rows->get($ref);
+            if (!$row) {
+                continue;
+            }
+            if ($locked) {
+                continue; // a higher level is locked: lower overrides are ignored
+            }
+            $value = json_decode((string) $row->setting_value, true);
+            $source = $scope;
+            $locked = (bool) $row->is_locked;
+        }
+        return ['value' => $value, 'source' => $source, 'locked' => $locked];
+    }
+
+    public function get(string $key, $default = null, ?string $accountId = null, ?string $regionId = null, ?string $propertyId = null)
+    {
+        $r = $this->resolve($key, $accountId, $regionId, $propertyId);
+        return $r['source'] === 'default' && $r['value'] === null ? $default : $r['value'];
+    }
+
+    /**
+     * Writes a value at one scope. $ids = ['account' => uuid, 'region' => uuid, 'property' => uuid] as needed.
+     * Refuses to override a value that a higher level has locked.
+     */
+    public function set(string $scope, array $ids, string $key, $value, bool $locked = false, ?string $note = null): Setting
+    {
+        $ref = $scope === 'platform' ? 'platform' : $scope . ':' . ($ids[$scope] ?? '');
+        if ($scope !== 'platform' && empty($ids[$scope])) {
+            throw new RuntimeException('Setting scope "' . $scope . '" needs its id.');
+        }
+
+        $upper = $this->levels($ids['account'] ?? null, $ids['region'] ?? null, $ids['property'] ?? null);
+        foreach ($upper as [$s, $r]) {
+            if ($r === $ref) {
+                break;
+            }
+            $row = Setting::query()->where('scope_ref', $r)->where('setting_key', $key)->first();
+            if ($row && $row->is_locked) {
+                throw new RuntimeException('"' . $key . '" is locked by head office (' . $s . ' level) and cannot be changed here.');
+            }
+        }
+
+        return Setting::updateOrCreate(
+            ['scope_ref' => $ref, 'setting_key' => $key],
+            [
+                'scope' => $scope,
+                'hotel_account_id' => $ids['account'] ?? null,
+                'region_id' => $ids['region'] ?? null,
+                'property_id' => $ids['property'] ?? null,
+                'setting_value' => json_encode($value, JSON_UNESCAPED_UNICODE),
+                'is_locked' => $locked,
+                'last_reviewed_on' => now()->utc()->toDateString(),
+                'note' => $note,
+            ]
+        );
+    }
+}
+ST_EOF, 'Service: settings inheritance with locks and source tracking');
+
+    dah_put('app/Services/StatusService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Property;
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+/**
+ * One place for status actions on users, networks, hotel accounts and properties:
+ * activate, deactivate, suspend, block, remove (soft delete) and restore.
+ * Users: you may only act on people ranked below you, never on yourself.
+ */
+class StatusService
+{
+    public const STATUSES = ['active', 'inactive', 'suspended', 'blocked'];
+    public const ACTIONS = ['activate' => 'active', 'deactivate' => 'inactive', 'suspend' => 'suspended', 'block' => 'blocked'];
+
+    private const PREFIX = ['hotel_accounts' => 'hotel', 'properties' => 'property', 'users' => 'user', 'partner_networks' => 'network'];
+    private const VERB = ['active' => 'activated', 'inactive' => 'deactivated', 'suspended' => 'suspended', 'blocked' => 'blocked'];
+
+    public function __construct(private AuditService $audit, private EventService $events)
+    {
+    }
+
+    private function guardUser(Model $m, ?User $actor): void
+    {
+        if ($m instanceof User && $actor) {
+            if ((string) $actor->id === (string) $m->id) {
+                throw new AuthorizationException('Nobody changes their own status.');
+            }
+            if ($actor->rank <= $m->rank) {
+                throw new AuthorizationException('You can only manage people ranked below you.');
+            }
+        }
+    }
+
+    private function accountIdOf(Model $m): ?string
+    {
+        return $m->getTable() === 'hotel_accounts' ? (string) $m->getKey() : ($m->hotel_account_id ?? null);
+    }
+
+    private function propertyIdOf(Model $m): ?string
+    {
+        return $m instanceof Property ? (string) $m->getKey() : ($m->property_id ?? null);
+    }
+
+    public function change(Model $m, string $status, ?string $reason = null, ?User $actor = null): void
+    {
+        if (!in_array($status, self::STATUSES, true)) {
+            throw new InvalidArgumentException('Unknown status "' . $status . '".');
+        }
+        $this->guardUser($m, $actor);
+
+        $old = $m->status;
+        $m->status = $status;
+        $m->status_reason = $status === 'active' ? null : $reason;
+        if ($m instanceof Property) {
+            if ($status === 'active') {
+                $m->activated_at = now()->utc();
+                $m->deactivated_at = null;
+            } else {
+                $m->deactivated_at = now()->utc();
+            }
+        }
+        $m->save();
+
+        $name = (self::PREFIX[$m->getTable()] ?? $m->getTable()) . '.' . self::VERB[$status];
+        $this->audit->log($name, $m, ['from' => $old, 'to' => $status, 'reason' => $reason], $this->accountIdOf($m), $this->propertyIdOf($m));
+        $this->events->record($name, ['id' => (string) $m->getKey(), 'from' => $old, 'to' => $status], $this->accountIdOf($m), $this->propertyIdOf($m));
+    }
+
+    public function remove(Model $m, ?User $actor = null): void
+    {
+        $this->guardUser($m, $actor);
+        $m->delete();
+        $this->audit->log((self::PREFIX[$m->getTable()] ?? $m->getTable()) . '.removed', $m, [], $this->accountIdOf($m), $this->propertyIdOf($m));
+    }
+
+    public function restore(Model $m, ?User $actor = null): void
+    {
+        $this->guardUser($m, $actor);
+        $m->restore();
+        $this->audit->log((self::PREFIX[$m->getTable()] ?? $m->getTable()) . '.restored', $m, [], $this->accountIdOf($m), $this->propertyIdOf($m));
+    }
+
+    /** Returns a clear reason text when this user may not sign in, or null when everything is fine. Platform users: own status only. */
+    public function loginBlockReason(User $u): ?string
+    {
+        if ($u->status !== 'active') {
+            return 'Your account is ' . $u->status . ($u->status_reason ? ': ' . $u->status_reason : '.');
+        }
+        if ($u->scope === 'platform') {
+            return null;
+        }
+
+        if ($u->scope === 'network' && $u->partner_network_id) {
+            $n = DB::table('partner_networks')->where('id', $u->partner_network_id)->first();
+            if (!$n || $n->deleted_at !== null) {
+                return 'Your partner network was removed.';
+            }
+            if ($n->status !== 'active') {
+                return 'Your partner network is ' . $n->status . ($n->status_reason ? ': ' . $n->status_reason : '.');
+            }
+        }
+
+        if ($u->hotel_account_id) {
+            $a = DB::table('hotel_accounts')->where('id', $u->hotel_account_id)->first();
+            if (!$a || $a->deleted_at !== null) {
+                return 'Your hotel account was removed.';
+            }
+            if ($a->status !== 'active') {
+                return 'Your hotel account is ' . $a->status . ($a->status_reason ? ': ' . $a->status_reason : '.');
+            }
+        }
+
+        if ($u->scope === 'property' && $u->home_property_id) {
+            $p = DB::table('properties')->where('id', $u->home_property_id)->first();
+            if (!$p || $p->deleted_at !== null) {
+                return 'Your property was removed.';
+            }
+            if ($p->status !== 'active') {
+                return 'Your property is ' . $p->status . ($p->status_reason ? ': ' . $p->status_reason : '.');
+            }
+        }
+        return null;
+    }
+}
+ST_EOF, 'Service: status actions (activate, deactivate, suspend, block, remove, restore) with rank rule');
+
+    dah_put('app/Services/PlanLimitService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+
+/** Plan limits for properties, rooms and users. A NULL limit means unlimited. */
+class PlanLimitService
+{
+    public function limits(string $accountId): array
+    {
+        $plan = DB::table('hotel_accounts as a')
+            ->leftJoin('plans as p', 'p.id', '=', 'a.plan_id')
+            ->where('a.id', $accountId)
+            ->first(['p.name', 'p.max_properties', 'p.max_rooms', 'p.max_users']);
+
+        return [
+            'plan' => $plan->name ?? null,
+            'properties' => $plan->max_properties ?? null,
+            'rooms' => $plan->max_rooms ?? null,
+            'users' => $plan->max_users ?? null,
+        ];
+    }
+
+    public function usage(string $accountId): array
+    {
+        return [
+            'properties' => DB::table('properties')->where('hotel_account_id', $accountId)->whereNull('deleted_at')->count(),
+            'rooms' => (int) DB::table('properties')->where('hotel_account_id', $accountId)->whereNull('deleted_at')->sum('declared_rooms'),
+            'users' => DB::table('users')->where('hotel_account_id', $accountId)->whereNull('deleted_at')->count(),
+        ];
+    }
+
+    public function assertCanAddProperty(string $accountId): void
+    {
+        $limit = $this->limits($accountId)['properties'];
+        $used = $this->usage($accountId)['properties'];
+        if ($limit !== null && $used >= (int) $limit) {
+            throw new RuntimeException('Your plan allows ' . $limit . ' propert' . ($limit == 1 ? 'y' : 'ies') . ' and you already have ' . $used . '. Upgrade the plan to add more.');
+        }
+    }
+
+    public function assertCanAddUser(string $accountId): void
+    {
+        $limit = $this->limits($accountId)['users'];
+        $used = $this->usage($accountId)['users'];
+        if ($limit !== null && $used >= (int) $limit) {
+            throw new RuntimeException('Your plan allows ' . $limit . ' users and you already have ' . $used . '. Upgrade the plan to add more.');
+        }
+    }
+}
+ST_EOF, 'Service: plan limits (properties, rooms, users)');
+
+    /* ---------------------------------------------------------------- */
+    /* Middleware                                                        */
+    /* ---------------------------------------------------------------- */
+    dah_put('app/Http/Middleware/EnsureActiveUser.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Services\StatusService;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** Signs the user out at once if the user, the property, the hotel account or the network is no longer active. */
+class EnsureActiveUser
+{
+    public function handle(Request $request, Closure $next)
+    {
+        $user = Auth::user();
+        if ($user) {
+            $reason = app(StatusService::class)->loginBlockReason($user);
+            if ($reason !== null) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+                return redirect()->route('login')->with('login_error', $reason);
+            }
+        }
+        return $next($request);
+    }
+}
+ST_EOF, 'Middleware: sign out users whose account, property or hotel is not active');
+
+    dah_put('app/Http/Middleware/ResolveTenantContext.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Support\TenantContext;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\View;
+
+/**
+ * Builds the TenantContext for every signed-in request from the user, the "open workspace" choice of a platform
+ * owner and the property switcher (all stored in the session, re-validated on every request).
+ */
+class ResolveTenantContext
+{
+    public function handle(Request $request, Closure $next)
+    {
+        $ctx = app(TenantContext::class);
+        $user = Auth::user();
+
+        if ($user) {
+            $workspace = $user->isPlatformOwner() ? $request->session()->get('dahiinn.workspace') : null;
+            $ctx->initForUser($user, $workspace, $request->session()->get('dahiinn.property'));
+            View::share('dahiinn_ctx', $ctx);
+        } else {
+            $ctx->reset();
+        }
+
+        return $next($request);
+    }
+}
+ST_EOF, 'Middleware: builds the tenant context (account, property switcher) per request');
+
+    dah_put('app/Http/Middleware/PlatformOwnerOnly.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** Only the Platform Owner (Original) and Platform Owner (Staff) may open the platform console. */
+class PlatformOwnerOnly
+{
+    public function handle(Request $request, Closure $next)
+    {
+        $user = Auth::user();
+        if (!$user || !$user->isPlatformOwner()) {
+            abort(403, 'This area is for the platform owners only.');
+        }
+        return $next($request);
+    }
+}
+ST_EOF, 'Middleware: platform owner guard');
+
+    dah_ok(count($GLOBALS['DAH']['manifest']) . ' files recorded so far (core code written).');
+}
+
+/* ===================== END OF PART 3 of 6 - continue with part 4 ===================== */

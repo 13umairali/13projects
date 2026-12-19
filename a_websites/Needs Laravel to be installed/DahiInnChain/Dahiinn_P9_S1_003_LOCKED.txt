@@ -1,0 +1,25 @@
+Dahiinn P9.S1 ID-0003 LOCKED R1 - manifest of generated files
+Version 9.1, written (UTC) 2026-11-19 04:17:12
+ID-0001  Dahiinn_P9_S1_001_LOCKED.php  -  the installer itself
+
+ID-0004  mobile/android/app/src/main/AndroidManifest.xml  -  Android app project file
+ID-0005  mobile/android/app/src/main/assets/offline.html  -  Android app project file
+ID-0006  mobile/android/app/src/main/java/com/dahiinn/hotel/MainActivity.kt  -  Android app project file
+ID-0007  mobile/android/app/src/main/java/com/dahiinn/hotel/SetupActivity.kt  -  Android app project file
+ID-0008  mobile/android/app/src/main/java/com/dahiinn/hotel/Prefs.kt  -  Android app project file
+ID-0009  mobile/android/app/src/main/res/layout/activity_main.xml  -  Android app project file
+ID-0010  mobile/android/app/src/main/res/layout/activity_setup.xml  -  Android app project file
+ID-0011  mobile/android/app/src/main/res/values/strings.xml  -  Android app project file
+ID-0012  mobile/android/app/src/main/res/values/colors.xml  -  Android app project file
+ID-0013  mobile/android/app/src/main/res/values/themes.xml  -  Android app project file
+ID-0014  mobile/android/app/src/main/res/drawable/ic_launcher.xml  -  Android app project file
+ID-0015  mobile/android/app/src/main/res/xml/shortcuts.xml  -  Android app project file
+ID-0016  mobile/android/app/build.gradle.kts  -  Android app project file
+ID-0017  mobile/android/settings.gradle.kts  -  Android app project file
+ID-0018  mobile/android/build.gradle.kts  -  Android app project file
+ID-0019  mobile/android/gradle.properties  -  Android app project file
+ID-0020  mobile/android/gradle/wrapper/gradle-wrapper.properties  -  Android app project file
+ID-0021  mobile/android/.gitignore  -  Android app project file
+ID-0022  app/Console/Commands/DahiinnSelftest.php  -  Self-test (9.1 adds group 94)
+
+19 generated files.

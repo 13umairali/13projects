@@ -1,0 +1,15 @@
+Dahiinn P8.S13 ID-0003 LOCKED R1 - manifest of generated files
+Version 8.13, written (UTC) 2026-11-18 07:14:04
+ID-0001  Dahiinn_P8_S13_001_LOCKED.php  -  the installer itself
+
+ID-0004  database/migrations/2026_11_26_100100_create_dahiinn_powerbi_tokens_table.php  -  Table of Power BI keys (powerbi_tokens)
+ID-0005  app/Services/PowerBiService.php  -  Power BI connector service: keys, allowed tables, rows without personal data
+ID-0006  app/Http/Controllers/PowerBiController.php  -  Power BI keys page and the read-only data address
+ID-0007  public/sw.js  -  Service worker: new cache version so the phone gets the new files
+ID-0008  resources/views/powerbi/index.blade.php  -  Power BI connector page: make and revoke keys
+ID-0009  resources/views/powerbi/created.blade.php  -  The new key (shown once), the table addresses and how to use them
+ID-0010  resources/views/layouts/app.blade.php  -  Page layout: Power BI link
+ID-0011  routes/web.php  -  Routes: Power BI page and data address
+ID-0012  app/Console/Commands/DahiinnSelftest.php  -  Self-test (8.13 adds group 91)
+
+9 generated files.

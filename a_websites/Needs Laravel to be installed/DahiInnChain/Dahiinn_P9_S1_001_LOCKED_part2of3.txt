@@ -1,0 +1,73 @@
+/* ====================================================================== */
+/* PART 2 of 3 - pages, routes, front-page links (Dahiinn P9.S1) */
+/* ====================================================================== */
+
+function dah_files_views(): void
+{
+    dah_ok('0 pages written.');
+}
+
+function dah_files_patched(): void
+{
+    dah_ok('0 files updated (copies of the old ones are kept).');
+}
+
+/* Adds a link or a section to a file that this installer does not own (the front page), by finding a known line in YOUR copy.
+   If the line is not there, nothing is changed and a note is printed. Running it again does not add it twice. */
+function dah_anchor_patch(string $rel, string $marker, string $anchor, string $insert, bool $before): bool
+{
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    if (!is_file($path)) {
+        dah_warn($rel . ' was not found, so the guide link was not added there.');
+        return false;
+    }
+    $cur = (string) file_get_contents($path);
+    if (strpos($cur, $marker) !== false) {
+        return true;
+    }
+    $pos = strpos($cur, $anchor);
+    if ($pos === false) {
+        dah_warn($rel . ' looks different from what was expected, so the guide link was not added there. Everything else works; the guide is at /guide.');
+        return false;
+    }
+    dah_backup($path, $rel);
+    $cut = $before ? $pos : $pos + strlen($anchor);
+    $new = substr($cur, 0, $cut) . $insert . substr($cur, $cut);
+    if (@file_put_contents($path, $new) === false) {
+        dah_fail('Could not write ' . $rel . '.');
+    }
+    return true;
+}
+
+function dah_files_anchored(): void
+{
+    $nav = dah_anchor_patch(
+        'resources/views/layouts/public.blade.php',
+        "route('public.guide')",
+        "<a href=\"{{ route('public.home') }}#plans\">Plans</a>",
+        "\n        <a href=\"{{ route('public.guide') }}\">Guide</a>",
+        false
+    );
+    $section = <<<'ST_EOF'
+<section id="guide" class="section">
+    <h2>Operating guide and demo downloads</h2>
+    <p>New to Dahiinn? Read the step-by-step guide in plain English, download it as a file, try the demo hotel, or download the demo people (with their roles) and the demo staff register as spreadsheets.</p>
+    <p>
+        <a class="btn btn-primary" href="{{ route('public.guide') }}">Read the operating guide</a>
+        <a class="btn" href="{{ route('public.guide.file') }}">Download the guide</a>
+        @if (app(\App\Services\DemoCloneService::class)->templateAccountId())
+            <a class="btn" href="{{ route('demo') }}">Try the demo hotel</a>
+            <a class="btn" href="{{ route('public.demo.people') }}">Download demo people (CSV)</a>
+            <a class="btn" href="{{ route('public.demo.staff') }}">Download demo staff (CSV)</a>
+        @endif
+    </p>
+</section>
+
+ST_EOF;
+    $home = dah_anchor_patch('resources/views/public/home.blade.php', 'id="guide"', '<section id="plans"', $section, true);
+    if ($nav && $home) {
+        dah_ok('The front page now links to the guide and the downloads.');
+    }
+}
+
+/* ===================== END OF PART 2 of 3 - continue with part 3 ===================== */

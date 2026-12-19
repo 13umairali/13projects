@@ -1,0 +1,17 @@
+Dahiinn P3.S6 ID-0003 LOCKED R1 - manifest of generated files
+Version 3.6, written (UTC) 2026-11-07 18:24:50
+ID-0001  Dahiinn_P3_S6_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: Halls, Event Packages, Enquiries, Event Bookings, Event Lines, Event Payments
+ID-0005  app/Services/BanquetService.php  -  Service: hall booking rules, event totals, order lines, payments, status, enquiry to booking
+ID-0006  app/Http/Controllers/BanquetController.php  -  Controller: event orders, event billing, lines, payments, status buttons
+ID-0007  app/Http/Controllers/ModuleController.php  -  Controller: module dashboards (Banquets facts)
+ID-0008  resources/views/banquets/orders.blade.php  -  Page: event orders
+ID-0009  resources/views/banquets/billing.blade.php  -  Page: event billing
+ID-0010  resources/views/banquets/_event.blade.php  -  Partial: one event (lines, payments, buttons)
+ID-0011  resources/views/banquets/_enquiry.blade.php  -  Partial: enquiry to booking
+ID-0012  routes/web.php  -  Routes (3.6 adds the Banquets pages)
+ID-0013  app/Support/Modules.php  -  Catalogue (3.6: the six Banquets features are real screens)
+ID-0014  app/Console/Commands/DahiinnSelftest.php  -  Self-test (3.6 adds groups 42 and 43)
+
+11 generated files.

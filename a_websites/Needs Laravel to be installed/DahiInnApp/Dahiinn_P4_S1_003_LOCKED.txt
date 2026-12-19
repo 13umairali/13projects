@@ -1,0 +1,22 @@
+Dahiinn P4.S1 ID-0003 LOCKED R1 - manifest of generated files
+Version 4.1, written (UTC) 2026-11-07 18:34:58
+ID-0001  Dahiinn_P4_S1_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: Chart of Accounts, Journal Vouchers, Voucher Lines, Period Closings
+ID-0005  app/Services/AccountingService.php  -  Service: chart, double-entry posting, receipts, payments, expenses, reversal, ledger, trial balance, period closing
+ID-0006  app/Http/Controllers/AccountingController.php  -  Controller: accounting pages and buttons
+ID-0007  app/Http/Controllers/ModuleController.php  -  Controller: module dashboards (Accounting facts)
+ID-0008  resources/views/accounting/chart.blade.php  -  Page: load the standard chart
+ID-0009  resources/views/accounting/_ledger.blade.php  -  Partial: ledger of one account
+ID-0010  resources/views/accounting/ledger.blade.php  -  Page: ledger
+ID-0011  resources/views/accounting/bank_book.blade.php  -  Page: bank and cash book
+ID-0012  resources/views/accounting/trial_balance.blade.php  -  Page: trial balance
+ID-0013  resources/views/accounting/journal.blade.php  -  Page: new journal voucher
+ID-0014  resources/views/accounting/cash.blade.php  -  Page: receipts, payments and expenses
+ID-0015  resources/views/accounting/period.blade.php  -  Page: period closing
+ID-0016  resources/views/accounting/_voucher.blade.php  -  Partial: one voucher (lines, reverse)
+ID-0017  routes/web.php  -  Routes (4.1 adds the Accounting pages)
+ID-0018  app/Support/Modules.php  -  Catalogue (4.1: nine Accounting features are real screens)
+ID-0019  app/Console/Commands/DahiinnSelftest.php  -  Self-test (4.1 adds groups 44 and 45)
+
+16 generated files.

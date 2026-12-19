@@ -1,0 +1,18 @@
+Dahiinn P4.S2 ID-0003 LOCKED R2 - manifest of generated files
+Version 4.2, written (UTC) 2026-11-08 04:44:23
+ID-0001  Dahiinn_P4_S2_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: Tax Rates and Budgets added to the accounting registers
+ID-0005  app/Services/FinanceReportService.php  -  Service: Profit and Loss, Income and Expenditure, Balance Sheet, Tax, Budgets, Cash Flow
+ID-0006  app/Http/Controllers/AccountingController.php  -  Controller: accounting pages, now with the financial reports
+ID-0007  resources/views/accounting/profit_loss.blade.php  -  Page: Profit and Loss
+ID-0008  resources/views/accounting/income_expenditure.blade.php  -  Page: Income and Expenditure
+ID-0009  resources/views/accounting/balance_sheet.blade.php  -  Page: Balance Sheet
+ID-0010  resources/views/accounting/tax.blade.php  -  Page: Tax report
+ID-0011  resources/views/accounting/budget_report.blade.php  -  Page: budget against actual
+ID-0012  resources/views/accounting/cash_flow.blade.php  -  Page: cash flow (1 year and 3 years)
+ID-0013  routes/web.php  -  Routes (4.2 adds the report pages)
+ID-0014  app/Support/Modules.php  -  Catalogue (4.2: seven more Accounting features are real screens)
+ID-0015  app/Console/Commands/DahiinnSelftest.php  -  Self-test (4.2 adds groups 46 and 47)
+
+12 generated files.

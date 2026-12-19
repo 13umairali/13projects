@@ -1,0 +1,21 @@
+Dahiinn P2.S5 ID-0003 LOCKED R1 - manifest of generated files
+Version 2.5, written (UTC) 2026-11-04 06:36:55
+ID-0001  Dahiinn_P2_S5_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: Guest Folios, Folio Charges, Payments, Deposits, Invoices, Credit Notes
+ID-0005  app/Services/BillingService.php  -  Service: folios, windows, charges, payments, deposits, invoices, credit notes, statements
+ID-0006  app/Services/FrontDeskService.php  -  Service: front desk (check-out waits for a settled folio; night audit posts room charges)
+ID-0007  app/Http/Controllers/BillingController.php  -  Controller: Billing and Folio actions and pages
+ID-0008  app/Http/Controllers/RecordController.php  -  Controller: register pages (show page knows the add and approve permissions)
+ID-0009  app/Http/Controllers/ModuleController.php  -  Controller: module dashboards (Billing facts)
+ID-0010  resources/views/billing/_folio.blade.php  -  Partial: the folio (windows, charges, payments, closing)
+ID-0011  resources/views/billing/_invoice.blade.php  -  Partial: invoice lines and credit notes
+ID-0012  resources/views/billing/_deposit.blade.php  -  Partial: deposit status and buttons
+ID-0013  resources/views/billing/windows.blade.php  -  Page: split windows overview
+ID-0014  resources/views/billing/statements.blade.php  -  Page: corporate and agent statements
+ID-0015  resources/views/reservations/_actions.blade.php  -  Partial: reservation buttons (guest folio, deposit)
+ID-0016  routes/web.php  -  Routes (2.5 adds the Billing pages)
+ID-0017  app/Support/Modules.php  -  Catalogue (2.5: the seven Billing features are real screens)
+ID-0018  app/Console/Commands/DahiinnSelftest.php  -  Self-test (2.5 adds groups 30 and 31)
+
+15 generated files.

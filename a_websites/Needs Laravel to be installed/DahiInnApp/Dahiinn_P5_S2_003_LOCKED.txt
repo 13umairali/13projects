@@ -1,0 +1,22 @@
+Dahiinn P5.S2 ID-0003 LOCKED R1 - manifest of generated files
+Version 5.2, written (UTC) 2026-11-09 10:31:39
+ID-0001  Dahiinn_P5_S2_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: ten HR registers added (attendance, rosters, leave, payroll, payslips, training, participants, appraisal, disciplinary, exit)
+ID-0005  app/Services/HrService.php  -  Service: HR part one (message of program-made records made general)
+ID-0006  app/Services/HrPeopleService.php  -  Service: the rules of attendance, rosters, leave, payroll, training, appraisal, disciplinary and exit
+ID-0007  app/Http/Controllers/HrPeopleController.php  -  Controller: the HR part two buttons, the monthly attendance page and the payslip print
+ID-0008  app/Http/Controllers/ModuleController.php  -  Controller: the HR dashboard shows the new counts
+ID-0009  resources/views/hr/attendance_month.blade.php  -  Page: monthly attendance summary
+ID-0010  resources/views/hr/_leave.blade.php  -  Part of a page: leave buttons and balances
+ID-0011  resources/views/hr/_payroll.blade.php  -  Part of a page: payroll buttons and payslips
+ID-0012  resources/views/hr/_payslip.blade.php  -  Part of a page: payslip, adjustments and print
+ID-0013  resources/views/hr/_training.blade.php  -  Part of a page: training buttons and participants
+ID-0014  resources/views/hr/_appraisal.blade.php  -  Part of a page: appraisal buttons
+ID-0015  resources/views/hr/_discipline.blade.php  -  Part of a page: disciplinary case buttons
+ID-0016  resources/views/hr/_exit.blade.php  -  Part of a page: exit buttons
+ID-0017  routes/web.php  -  Routes (5.2 adds the HR part two buttons and pages)
+ID-0018  app/Support/Modules.php  -  Catalogue (5.2: the last seven HR features are real screens)
+ID-0019  app/Console/Commands/DahiinnSelftest.php  -  Self-test (5.2 adds groups 52 and 53)
+
+16 generated files.

@@ -1,0 +1,17 @@
+Dahiinn P8.S2 ID-0003 LOCKED R1 - manifest of generated files
+Version 8.2, written (UTC) 2026-11-15 09:44:55
+ID-0001  Dahiinn_P8_S2_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Services/DemoHotelData.php  -  Lists: rooms and rents, guests and staff from many countries, menu, halls, events (USD)
+ID-0005  app/Services/DemoHotelService.php  -  Service: builds Meridian Grand Hotel (rooms, guests, stays, meals, bar, bills, banquets, staff, logins)
+ID-0006  app/Console/Commands/DahiinnDemoHotel.php  -  Command: php artisan Dahiinn:demo-hotel
+ID-0007  resources/views/standards/board.blade.php  -  Page: bars and warnings use the theme colours
+ID-0008  resources/views/revenue/forecast.blade.php  -  Page: bars and warnings use the theme colours
+ID-0009  resources/views/chain/dashboard.blade.php  -  Page: bars and warnings use the theme colours
+ID-0010  resources/views/transport/board.blade.php  -  Page: bars and warnings use the theme colours
+ID-0011  resources/views/transport/_driver.blade.php  -  Page: bars and warnings use the theme colours
+ID-0012  resources/views/transport/_vehicle.blade.php  -  Page: bars and warnings use the theme colours
+ID-0013  resources/views/maintenance/_order.blade.php  -  Page: bars and warnings use the theme colours
+ID-0014  app/Console/Commands/DahiinnSelftest.php  -  Self-test (8.2 adds group 80)
+
+11 generated files.

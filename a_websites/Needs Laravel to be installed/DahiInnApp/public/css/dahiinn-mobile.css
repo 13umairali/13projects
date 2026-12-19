@@ -1,0 +1,81 @@
+/* Dahiinn P8.S1 ID-0004 LOCKED R1 */
+/* Dahiinn sub-phase 8.1: phones and tablets. Loaded after the other style sheets; only adds rules. */
+html { -webkit-tap-highlight-color: transparent; }
+body { overscroll-behavior-y: none; }
+img, svg, video { max-width: 100%; }
+
+/* Touch-friendly controls on any touch screen (16px text stops iPhones zooming into fields). */
+@media (pointer: coarse) {
+    .btn, button.toplink, .toplink, .navtoggle { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+    .btn-sm { min-height: 38px; }
+    input[type=text], input[type=email], input[type=password], input[type=number], input[type=search], input[type=date], input[type=time], input[type=tel], input[type=url], select, textarea { min-height: 44px; font-size: 16px; }
+    input[type=checkbox], input[type=radio] { width: 22px; height: 22px; }
+    table.list td a, table.list td button { padding-block: 4px; }
+}
+
+/* Tables that are wider than the screen scroll sideways inside their own box. */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.container { min-width: 0; }
+
+@media (max-width: 899px) {
+    body { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+    .topbar { position: static; flex-wrap: wrap; gap: 6px; padding-top: calc(8px + env(safe-area-inset-top)); }
+    .topbar-left { flex-wrap: wrap; gap: 6px 10px; width: 100%; }
+    .topbar .welcome .muted { display: none; }
+    .topbar .welcome { font-size: .9rem; }
+    .topright { display: none; }
+    .topbar .theme-form, .topbar .bell { display: none; }
+    .pagebar { display: none; }
+    .container { padding-inline: 12px; }
+    h1 { font-size: 1.35rem; }
+    h2 { font-size: 1.15rem; }
+    .card { padding: 12px 14px; }
+    .savebar { position: sticky; bottom: calc(60px + env(safe-area-inset-bottom)); background: var(--bg); padding: 8px 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; }
+    .savebar .btn { flex: 1 1 140px; }
+    #assistant-panel, .assistant-panel { width: calc(100vw - 20px) !important; max-height: 70vh; }
+    .sec-grid, .feature-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 520px) {
+    .sec-grid, .feature-grid { grid-template-columns: 1fr; }
+    .grid { grid-template-columns: 1fr !important; }
+    .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    dl, .kv { word-break: break-word; }
+}
+
+/* Lists with up to seven columns turn into cards on a phone (labels come from the headings). */
+@media (max-width: 640px) {
+    table.list.m-stack, table.list.m-stack tbody, table.list.m-stack tr, table.list.m-stack td { display: block; width: 100%; }
+    table.list.m-stack thead { display: none; }
+    table.list.m-stack { background: transparent; border: 0; }
+    table.list.m-stack tr { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin: 0 0 10px; padding: 6px 12px; }
+    table.list.m-stack td { border-bottom: 1px solid var(--line); padding: 7px 0; display: flex; justify-content: space-between; gap: 12px; text-align: right; }
+    table.list.m-stack td:last-child { border-bottom: 0; }
+    table.list.m-stack td::before { content: attr(data-label); font-size: .78rem; text-transform: uppercase; letter-spacing: .3px; color: var(--muted); text-align: left; flex: 0 0 38%; }
+    table.list.m-stack td:not([data-label])::before, table.list.m-stack td[data-label=""]::before { content: none; }
+    table.list.m-stack td[colspan] { display: block; text-align: left; }
+}
+
+/* Bottom bar and "More" sheet (built by dahiinn-mobile.js). */
+.mbar { display: none; }
+@media (max-width: 899px) {
+    .mbar { display: flex; position: fixed; z-index: 70; inset-inline: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); justify-content: space-around; }
+    .mbar a, .mbar button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: .72rem; font-weight: 600; position: relative; text-decoration: none; border-radius: 10px; cursor: pointer; }
+    .mbar a:active, .mbar button:active { background: var(--bg); }
+    .mbar .mi { font-size: 1.25rem; line-height: 1; }
+    .mbar .mcount { position: absolute; top: 2px; inset-inline-start: 55%; background: var(--danger); color: #fff; border-radius: 9px; font-size: .65rem; padding: 0 5px; min-width: 16px; text-align: center; }
+    .msheet-bg { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, .45); }
+    .msheet { position: fixed; z-index: 90; inset-inline: 0; bottom: 0; background: var(--card); border-radius: 16px 16px 0 0; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 80vh; overflow-y: auto; box-shadow: var(--shadow); }
+    .msheet h3 { margin: 0 0 8px; }
+    .msheet a, .msheet button.mrow { display: flex; width: 100%; align-items: center; min-height: 48px; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
+    .msheet .mnote { font-size: .85rem; color: var(--muted); padding: 8px 4px; }
+    .msheet form { margin: 0; }
+    .msheet[hidden], .msheet-bg[hidden] { display: none; }
+}
+@media (min-width: 900px) { .msheet, .msheet-bg { display: none !important; } }
+
+/* Installed app: fill the whole screen, notch-safe. */
+@media (display-mode: standalone) {
+    body { padding-top: env(safe-area-inset-top); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media print { .mbar, .msheet, .msheet-bg { display: none !important; } body { padding-bottom: 0; } }

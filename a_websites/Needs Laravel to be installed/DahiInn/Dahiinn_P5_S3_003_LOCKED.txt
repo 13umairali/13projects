@@ -1,0 +1,18 @@
+Dahiinn P5.S3 ID-0003 LOCKED R1 - manifest of generated files
+Version 5.3, written (UTC) 2026-11-10 04:13:25
+ID-0001  Dahiinn_P5_S3_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: five Transport registers added (vehicles, drivers, price lists, trips, airport pickups)
+ID-0005  app/Services/TransportService.php  -  Service: the rules of vehicles, drivers, trips, airport pickups and the folio charge
+ID-0006  app/Http/Controllers/TransportController.php  -  Controller: the Transport buttons and the day board
+ID-0007  app/Http/Controllers/ModuleController.php  -  Controller: the Transport dashboard shows real counts
+ID-0008  resources/views/transport/board.blade.php  -  Page: transport day board
+ID-0009  resources/views/transport/_trip.blade.php  -  Part of a page: trip buttons
+ID-0010  resources/views/transport/_pickup.blade.php  -  Part of a page: airport pickup buttons
+ID-0011  resources/views/transport/_vehicle.blade.php  -  Part of a page: vehicle trips and paper warnings
+ID-0012  resources/views/transport/_driver.blade.php  -  Part of a page: driver trips and licence warning
+ID-0013  routes/web.php  -  Routes (5.3 adds the Transport buttons and the day board)
+ID-0014  app/Support/Modules.php  -  Catalogue (5.3: the five Transport features are real screens)
+ID-0015  app/Console/Commands/DahiinnSelftest.php  -  Self-test (5.3 adds groups 54 and 55)
+
+12 generated files.

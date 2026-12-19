@@ -1,0 +1,39 @@
+Dahiinn P10.S8 ID-0003 LOCKED R1 - manifest of generated files
+Version 10.8, written (UTC) 2026-12-05 06:24:17
+ID-0001  Dahiinn_P10_S8_001_LOCKED.php  -  the installer itself
+
+ID-0004  database/migrations/2026_12_04_100300_create_agent_drafts_table.php  -  Table agent_drafts (drafts waiting for approval)
+ID-0005  database/migrations/2026_12_05_100400_create_agent_documents_table.php  -  Table agent_documents (documents the Assistant wrote)
+ID-0006  database/migrations/2026_12_06_100500_create_phone_tables.php  -  Tables for the phone receptionist (lines, calls, turns, messages)
+ID-0007  config/dahiinn_phone.php  -  Config: Twilio settings read from .env
+ID-0008  app/Services/AgentDraftService.php  -  Service: Assistant drafts (prepare, approve, reject; nothing saved before Approve)
+ID-0009  app/Services/AgentDocumentService.php  -  Service: Assistant documents (text only, nothing sent)
+ID-0010  app/Services/PhoneService.php  -  Service: phone receptionist (script, Claude, messages, limits)
+ID-0011  app/Services/AgentService.php  -  Service: Dahiinn Assistant (chat + analysis + drafts + documents, limits, test mode, Claude API)
+ID-0012  app/Http/Controllers/AgentController.php  -  Controller: Dahiinn Assistant (chat, settings, drafts, documents)
+ID-0013  app/Http/Controllers/PhoneController.php  -  Controller: Phone page for staff
+ID-0014  app/Http/Controllers/PhoneWebhookController.php  -  Controller: Twilio webhook (signature checked first)
+ID-0015  database/migrations/2026_12_07_100600_create_camera_tables.php  -  Tables cameras and camera_events
+ID-0016  app/Services/CameraService.php  -  Service: cameras (list, live view, events, incidents, limits)
+ID-0017  app/Http/Controllers/CameraController.php  -  Controller: Cameras page for staff
+ID-0018  app/Http/Controllers/CameraWebhookController.php  -  Controller: camera event address (secret token checked first)
+ID-0019  database/migrations/2026_12_08_100700_create_drive_tables.php  -  Tables drive_tickets and drive_settings
+ID-0020  app/Services/DriveThroughService.php  -  Service: Drive-Through (tickets, stages, window, report)
+ID-0021  app/Http/Controllers/DriveThroughController.php  -  Controller: Drive-Through page, board and window buttons
+ID-0022  app/Console/Commands/DahiinnCameraCheck.php  -  Command: Dahiinn:camera-check
+ID-0023  app/Console/Commands/DahiinnConnectCheck.php  -  Command: Dahiinn:connect-check (Claude key, Twilio keys, public address)
+ID-0024  resources/views/agent/index.blade.php  -  Page: Dahiinn Assistant chat (figures, drafts, documents, Phone link)
+ID-0025  resources/views/agent/drafts.blade.php  -  Page: My drafts
+ID-0026  resources/views/agent/documents.blade.php  -  Page: My documents
+ID-0027  resources/views/agent/document.blade.php  -  Page: one document (edit, copy, print)
+ID-0028  resources/views/agent/print.blade.php  -  Page: a document as a letter sheet (only the letter prints)
+ID-0029  resources/views/agent/phone.blade.php  -  Page: Phone receptionist (messages, try a call, lines, calls)
+ID-0030  resources/views/agent/phone-line.blade.php  -  Page part: one phone line form
+ID-0031  resources/views/agent/phone-call.blade.php  -  Page: what was said on one call
+ID-0032  resources/views/security/cameras.blade.php  -  Page: Cameras (live wall, events, list)
+ID-0033  resources/views/security/camera-form.blade.php  -  Page part: one camera form
+ID-0034  resources/views/kitchen/drive-through.blade.php  -  Page: Kitchen > Drive-Through
+ID-0035  resources/views/kitchen/drive-through-board.blade.php  -  Page: Order-ready board
+ID-0036  app/Console/Commands/DahiinnSelftest.php  -  Self-test (10.8 adds group 102)
+
+33 generated files.

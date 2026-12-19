@@ -1,0 +1,2636 @@
+<?php
+/**
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ * Dahiinn P7.S2 ID-0001 LOCKED R3
+ *
+ * DAHIINN - Hotel Management SaaS
+ * Installer for Phase 7, Sub-phase 7.2 (Revenue Management: Rate Strategy, Restrictions, Forecast, Competitor Rates, Overbooking Rules).
+ * An UPGRADE of sub-phase 7.1. No new database table: the revenue data lives in the normal registers.
+ * Locked file name : Dahiinn_P7_S2_001_LOCKED.php   (assembled from 3 numbered parts)
+ * Revision         : R1
+ *
+ * Run it from the Laragon Terminal, inside C:\\Laragon\\www\\DahiInn :
+ *     php Dahiinn_P7_S2_001_LOCKED.php
+ *
+ * PART MAP (the three parts are joined in order into ONE php file):
+ *   part 1 : header, options, helpers, version markers, file writer (with automatic backup), --check,
+ *            then the code: revenue service, controller, registers, core changes
+ *   part 2 : the pages (Blade views), routes, catalogue
+ *   part 3 : self-test (groups 70 and 71), main program flow, final report
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    echo "Please run this file from a terminal:  php Dahiinn_P7_S2_001_LOCKED.php\n";
+    exit(1);
+}
+
+date_default_timezone_set('UTC');
+
+const DS = DIRECTORY_SEPARATOR;
+const DAH_PRODUCT = 'Dahiinn';
+const DAH_PHASE = 7;
+const DAH_SUB = 2;
+const DAH_VERSION = '7.2';
+const DAH_REVISION = 'R3';
+const DAH_INSTALLER_FILE = 'Dahiinn_P7_S2_001_LOCKED.php';
+const DAH_TAG = 'Dahiinn P7.S2';
+const DAH_MANIFEST_FILE = 'Dahiinn_P7_S2_003_LOCKED.txt';
+
+/* Shared state: options, counter for locked file IDs, list of generated files (for the manifest). */
+$GLOBALS['DAH'] = [
+    'opt' => [],
+    'counter' => 3,      // ID-0001 is this installer, ID-0003 the manifest; generated files start at ID-0004
+    'manifest' => [],
+    'backup' => [],      // files of an earlier sub-phase that were replaced (copied first)
+    'backup_dir' => null,
+];
+
+/* ------------------------------------------------------------------ */
+/* Small output helpers                                                */
+/* ------------------------------------------------------------------ */
+
+function dah_say(string $m = ''): void
+{
+    echo $m . PHP_EOL;
+}
+
+function dah_ok(string $m): void
+{
+    dah_say('  [ OK ] ' . $m);
+}
+
+function dah_warn(string $m): void
+{
+    dah_say('  [WARN] ' . $m);
+}
+
+function dah_info(string $m): void
+{
+    dah_say('         ' . $m);
+}
+
+function dah_head(string $m): void
+{
+    dah_say();
+    dah_say('== ' . $m . ' ==');
+}
+
+function dah_fail(string $m, int $code = 1): never
+{
+    dah_say('  [FAIL] ' . $m);
+    dah_say();
+    dah_say('Nothing was damaged. Fix the point above, then run the same command again');
+    dah_say('(this installer is safe to re-run). If you are stuck, paste this screen to me.');
+    exit($code);
+}
+
+function dah_is_windows(): bool
+{
+    return DIRECTORY_SEPARATOR === '\\';
+}
+
+function dah_opt(string $key)
+{
+    return $GLOBALS['DAH']['opt'][$key] ?? null;
+}
+
+function dah_dir(): string
+{
+    return (string) $GLOBALS['DAH']['opt']['dir'];
+}
+
+function dah_q(string $s): string
+{
+    return '"' . str_replace('"', '\\"', $s) . '"';
+}
+
+function dah_rel(string $base, string $path): string
+{
+    $base = rtrim($base, '\\/') . DS;
+    return (strpos($path, $base) === 0) ? substr($path, strlen($base)) : $path;
+}
+
+
+function dah_usage(): void
+{
+    dah_say('Dahiinn installer - Phase ' . DAH_PHASE . ', Sub-phase ' . DAH_SUB . ' (version ' . DAH_VERSION . ', ' . DAH_REVISION . ')');
+    dah_say();
+    dah_say('Usage:  php ' . DAH_INSTALLER_FILE . ' [options]');
+    dah_say('This installer UPGRADES a project that already runs sub-phase 7.1.');
+    dah_say();
+    dah_say('  --dir=PATH            project folder (default C:\\Laragon\\www\\DahiInn)');
+    dah_say('  --db-name=NAME        database name (default: read from the project .env, else Dahiinn_v1)');
+    dah_say('  --db-host=HOST        MySQL host (default: from .env, else 127.0.0.1)');
+    dah_say('  --db-port=PORT        MySQL port (default: from .env, else 3306)');
+    dah_say('  --db-user=USER        MySQL user (default: from .env, else root)');
+    dah_say('  --db-pass=PASSWORD    MySQL password (default: from .env, else empty)');
+    dah_say('  --random-passwords    random passwords for demo accounts that are created now');
+    dah_say('  --no-demo             do not create missing demo data');
+    dah_say('  --files-only          write the application files only (no database, no migrations)');
+    dah_say('  --check               do not install: run php -l on every generated PHP file, list route names,');
+    dah_say('                        view references and duplicate paths');
+    dah_say('  --help                show this text');
+}
+
+/* Reads KEY=VALUE pairs from the project .env (only what the installer needs). */
+function dah_read_env(string $dir): array
+{
+    $file = $dir . DS . '.env';
+    $out = [];
+    if (!is_file($file)) {
+        return $out;
+    }
+    foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) {
+            continue;
+        }
+        [$k, $v] = explode('=', $line, 2);
+        $v = trim($v);
+        if (strlen($v) >= 2 && ($v[0] === '"' || $v[0] === "'") && substr($v, -1) === $v[0]) {
+            $v = substr($v, 1, -1);
+        }
+        $out[trim($k)] = $v;
+    }
+    return $out;
+}
+
+function dah_parse_args(array $argv): array
+{
+    $defaultDir = dah_is_windows() ? 'C:\\Laragon\\www\\DahiInn' : (getcwd() . DS . 'DahiInn');
+    $o = [
+        'dir' => $defaultDir,
+        'db-name' => '',
+        'db-host' => '',
+        'db-port' => '',
+        'db-user' => '',
+        'db-pass' => null,
+        'random-passwords' => false,
+        'no-demo' => false,
+        'files-only' => false,
+        'check' => false,
+        'help' => false,
+    ];
+
+    $count = count($argv);
+    for ($i = 1; $i < $count; $i++) {
+        $a = (string) $argv[$i];
+        if (strpos($a, '--') !== 0) {
+            dah_fail('Unknown argument "' . $a . '". Options start with two dashes. Run with --help to see them.');
+        }
+        $a = substr($a, 2);
+        $v = null;
+        if (strpos($a, '=') !== false) {
+            [$k, $v] = explode('=', $a, 2);
+        } else {
+            $k = $a;
+        }
+        if (!array_key_exists($k, $o)) {
+            dah_fail('Unknown option --' . $k . '. Run with --help to see the list.');
+        }
+        if (is_bool($o[$k])) {
+            $o[$k] = true;
+        } else {
+            if ($v === null) {
+                $i++;
+                $v = isset($argv[$i]) ? (string) $argv[$i] : '';
+            }
+            $o[$k] = $v;
+        }
+    }
+
+    $dir = (string) $o['dir'];
+    if (dah_is_windows()) {
+        $dir = str_replace('/', '\\', $dir);
+    }
+    $o['dir'] = rtrim($dir, '\\/');
+    if ($o['dir'] === '') {
+        dah_fail('The project folder (--dir) must not be empty.');
+    }
+
+    // Database settings: what you typed wins, then the project .env, then the Laragon defaults.
+    $env = dah_read_env($o['dir']);
+    $o['db-name'] = $o['db-name'] !== '' ? $o['db-name'] : ($env['DB_DATABASE'] ?? 'Dahiinn_v1');
+    $o['db-host'] = $o['db-host'] !== '' ? $o['db-host'] : ($env['DB_HOST'] ?? '127.0.0.1');
+    $o['db-port'] = $o['db-port'] !== '' ? $o['db-port'] : ($env['DB_PORT'] ?? '3306');
+    $o['db-user'] = $o['db-user'] !== '' ? $o['db-user'] : ($env['DB_USERNAME'] ?? 'root');
+    $o['db-pass'] = $o['db-pass'] !== null ? $o['db-pass'] : ($env['DB_PASSWORD'] ?? '');
+    return $o;
+}
+
+/* Stops unless this folder is a Dahiinn project at version 7.1 or newer. */
+function dah_require_project(string $dir): void
+{
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_fail('There is no Laravel project in ' . $dir . '. This installer upgrades sub-phase 7.1: run Dahiinn_P7_S1_001_LOCKED.php first.');
+    }
+    $m = dah_marker_read($dir);
+    $v = $m['version'] ?? null;
+    if ($v === null) {
+        dah_fail('The project in ' . $dir . ' has no Dahiinn version marker (storage/app/Dahiinn_version.json). Run Dahiinn_P1_S1_001_LOCKED.php first.');
+    }
+    if (version_compare((string) $v, '7.1', '<')) {
+        dah_fail('The project is at version ' . $v . '. This installer needs sub-phase 7.1 (run Dahiinn_P7_S1_001_LOCKED.php first).');
+    }
+    dah_ok('Project found: Dahiinn version ' . $v . ' in ' . $dir);
+}
+
+/* Stops the run if the project already holds a NEWER sub-phase than this installer. */
+function dah_guard_version(string $dir, ?PDO $pdo): void
+{
+    $fileV = dah_marker_read($dir)['version'] ?? null;
+    $dbV = $pdo ? dah_db_marker_read($pdo) : null;
+
+    foreach (['storage/app/Dahiinn_version.json' => $fileV, 'database table dahiinn_meta' => $dbV] as $where => $v) {
+        if ($v !== null && version_compare((string) $v, DAH_VERSION, '>')) {
+            dah_fail('This project is already at Dahiinn version ' . $v . ' (recorded in ' . $where . '). '
+                . 'This installer is version ' . DAH_VERSION . ' and must not run over a newer one. '
+                . 'Use the installer of the newest sub-phase you have.');
+        }
+    }
+    if ($fileV !== null && version_compare((string) $fileV, DAH_VERSION, '=')) {
+        dah_ok('The project is already at version ' . DAH_VERSION . '; the files are refreshed (nothing is lost).');
+    } else {
+        dah_ok('Upgrading from version ' . ($fileV ?? $dbV ?? 'unknown') . ' to ' . DAH_VERSION . '.');
+    }
+}
+
+/* Copies a file that is about to be replaced into storage/app/Dahiinn_backup_<date>/ (once per run and file). */
+function dah_backup(string $path, string $rel): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+    if ($GLOBALS['DAH']['backup_dir'] === null) {
+        $GLOBALS['DAH']['backup_dir'] = dah_dir() . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_backup_P7_S2_' . gmdate('Ymd_His');
+    }
+    $to = $GLOBALS['DAH']['backup_dir'] . DS . str_replace('/', DS, $rel);
+    if (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0777, true) && !is_dir(dirname($to))) {
+        dah_fail('Could not create the backup folder ' . dirname($to));
+    }
+    if (!@copy($path, $to)) {
+        dah_fail('Could not back up ' . $rel . '. Nothing was changed.');
+    }
+    $GLOBALS['DAH']['backup'][] = $rel;
+}
+
+/* ------------------------------------------------------------------ */
+/* Writing application files (with locked IDs, backup and manifest)     */
+/* ------------------------------------------------------------------ */
+
+/* Writes one application file. Adds the locked ID header comment and records the file for the manifest. */
+function dah_put(string $rel, string $content, string $purpose = ''): string
+{
+    $id = sprintf('ID-%04d', ++$GLOBALS['DAH']['counter']);
+    $tag = DAH_TAG . ' ' . $id . ' LOCKED ' . DAH_REVISION;
+    $name = basename($rel);
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+
+    if (substr($name, -10) === '.blade.php') {
+        $content = '{{-- ' . $tag . ' --}}' . "\n" . $content;
+    } elseif ($ext === 'php') {
+        if (strpos($content, '<?php') === 0) {
+            $nl = strpos($content, "\n");
+            $content = ($nl === false)
+                ? $content . "\n// " . $tag . "\n"
+                : substr($content, 0, $nl + 1) . '// ' . $tag . "\n" . substr($content, $nl + 1);
+        }
+    } elseif ($ext === 'css' || $ext === 'js') {
+        $content = '/* ' . $tag . ' */' . "\n" . $content;
+    }
+
+    if ($content === '' || substr($content, -1) !== "\n") {
+        $content .= "\n";
+    }
+
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    $folder = dirname($path);
+    if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
+        dah_fail('Could not create folder ' . $folder);
+    }
+    if (is_file($path)) {
+        $old = (string) file_get_contents($path);
+        // Same text apart from the locked ID line: nothing to back up.
+        $strip = fn (string $t) => preg_replace('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED R\d+/', '', $t);
+        if ($strip($old) !== $strip($content)) {
+            dah_backup($path, $rel);
+        }
+    }
+    if (file_put_contents($path, $content) === false) {
+        dah_fail('Could not write ' . $path);
+    }
+
+    $GLOBALS['DAH']['manifest'][] = ['id' => $id, 'path' => $rel, 'purpose' => $purpose];
+    return $id;
+}
+
+/* ------------------------------------------------------------------ */
+/* Running other programs and PC checks                                 */
+/* ------------------------------------------------------------------ */
+
+function dah_exec(string $cmd, ?string $cwd = null): int
+{
+    $p = @proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return 127;
+    }
+    return proc_close($p);
+}
+
+function dah_capture(string $cmd, ?string $cwd = null): array
+{
+    $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return [127, 'could not start: ' . $cmd];
+    }
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $code = proc_close($p);
+    return [$code, trim((string) $out)];
+}
+
+function dah_required_extensions(): array
+{
+    return [
+        'mbstring', 'openssl', 'pdo_mysql', 'fileinfo', 'curl', 'zip', 'gd', 'intl', 'bcmath',
+        'xmlreader', 'xmlwriter', 'simplexml', 'zlib', 'iconv',
+        'ctype', 'tokenizer', 'json', 'dom', 'libxml',
+    ];
+}
+
+function dah_check_environment(): void
+{
+    dah_head('Checking your PC');
+
+    if (!function_exists('proc_open')) {
+        dah_fail('The PHP function proc_open is disabled in php.ini (disable_functions). The installer needs it to run Composer.');
+    }
+
+    if (version_compare(PHP_VERSION, '8.2.0', '<')) {
+        dah_fail('PHP ' . PHP_VERSION . ' is too old. Dahiinn needs PHP 8.2 or newer. In Laragon: right-click the Laragon window > PHP > choose a newer version, then open a NEW Laragon Terminal.');
+    }
+    dah_ok('PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')');
+
+    $missing = [];
+    foreach (dah_required_extensions() as $ext) {
+        if (!extension_loaded($ext)) {
+            $missing[] = $ext;
+        }
+    }
+    if ($missing) {
+        dah_say('  [FAIL] These PHP extensions are not enabled: ' . implode(', ', $missing));
+        dah_say();
+        dah_say('  How to enable them in Laragon (no file editing needed):');
+        dah_say('    1. Right-click the Laragon window (or click the menu button).');
+        dah_say('    2. Choose  PHP  >  Extensions.');
+        dah_say('    3. Click each missing name above so that it gets a tick.');
+        dah_say('    4. Laragon restarts its services by itself. Close this terminal,');
+        dah_say('       open a NEW Laragon Terminal, go to the folder again and re-run the installer.');
+        $ini = php_ini_loaded_file();
+        if ($ini) {
+            dah_say('  (Your active php.ini is: ' . $ini . ')');
+        }
+        exit(1);
+    }
+    dah_ok('All ' . count(dah_required_extensions()) . ' required PHP extensions are enabled.');
+
+    putenv('COMPOSER_MEMORY_LIMIT=-1');
+    putenv('COMPOSER_NO_INTERACTION=1');
+    putenv('COMPOSER_ALLOW_SUPERUSER=1');
+}
+
+function dah_db_connect(array $o, ?string $db = null): PDO
+{
+    $dsn = 'mysql:host=' . $o['db-host'] . ';port=' . $o['db-port'] . ($db !== null ? ';dbname=' . $db : '') . ';charset=utf8mb4';
+    return new PDO($dsn, (string) $o['db-user'], (string) $o['db-pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Version markers (file + database)                                    */
+/* ------------------------------------------------------------------ */
+
+function dah_marker_path(string $dir): string
+{
+    return $dir . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_version.json';
+}
+
+function dah_marker_read(string $dir): ?array
+{
+    $p = dah_marker_path($dir);
+    if (!is_file($p)) {
+        return null;
+    }
+    $j = json_decode((string) file_get_contents($p), true);
+    return is_array($j) ? $j : null;
+}
+
+function dah_marker_write(string $dir): void
+{
+    $p = dah_marker_path($dir);
+    if (!is_dir(dirname($p))) {
+        @mkdir(dirname($p), 0777, true);
+    }
+    $old = dah_marker_read($dir);
+    $data = [
+        'product' => DAH_PRODUCT,
+        'version' => DAH_VERSION,
+        'phase' => DAH_PHASE,
+        'subphase' => DAH_SUB,
+        'revision' => DAH_REVISION,
+        'installer' => DAH_INSTALLER_FILE,
+        'first_installed_utc' => $old['first_installed_utc'] ?? gmdate('c'),
+        'installed_at_utc' => gmdate('c'),
+    ];
+    file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+}
+
+function dah_db_marker_table(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS dahiinn_meta ('
+        . 'meta_key VARCHAR(100) NOT NULL PRIMARY KEY, '
+        . 'meta_value TEXT NULL, '
+        . 'updated_at DATETIME NULL'
+        . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function dah_db_marker_read(PDO $pdo): ?string
+{
+    try {
+        $st = $pdo->prepare('SELECT meta_value FROM dahiinn_meta WHERE meta_key = ?');
+        $st->execute(['version']);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string) $v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+function dah_db_marker_write(PDO $pdo): void
+{
+    dah_db_marker_table($pdo);
+    $st = $pdo->prepare(
+        'INSERT INTO dahiinn_meta (meta_key, meta_value, updated_at) VALUES (?, ?, UTC_TIMESTAMP()) '
+        . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = UTC_TIMESTAMP()'
+    );
+    $st->execute(['version', DAH_VERSION]);
+}
+
+/* ------------------------------------------------------------------ */
+/* --check : php -l on every generated PHP file, routes, views          */
+/* ------------------------------------------------------------------ */
+
+function dah_collect_generated(string $dir): array
+{
+    $found = [];
+    foreach (['app', 'routes', 'database', 'resources', 'config', 'bootstrap', 'public'] as $top) {
+        $base = $dir . DS . $top;
+        if (!is_dir($base)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            if (!in_array(strtolower($f->getExtension()), ['php', 'js', 'css'], true)) {
+                continue;
+            }
+            $fh = @fopen($f->getPathname(), 'rb');
+            if (!$fh) {
+                continue;
+            }
+            $head = (string) fread($fh, 400);
+            fclose($fh);
+            if (preg_match('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED/', $head) === 1) {
+                $found[] = $f->getPathname();
+            }
+        }
+    }
+    sort($found);
+    return $found;
+}
+
+function dah_run_check(string $dir): int
+{
+    dah_head('Check: PHP syntax, route names, view references, duplicate paths');
+
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_warn('No Laravel project found in ' . $dir . ' yet. Run the installer once (without --check) first.');
+        return 1;
+    }
+
+    $errors = 0;
+    $files = dah_collect_generated($dir);
+    dah_say('  Generated files found: ' . count($files));
+
+    $php = dah_q(PHP_BINARY);
+    $linted = 0;
+    $routeRefs = [];
+    $viewRefs = [];
+    $bladePairs = ['if' => 'endif', 'foreach' => 'endforeach', 'forelse' => 'endforelse', 'isset' => 'endisset'];
+
+    foreach ($files as $f) {
+        $rel = dah_rel($dir, $f);
+        $isBlade = substr($f, -10) === '.blade.php';
+        $isPhp = substr($f, -4) === '.php';
+        $src = (string) file_get_contents($f);
+
+        if ($isPhp && !$isBlade) {
+            [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+            $linted++;
+            if ($c !== 0) {
+                $errors++;
+                dah_say('  [FAIL] syntax: ' . $rel);
+                dah_say('         ' . str_replace("\n", "\n         ", $out));
+            }
+        }
+
+        if ($isBlade) {
+            foreach ($bladePairs as $open => $close) {
+                $o = preg_match_all('/@' . $open . '\s*\(/', $src);
+                $cl = preg_match_all('/@' . $close . '\b/', $src);
+                if ($o !== $cl) {
+                    $errors++;
+                    dah_say('  [FAIL] blade: ' . $rel . ' has ' . $o . ' @' . $open . ' but ' . $cl . ' @' . $close);
+                }
+            }
+        }
+
+        if ($isPhp) {
+            if (preg_match_all('/\broute\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $routeRefs[$n] = $routeRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/\bview\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/@(?:extends|include|includeIf)\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+        }
+    }
+    dah_ok('php -l run on ' . $linted . ' generated PHP files.');
+
+    /* Views referenced must exist */
+    $missingViews = 0;
+    foreach ($viewRefs as $name => $where) {
+        $file = $dir . DS . 'resources' . DS . 'views' . DS . str_replace('.', DS, $name) . '.blade.php';
+        if (!is_file($file)) {
+            $missingViews++;
+            $errors++;
+            dah_say('  [FAIL] view "' . $name . '" (used in ' . $where . ') does not exist.');
+        }
+    }
+    dah_ok(count($viewRefs) . ' view references checked, ' . $missingViews . ' missing.');
+
+    /* Routes */
+    [$c, $out] = dah_capture($php . ' artisan route:list --json', $dir);
+    $rows = null;
+    if ($c === 0) {
+        $start = strpos($out, '[');
+        $rows = json_decode($start === false ? $out : substr($out, $start), true);
+    }
+    if (!is_array($rows)) {
+        $errors++;
+        dah_say('  [FAIL] php artisan route:list did not work. Output:');
+        dah_say('         ' . str_replace("\n", "\n         ", substr($out, 0, 1500)));
+    } else {
+        $names = [];
+        $seen = [];
+        $dups = 0;
+        foreach ($rows as $r) {
+            if (!empty($r['name'])) {
+                $names[(string) $r['name']] = true;
+            }
+            foreach (explode('|', (string) ($r['method'] ?? '')) as $method) {
+                if ($method === 'HEAD' || $method === '') {
+                    continue;
+                }
+                $key = $method . ' /' . ltrim((string) ($r['uri'] ?? ''), '/');
+                if (isset($seen[$key])) {
+                    $dups++;
+                    $errors++;
+                    dah_say('  [FAIL] duplicate path: ' . $key);
+                }
+                $seen[$key] = true;
+            }
+        }
+        ksort($names);
+        dah_ok(count($rows) . ' routes registered, ' . count($names) . ' named, ' . $dups . ' duplicate paths.');
+        dah_say('  Route names:');
+        foreach (array_keys($names) as $n) {
+            dah_say('    ' . $n);
+        }
+        $missingRoutes = 0;
+        foreach ($routeRefs as $n => $where) {
+            if (substr((string) $n, -1) === '.') {
+                continue; /* the name is finished in code: not checkable here */
+            }
+            if (!isset($names[$n])) {
+                $missingRoutes++;
+                $errors++;
+                dah_say('  [FAIL] route name "' . $n . '" (used in ' . $where . ') is not defined.');
+            }
+        }
+        dah_ok(count($routeRefs) . ' route-name references checked, ' . $missingRoutes . ' undefined.');
+    }
+
+    dah_say();
+    if ($errors === 0) {
+        dah_say('  CHECK RESULT: PASS (no problems found)');
+        return 0;
+    }
+    dah_say('  CHECK RESULT: FAIL (' . $errors . ' problem(s) above). Paste this screen to me.');
+    return 1;
+}
+
+
+/* ====================================================================== */
+
+/* ====================================================================== */
+/* PART 1 of 3 - (Dahiinn P7.S2) services, controllers, registers */
+/* ====================================================================== */
+
+function dah_files_code(): void
+{
+    dah_put('app/Services/RevenueService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Record;
+use App\Models\User;
+use App\Support\Money;
+use App\Support\Registers;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Revenue Management (sub-phase 7.2).
+ *  - Rate Strategy: rules "when the occupancy of a date is between A and B percent, move the rate by X percent". They SUGGEST rates (page) and
+ *    a button writes the suggestions as one-day rates. Nothing changes a price by itself.
+ *  - Restrictions: minimum / maximum stay, closed to arrival, closed to departure. They are CHECKED for every NEW reservation (also those
+ *    coming from the Channel Manager) and shown in the channel push.
+ *  - Forecast: what is on the books (rooms sold, occupancy, ADR, RevPAR). It is not a prediction.
+ *  - Competitor Rates: rates typed by hand, compared with your own on a page.
+ *  - Overbooking Rules: extra rooms that may be sold above the real rooms (InventoryService adds them to the free rooms).
+ */
+class RevenueService
+{
+    public const KINDS = ['min_stay', 'max_stay', 'closed_arrival', 'closed_departure'];
+    public const MAX_DAYS = 120;
+
+    private function fail(string $message): never
+    {
+        throw new \InvalidArgumentException($message);
+    }
+
+    private function bad(string $field, string $message): never
+    {
+        throw ValidationException::withMessages([$field => $message]);
+    }
+
+    private function isDate(string $d): bool
+    {
+        $x = \DateTimeImmutable::createFromFormat('Y-m-d', $d);
+        return $x !== false && $x->format('Y-m-d') === $d;
+    }
+
+    private function find(string $register, $id): ?Record
+    {
+        return $id === null || $id === '' ? null : Record::query()->where('register', $register)->find($id);
+    }
+
+    private function pid(): string
+    {
+        return app(ReservationService::class)->propertyFor();
+    }
+
+    /* ============================== register hooks ============================== */
+
+    private function num(array $clean, string $f, float $lo, float $hi, string $msg, bool $required = true): ?float
+    {
+        $v = trim((string) ($clean[$f] ?? ''));
+        if ($v === '') {
+            if ($required) {
+                $this->bad($f, $msg);
+            }
+            return null;
+        }
+        if (!is_numeric($v) || (float) $v < $lo || (float) $v > $hi) {
+            $this->bad($f, $msg);
+        }
+        return (float) $v;
+    }
+
+    private function roomTypeOk(array $clean): void
+    {
+        $t = (string) ($clean['room_type'] ?? '');
+        if ($t !== '' && !$this->find('room_types', $t)) {
+            $this->bad('room_type', 'Choose a room type of this hotel, or leave it blank for all.');
+        }
+    }
+
+    public function checkRule(array $clean, ?Record $existing): void
+    {
+        $this->roomTypeOk($clean);
+        $a = $this->num($clean, 'occ_from', 0, 100, 'Occupancy from: write 0 to 100.');
+        $b = $this->num($clean, 'occ_to', 0, 100, 'Occupancy to: write 0 to 100.');
+        if ($a > $b) {
+            $this->bad('occ_to', 'The upper occupancy must not be lower than the lower one.');
+        }
+        $this->num($clean, 'adjust_percent', -50, 200, 'The change is from -50 to 200 percent.');
+        $this->num($clean, 'priority', 0, 99, 'Priority is from 0 to 99.', false);
+    }
+
+    public function checkRestriction(array $clean, ?Record $existing): void
+    {
+        $this->roomTypeOk($clean);
+        $p = (string) ($clean['rate_plan'] ?? '');
+        if ($p !== '' && !$this->find('rate_plans', $p)) {
+            $this->bad('rate_plan', 'Choose a rate plan of this hotel, or leave it blank for all.');
+        }
+        if (!in_array($clean['kind'] ?? '', self::KINDS, true)) {
+            $this->bad('kind', 'Choose the kind of restriction.');
+        }
+        if (in_array($clean['kind'], ['min_stay', 'max_stay'], true)) {
+            $v = trim((string) ($clean['value'] ?? ''));
+            if (!ctype_digit($v) || (int) $v < 1 || (int) $v > 365) {
+                $this->bad('value', 'Write the number of nights, 1 to 365.');
+            }
+        }
+    }
+
+    public function checkCompetitor(array $clean, ?Record $existing): void
+    {
+        if ((int) ($clean['rate'] ?? 0) <= 0) {
+            $this->bad('rate', 'Write the competitor rate above zero.');
+        }
+        if (mb_strlen(trim((string) ($clean['competitor'] ?? ''))) < 2) {
+            $this->bad('competitor', 'Write the name of the competitor.');
+        }
+    }
+
+    public function checkOverbook(array $clean, ?Record $existing): void
+    {
+        $this->roomTypeOk($clean);
+        $p = $this->num($clean, 'allow_percent', 0, 30, 'The percent is from 0 to 30.', false);
+        $r = $this->num($clean, 'allow_rooms', 0, 50, 'The rooms are from 0 to 50.', false);
+        if (($p ?? 0) <= 0 && ($r ?? 0) <= 0) {
+            $this->bad('allow_percent', 'Write the extra percent, or the extra rooms, or both.');
+        }
+        if ($r !== null && floor($r) !== $r) {
+            $this->bad('allow_rooms', 'Write whole rooms.');
+        }
+    }
+
+    /* ============================== restrictions ============================== */
+
+    private function active(string $register, string $propertyId): array
+    {
+        $out = [];
+        foreach (Record::query()->where('register', $register)->where('property_id', $propertyId)->get() as $r) {
+            $d = (array) $r->data;
+            if (empty($d['active'])) {
+                continue;
+            }
+            $out[] = $d + ['_id' => (string) $r->id];
+        }
+        return $out;
+    }
+
+    /** Restrictions that apply to a room type (and plan) on a date: kind => value (the strictest). */
+    public function restrictionsOn(string $propertyId, string $typeId, ?string $planId, string $date, ?array $rows = null): array
+    {
+        $out = [];
+        foreach ($rows ?? $this->active('stay_restrictions', $propertyId) as $d) {
+            if (($d['room_type'] ?? '') !== '' && $d['room_type'] !== $typeId) {
+                continue;
+            }
+            if (($d['rate_plan'] ?? '') !== '' && $d['rate_plan'] !== (string) $planId) {
+                continue;
+            }
+            if (empty($d['start']) || empty($d['end']) || $date < $d['start'] || $date > $d['end']) {
+                continue;
+            }
+            $k = (string) ($d['kind'] ?? '');
+            $v = in_array($k, ['min_stay', 'max_stay'], true) ? (int) ($d['value'] ?? 0) : 1;
+            if ($k === 'min_stay') {
+                $out[$k] = max($out[$k] ?? 0, $v);
+            } elseif ($k === 'max_stay') {
+                $out[$k] = isset($out[$k]) ? min($out[$k], $v) : $v;
+            } else {
+                $out[$k] = 1;
+            }
+        }
+        return $out;
+    }
+
+    /** Why a NEW stay is not allowed (first problem), or null. $dates are the nights. */
+    public function stayProblem(string $propertyId, string $typeId, string $planId, array $dates): ?string
+    {
+        if (!$dates) {
+            return null;
+        }
+        $rows = $this->active('stay_restrictions', $propertyId);
+        if (!$rows) {
+            return null;
+        }
+        $nights = count($dates);
+        $arrival = $dates[0];
+        $departure = (new \DateTimeImmutable($dates[$nights - 1], new \DateTimeZone('UTC')))->modify('+1 day')->format('Y-m-d');
+        $on = $this->restrictionsOn($propertyId, $typeId, $planId, $arrival, $rows);
+        if (isset($on['closed_arrival'])) {
+            return 'This room type is closed to arrival on ' . $arrival . '.';
+        }
+        if (isset($on['min_stay']) && $nights < $on['min_stay']) {
+            return 'For arrival on ' . $arrival . ' the minimum stay is ' . $on['min_stay'] . ' nights.';
+        }
+        if (isset($on['max_stay']) && $nights > $on['max_stay']) {
+            return 'For arrival on ' . $arrival . ' the maximum stay is ' . $on['max_stay'] . ' nights.';
+        }
+        $off = $this->restrictionsOn($propertyId, $typeId, $planId, $departure, $rows);
+        if (isset($off['closed_departure'])) {
+            return 'This room type is closed to departure on ' . $departure . '.';
+        }
+        return null;
+    }
+
+    /* ============================== overbooking ============================== */
+
+    /** Extra rooms that may be sold per date (date => rooms) for a room type with $total real rooms. Used by InventoryService. */
+    public function overbookAllowance(string $propertyId, string $typeId, array $dates, int $total): array
+    {
+        $out = [];
+        $rows = $this->active('overbooking_rules', $propertyId);
+        foreach ($dates as $d) {
+            $best = 0;
+            foreach ($rows as $r) {
+                if (($r['room_type'] ?? '') !== '' && $r['room_type'] !== $typeId) {
+                    continue;
+                }
+                if (empty($r['start']) || empty($r['end']) || $d < $r['start'] || $d > $r['end']) {
+                    continue;
+                }
+                $pct = is_numeric($r['allow_percent'] ?? null) ? (float) $r['allow_percent'] : 0.0;
+                $best = max($best, (int) ($r['allow_rooms'] ?? 0), (int) floor($total * $pct / 100));
+            }
+            $out[$d] = $best;
+        }
+        return $out;
+    }
+
+    /* ============================== forecast ============================== */
+
+    private function range(string $from, int $days): array
+    {
+        if (!$this->isDate($from)) {
+            $this->fail('Write the first date as year-month-day.');
+        }
+        if ($days < 1 || $days > self::MAX_DAYS) {
+            $this->fail('Write the number of days from 1 to ' . self::MAX_DAYS . '.');
+        }
+        return InventoryService::dates($from, $days);
+    }
+
+    /** On the books per date: rooms, sold, occupancy %, room nights of reservations, revenue (total / nights), ADR, RevPAR. */
+    public function forecast(string $from, int $days): array
+    {
+        $dates = $this->range($from, $days);
+        $pid = $this->pid();
+        $inv = app(InventoryService::class)->forProperty($pid);
+        $rooms = 0;
+        foreach ($inv->counts() as $c) {
+            $rooms += $c['total'];
+        }
+        $sold = array_fill_keys($dates, 0);
+        foreach ($inv->bookedMap($dates) as $byDate) {
+            foreach ($byDate as $d => $n) {
+                $sold[$d] += $n;
+            }
+        }
+        $nightsSold = array_fill_keys($dates, 0);
+        $revenue = array_fill_keys($dates, 0);
+        $last = end($dates);
+        foreach (Record::query()->where('register', 'reservations')->where('property_id', $pid)->whereIn('data->status', ReservationService::HOLDING)
+            ->where('data->check_in', '<=', $last)->where('data->check_out', '>', $dates[0])->get(['data']) as $r) {
+            $d = (array) $r->data;
+            $n = max(1, (int) round((strtotime((string) $d['check_out']) - strtotime((string) $d['check_in'])) / 86400));
+            $per = intdiv((int) ($d['total'] ?? 0), $n);
+            foreach ($dates as $day) {
+                if ($day >= $d['check_in'] && $day < $d['check_out']) {
+                    $nightsSold[$day]++;
+                    $revenue[$day] += $per;
+                }
+            }
+        }
+        $rows = [];
+        foreach ($dates as $day) {
+            $rows[] = [
+                'date' => $day, 'rooms' => $rooms, 'sold' => $sold[$day], 'available' => max(0, $rooms - $sold[$day]),
+                'occupancy' => $rooms > 0 ? (int) round($sold[$day] * 100 / $rooms) : 0,
+                'revenue' => $revenue[$day], 'adr' => $nightsSold[$day] > 0 ? intdiv($revenue[$day], $nightsSold[$day]) : 0,
+                'revpar' => $rooms > 0 ? intdiv($revenue[$day], $rooms) : 0,
+            ];
+        }
+        $tot = ['sold' => array_sum($sold), 'rooms' => $rooms * count($dates), 'revenue' => array_sum($revenue), 'nights' => array_sum($nightsSold)];
+        $summary = [
+            'occupancy' => $tot['rooms'] > 0 ? (int) round($tot['sold'] * 100 / $tot['rooms']) : 0,
+            'adr' => $tot['nights'] > 0 ? intdiv($tot['revenue'], $tot['nights']) : 0,
+            'revpar' => $tot['rooms'] > 0 ? intdiv($tot['revenue'], $tot['rooms']) : 0,
+            'revenue' => $tot['revenue'],
+        ];
+        return ['rows' => $rows, 'summary' => $summary];
+    }
+
+    /* ============================== rate strategy ============================== */
+
+    /** The rule that applies to a room type on a date at an occupancy: highest priority, then the bigger change. */
+    public function ruleFor(array $rules, string $typeId, string $date, int $occupancy): ?array
+    {
+        $best = null;
+        foreach ($rules as $r) {
+            if (($r['room_type'] ?? '') !== '' && $r['room_type'] !== $typeId) {
+                continue;
+            }
+            if (empty($r['start']) || empty($r['end']) || $date < $r['start'] || $date > $r['end']) {
+                continue;
+            }
+            if ($occupancy < (float) ($r['occ_from'] ?? 0) || $occupancy > (float) ($r['occ_to'] ?? 0)) {
+                continue;
+            }
+            $key = [(int) ($r['priority'] ?? 0), abs((float) ($r['adjust_percent'] ?? 0))];
+            if ($best === null || $key > $best['key']) {
+                $best = ['key' => $key, 'rule' => $r];
+            }
+        }
+        return $best['rule'] ?? null;
+    }
+
+    /** For each room type (or the chosen one) and date: occupancy of that type, today's rate, the rule that fits and the suggested rate. */
+    public function strategy(?string $typeId, string $from, int $days): array
+    {
+        $dates = $this->range($from, min($days, 60));
+        $pid = $this->pid();
+        $rates = app(RateService::class)->forProperty($pid);
+        $inv = $rates->inventory();
+        $rules = $this->active('rate_rules', $pid);
+        $counts = $inv->counts();
+        $rows = [];
+        foreach ($inv->types() as $id => $t) {
+            if ($typeId !== null && $typeId !== '' && $typeId !== $id) {
+                continue;
+            }
+            $total = $counts[$id]['total'] ?? 0;
+            if ($total < 1) {
+                continue;
+            }
+            $booked = $inv->bookedMap($dates)[$id] ?? [];
+            foreach ($dates as $day) {
+                $occ = (int) round(($booked[$day] ?? 0) * 100 / $total);
+                $cur = (int) $rates->nightRate($id, null, $day)['amount'];
+                $rule = $this->ruleFor($rules, $id, $day, $occ);
+                $sug = $rule ? RateService::percent($cur, $rule['adjust_percent'] ?? 0) : $cur;
+                $rows[] = ['type' => $id, 'type_name' => $t['name'], 'date' => $day, 'occupancy' => $occ, 'current' => $cur, 'rule' => $rule['name'] ?? '', 'suggested' => $sug, 'change' => $sug !== $cur];
+            }
+        }
+        return ['rows' => $rows, 'rules' => count($rules)];
+    }
+
+    /** Writes the suggestions that differ from today's rate as one-day rates (an existing one-day rate of this tool is updated). */
+    public function applyStrategy(string $typeId, string $from, int $days, User $by): int
+    {
+        if (!$this->find('room_types', $typeId)) {
+            $this->fail('Choose the room type.');
+        }
+        $plan = $this->strategy($typeId, $from, $days);
+        $svc = app(RecordService::class);
+        $reg = Registers::get('rates');
+        $cur = $svc->currency();
+        $n = 0;
+        foreach ($plan['rows'] as $r) {
+            if (!$r['change']) {
+                continue;
+            }
+            $existing = Record::query()->where('register', 'rates')->where('data->room_type', $typeId)->where('data->start', $r['date'])->where('data->end', $r['date'])->get()
+                ->first(fn ($x) => (string) ($x->data['rate_plan'] ?? '') === '');
+            $input = ['room_type' => $typeId, 'rate_plan' => '', 'start' => $r['date'], 'end' => $r['date'], 'rate' => Money::fromMinor($r['suggested'], $cur)];
+            $svc->save($reg, $existing, $svc->validate($reg, $input, $existing === null, $existing), $by);
+            $n++;
+        }
+        $svc->flushCache();
+        return $n;
+    }
+
+    /* ============================== competitors ============================== */
+
+    /** Per date: my rate for a room type (no plan) against the competitors' rates typed in. */
+    public function compare(string $typeId, string $from, int $days): array
+    {
+        $dates = $this->range($from, min($days, 60));
+        $pid = $this->pid();
+        if (!$this->find('room_types', $typeId)) {
+            $this->fail('Choose the room type.');
+        }
+        $rates = app(RateService::class)->forProperty($pid);
+        $by = [];
+        foreach (Record::query()->where('register', 'competitor_rates')->where('property_id', $pid)->whereBetween('data->day', [$dates[0], end($dates)])->get() as $c) {
+            $by[(string) $c->data['day']][] = ['name' => (string) $c->data['competitor'], 'rate' => (int) $c->data['rate']];
+        }
+        $rows = [];
+        foreach ($dates as $day) {
+            $mine = (int) $rates->nightRate($typeId, null, $day)['amount'];
+            $list = $by[$day] ?? [];
+            $avg = $list ? intdiv(array_sum(array_column($list, 'rate')), count($list)) : 0;
+            $rows[] = ['date' => $day, 'mine' => $mine, 'count' => count($list), 'min' => $list ? min(array_column($list, 'rate')) : 0, 'max' => $list ? max(array_column($list, 'rate')) : 0, 'avg' => $avg,
+                'diff' => $avg > 0 ? (int) round(($mine - $avg) * 100 / $avg) : null];
+        }
+        return $rows;
+    }
+
+    public function facts(): array
+    {
+        $q = fn (string $reg) => Record::query()->where('register', $reg)->where('data->active', true)->count();
+        $today = now()->utc()->format('Y-m-d');
+        $occ = 0;
+        try {
+            $occ = $this->forecast($today, 1)['rows'][0]['occupancy'];
+        } catch (\Throwable $e) {
+            $occ = 0;
+        }
+        return [
+            'rules' => $q('rate_rules'), 'restrictions' => $q('stay_restrictions'), 'overbooking' => $q('overbooking_rules'),
+            'competitor' => Record::query()->where('register', 'competitor_rates')->where('data->day', '>=', $today)->count(), 'occupancy' => $occ,
+        ];
+    }
+}
+ST_EOF, 'Service: rate rules, stay restrictions, overbooking, forecast, suggestions and competitor comparison');
+
+    dah_put('app/Http/Controllers/RevenueController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Record;
+use App\Services\FeatureService;
+use App\Services\FrontDeskService;
+use App\Services\PermissionService;
+use App\Services\RevenueService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** Pages of Revenue Management (sub-phase 7.2): rate suggestions, forecast, competitor comparison. The rules are normal registers. */
+class RevenueController extends Controller
+{
+    public function __construct(private RevenueService $svc)
+    {
+    }
+
+    private function gate(string $feature, string $action): void
+    {
+        $user = Auth::user();
+        if (app(FeatureService::class)->denial($user, 'revenue', 'revenue.' . $feature) !== null) {
+            abort(403, 'This section is switched off in Settings, not in the plan, or not allowed for your role.');
+        }
+        if (!app(PermissionService::class)->can($user, 'mod_revenue', $action)) {
+            abort(403, 'You do not have permission for this action.');
+        }
+    }
+
+    private function days(Request $r, int $default): int
+    {
+        $d = trim((string) $r->input('days', (string) $default));
+        return ctype_digit($d) ? (int) $d : 0;
+    }
+
+    private function from(Request $r): string
+    {
+        $f = trim((string) $r->input('from', ''));
+        return $f !== '' ? $f : app(FrontDeskService::class)->today(Auth::user());
+    }
+
+    private function types()
+    {
+        return Record::query()->where('register', 'room_types')->orderBy('title')->get();
+    }
+
+    public function strategy(Request $r)
+    {
+        $this->gate('rate_strategy', 'view');
+        $from = $this->from($r);
+        $days = $this->days($r, 14);
+        $type = (string) $r->query('room_type', '');
+        $plan = null;
+        $error = null;
+        try {
+            $plan = $this->svc->strategy($type, $from, $days);
+        } catch (\InvalidArgumentException $e) {
+            $error = $e->getMessage();
+        }
+        return view('revenue.strategy', ['types' => $this->types(), 'type' => $type, 'from' => $from, 'days' => $days, 'plan' => $plan, 'error' => $error]);
+    }
+
+    public function apply(Request $r)
+    {
+        $this->gate('rate_strategy', 'edit');
+        $in = $r->validate(['room_type' => 'required|string|max:40', 'from' => 'required|string|max:10', 'days' => 'required|string|max:4']);
+        $back = redirect()->route('revenue.strategy', ['room_type' => $in['room_type'], 'from' => $in['from'], 'days' => $in['days']]);
+        try {
+            $n = $this->svc->applyStrategy($in['room_type'], $in['from'], ctype_digit($in['days']) ? (int) $in['days'] : 0, Auth::user());
+        } catch (\InvalidArgumentException $e) {
+            return $back->with('warn', $e->getMessage());
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return $back->with('warn', (string) collect($e->errors())->flatten()->first());
+        }
+        return $back->with('ok', $n === 0 ? 'Nothing to change: today\'s rates already match the rules.' : $n . ' one-day rate(s) written. See them at Rooms & Rates > Rates.');
+    }
+
+    public function forecast(Request $r)
+    {
+        $this->gate('forecast', 'view');
+        $from = $this->from($r);
+        $days = $this->days($r, 30);
+        $data = null;
+        $error = null;
+        try {
+            $data = $this->svc->forecast($from, $days);
+        } catch (\InvalidArgumentException $e) {
+            $error = $e->getMessage();
+        }
+        return view('revenue.forecast', ['from' => $from, 'days' => $days, 'data' => $data, 'error' => $error]);
+    }
+
+    public function compare(Request $r)
+    {
+        $this->gate('competitor_rates', 'view');
+        $types = $this->types();
+        $type = (string) $r->query('room_type', $types->first()->id ?? '');
+        $from = $this->from($r);
+        $days = $this->days($r, 14);
+        $rows = null;
+        $error = null;
+        try {
+            $rows = $type !== '' ? $this->svc->compare($type, $from, $days) : null;
+        } catch (\InvalidArgumentException $e) {
+            $error = $e->getMessage();
+        }
+        return view('revenue.compare', ['types' => $types, 'type' => $type, 'from' => $from, 'days' => $days, 'rows' => $rows, 'error' => $error]);
+    }
+}
+ST_EOF, 'Controller: suggestions, forecast and competitor pages of Revenue Management');
+
+    dah_put('app/Services/InventoryService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Record;
+use App\Models\User;
+use App\Support\Registers;
+use App\Support\TenantContext;
+use DateTimeImmutable;
+use DateTimeZone;
+
+/**
+ * Inventory of rooms by room type and date.
+ *   total    = rooms of the type that are not "out of order" or "out of service"
+ *   sellable = 0 when stop-sell is set for that date, otherwise the smaller of total and the "sell at most" limit
+ * booked    = reservations that are tentative, confirmed or checked in (a tentative booking holds its room) plus the rooms held by group blocks
+ *             (a block holds its rooms until its release date; after it, only the rooms already picked up by reservations)
+ * available = sellable - booked (never below 0)
+ * The stop-sell and limit settings are stored as records of the hidden register "inventory_overrides", one per room type and date.
+ */
+class InventoryService
+{
+    public const MAX_DAYS_PER_CHANGE = 120;
+    public const UNSELLABLE = ['out_of_order', 'out_of_service'];
+
+    /** When set, rooms, calendar settings, reservations and blocks of this one property are used (a chain owner may see all). */
+    private ?string $property = null;
+
+    public function __construct(private RecordService $records)
+    {
+    }
+
+    public function forProperty(?string $propertyId): static
+    {
+        $this->property = $propertyId;
+        return $this;
+    }
+
+    /** A query on one register; property-bound registers are narrowed to the chosen property. */
+    private function q(string $register)
+    {
+        $q = Record::query()->where('register', $register);
+        if ($this->property !== null) {
+            $q->where('property_id', $this->property);
+        }
+        return $q;
+    }
+
+    /**
+     * Rooms taken per room type and date: type id => date => count.
+     * @param string[] $dates
+     */
+    public function bookedMap(array $dates, ?string $ignoreReservationId = null, ?string $ignoreBlockId = null): array
+    {
+        $out = [];
+        if (!$dates) {
+            return $out;
+        }
+        $first = $dates[0];
+        $last = end($dates);
+        $today = now()->utc()->format('Y-m-d');
+
+        $blocks = [];
+        foreach ($this->q('group_blocks')->whereIn('data->status', ['tentative', 'definite'])->where('data->start', '<=', $last)->where('data->end', '>=', $first)->get() as $b) {
+            if ($ignoreBlockId !== null && (string) $b->id === $ignoreBlockId) {
+                continue;
+            }
+            $blocks[(string) $b->id] = (array) $b->data;
+        }
+
+        $picked = [];
+        $q = $this->q('reservations')->whereIn('data->status', ReservationService::HOLDING)->where('data->check_in', '<=', $last)->where('data->check_out', '>', $first);
+        if ($ignoreReservationId !== null) {
+            $q->where('id', '!=', $ignoreReservationId);
+        }
+        foreach ($q->get(['id', 'data']) as $r) {
+            $d = (array) $r->data;
+            $type = (string) ($d['room_type'] ?? '');
+            $blk = (string) ($d['group_block'] ?? '');
+            foreach ($dates as $day) {
+                if ($day < ($d['check_in'] ?? '9999') || $day >= ($d['check_out'] ?? '0000')) {
+                    continue;
+                }
+                if ($blk !== '' && isset($blocks[$blk])) {
+                    $picked[$blk][$day] = ($picked[$blk][$day] ?? 0) + 1;      // counted inside its block
+                } else {
+                    $out[$type][$day] = ($out[$type][$day] ?? 0) + 1;
+                }
+            }
+        }
+        foreach ($blocks as $id => $b) {
+            $type = (string) ($b['room_type'] ?? '');
+            $before = empty($b['cutoff']) || $today <= $b['cutoff'];
+            foreach ($dates as $day) {
+                if ($day < $b['start'] || $day > $b['end']) {
+                    continue;
+                }
+                $p = $picked[$id][$day] ?? 0;
+                $out[$type][$day] = ($out[$type][$day] ?? 0) + ($before ? max((int) $b['rooms'], $p) : $p);
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Free rooms of one type on the given dates: date => [sellable, booked, available, stop].
+     * @param string[] $dates
+     */
+    public function availability(string $roomTypeId, array $dates, ?string $ignoreReservationId = null, ?string $ignoreBlockId = null): array
+    {
+        $total = $this->counts()[$roomTypeId]['total'] ?? 0;
+        $over = $this->overrides($roomTypeId)[$roomTypeId] ?? [];
+        $booked = $this->bookedMap($dates, $ignoreReservationId, $ignoreBlockId)[$roomTypeId] ?? [];
+        $out = [];
+        $extra = $this->property !== null ? app(RevenueService::class)->overbookAllowance($this->property, $roomTypeId, $dates, $total) : [];   // Overbooking Rules (7.2)
+        foreach ($dates as $d) {
+            $o = $over[$d] ?? null;
+            $sellable = ($o && $o['stop']) ? 0 : ($o && $o['limit'] !== null ? min($total, max(0, $o['limit'])) : $total);
+            $b = $booked[$d] ?? 0;
+            $more = $sellable > 0 ? (int) ($extra[$d] ?? 0) : 0;
+            $out[$d] = ['sellable' => $sellable, 'booked' => $b, 'available' => max(0, $sellable + $more - $b), 'stop' => (bool) ($o['stop'] ?? false), 'overbook' => $more];
+        }
+        return $out;
+    }
+
+    /** @return array<string,array{id:string,name:string,code:string,base:int}> active room types, by name */
+    public function types(): array
+    {
+        $out = [];
+        foreach (Record::query()->where('register', 'room_types')->orderBy('title')->get() as $t) {   // room types are shared by the whole hotel or chain
+            if (($t->data['active'] ?? true) === false) {
+                continue;
+            }
+            $out[(string) $t->id] = ['id' => (string) $t->id, 'name' => (string) $t->title, 'code' => (string) ($t->data['code'] ?? ''), 'base' => (int) ($t->data['base_rate'] ?? 0)];
+        }
+        return $out;
+    }
+
+    /** @return array<string,array{total:int,unsellable:int}> by room type id */
+    public function counts(): array
+    {
+        $out = [];
+        foreach ($this->q('rooms')->get(['id', 'data']) as $r) {
+            $t = (string) ($r->data['room_type'] ?? '');
+            if ($t === '') {
+                continue;
+            }
+            $out[$t] ??= ['total' => 0, 'unsellable' => 0];
+            if (in_array($r->data['status'] ?? '', self::UNSELLABLE, true)) {
+                $out[$t]['unsellable']++;
+            } else {
+                $out[$t]['total']++;
+            }
+        }
+        return $out;
+    }
+
+    /** @return array<string,array<string,array{stop:bool,limit:?int,id:string}>> room type => date => setting */
+    public function overrides(?string $roomTypeId = null): array
+    {
+        $out = [];
+        $q = $this->q('inventory_overrides');
+        if ($roomTypeId !== null) {
+            $q->where('data->room_type', $roomTypeId);
+        }
+        foreach ($q->get(['id', 'data']) as $r) {
+            $d = (array) $r->data;
+            if (empty($d['room_type']) || empty($d['day'])) {
+                continue;
+            }
+            $out[(string) $d['room_type']][(string) $d['day']] = [
+                'stop' => !empty($d['stop_sell']),
+                'limit' => isset($d['sell_limit']) ? (int) $d['sell_limit'] : null,
+                'id' => (string) $r->id,
+            ];
+        }
+        return $out;
+    }
+
+    /** The dates (Y-m-d) among $dates on which the room type is stop-sold. */
+    public function stopSoldDates(string $roomTypeId, array $dates): array
+    {
+        $set = $this->overrides($roomTypeId)[$roomTypeId] ?? [];
+        return array_values(array_filter($dates, fn ($d) => !empty($set[$d]['stop'])));
+    }
+
+    /** Dates of a window: [Y-m-d, ...]. */
+    public static function dates(string $from, int $days): array
+    {
+        $d = new DateTimeImmutable($from, new DateTimeZone('UTC'));
+        $out = [];
+        for ($i = 0; $i < $days; $i++) {
+            $out[] = $d->modify('+' . $i . ' day')->format('Y-m-d');
+        }
+        return $out;
+    }
+
+    /**
+     * The calendar grid: for every active room type and every date the sellable rooms, the setting and the rate.
+     * @return array{dates:array,rows:array}
+     */
+    public function grid(string $from, int $days, ?string $planId, RateService $rates): array
+    {
+        $dates = self::dates($from, $days);
+        $counts = $this->counts();
+        $over = $this->overrides();
+        $booked = $this->bookedMap($dates);
+        $rows = [];
+        foreach ($this->types() as $id => $t) {
+            $total = $counts[$id]['total'] ?? 0;
+            $cells = [];
+            foreach ($dates as $d) {
+                $o = $over[$id][$d] ?? null;
+                $sellable = ($o && $o['stop']) ? 0 : ($o && $o['limit'] !== null ? min($total, max(0, $o['limit'])) : $total);
+                $rate = $rates->nightRate($id, $planId, $d);
+                $cells[$d] = [
+                    'sellable' => $sellable,
+                    'booked' => $booked[$id][$d] ?? 0,
+                    'available' => max(0, $sellable - ($booked[$id][$d] ?? 0)),
+                    'stop' => (bool) ($o['stop'] ?? false),
+                    'limit' => $o['limit'] ?? null,
+                    'rate' => $rate['amount'],
+                    'source' => $rate['source'],
+                ];
+            }
+            $rows[$id] = ['id' => $id, 'name' => $t['name'], 'code' => $t['code'], 'total' => $total, 'unsellable' => $counts[$id]['unsellable'] ?? 0, 'cells' => $cells];
+        }
+        return ['dates' => $dates, 'rows' => $rows];
+    }
+
+    /**
+     * Applies stop / open / limit to a room type for a range of dates (at most 120 days at a time).
+     * "open" removes the settings. Returns how many dates were changed.
+     */
+    public function apply(string $roomTypeId, string $from, string $to, string $mode, ?int $limit, User $by): int
+    {
+        if (!in_array($mode, ['stop', 'open', 'limit'], true)) {
+            throw new \InvalidArgumentException('Unknown mode.');
+        }
+        $a = new DateTimeImmutable($from, new DateTimeZone('UTC'));
+        $b = new DateTimeImmutable($to, new DateTimeZone('UTC'));
+        if ($b < $a) {
+            throw new \InvalidArgumentException('The end date is before the start date.');
+        }
+        $n = (int) $a->diff($b)->days + 1;
+        if ($n > self::MAX_DAYS_PER_CHANGE) {
+            throw new \InvalidArgumentException('Change at most ' . self::MAX_DAYS_PER_CHANGE . ' days at a time.');
+        }
+        if ($mode === 'limit' && ($limit === null || $limit < 0)) {
+            throw new \InvalidArgumentException('Enter how many rooms may be sold (0 or more).');
+        }
+
+        $reg = Registers::get('inventory_overrides');
+        $existing = $this->overrides($roomTypeId)[$roomTypeId] ?? [];
+        $changed = 0;
+        foreach (self::dates($from, $n) as $day) {
+            $old = $existing[$day] ?? null;
+            if ($mode === 'open') {
+                if ($old) {
+                    $rec = Record::query()->find($old['id']);
+                    if ($rec) {
+                        $this->records->delete($reg, $rec);
+                        $changed++;
+                    }
+                }
+                continue;
+            }
+            $input = ['room_type' => $roomTypeId, 'day' => $day, 'stop_sell' => $mode === 'stop' ? '1' : '0'];
+            if ($mode === 'limit') {
+                $input['sell_limit'] = (string) $limit;
+            }
+            $rec = $old ? Record::query()->find($old['id']) : null;
+            $clean = $this->records->validate($reg, $input, $rec === null, $rec);
+            if ($rec) {
+                // a "stop" or "open" change must clear the old limit: the plain fields of the form replace the old ones
+                $this->records->save($reg, $rec, $clean, $by);
+            } else {
+                $this->records->save($reg, null, $clean, $by);
+            }
+            $changed++;
+        }
+        return $changed;
+    }
+}
+ST_EOF, 'Service: free rooms now include the overbooking allowance');
+
+    dah_put('app/Services/ReservationService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Record;
+use App\Models\User;
+use App\Support\TenantContext;
+use DateTimeImmutable;
+use DateTimeZone;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Rules of Reservations, Group Blocks and their status changes.
+ *
+ *  - A reservation needs a free room of its type on every night (tentative bookings hold rooms too), a price from the Rate Service,
+ *    and it must not start in the past (yesterday is allowed because of time zones).
+ *  - A reservation inside a group block uses a room of the block: the block's rooms are counted once, never twice.
+ *  - Status: tentative -> confirmed -> cancelled / no-show; a cancelled or no-show booking can be reinstated when rooms are free.
+ *  - Cancellation fee (assumption, confirm please): none for a tentative booking; for a confirmed booking the price of the FIRST night when
+ *    the rate plan is not refundable or the guest cancels fewer days before arrival than the plan allows; no-show: first night.
+ */
+class ReservationService
+{
+    public const ACTIVE = ['tentative', 'confirmed'];
+    /** Statuses that hold a room: a guest who is in-house holds it until the check-out date. */
+    public const HOLDING = ['tentative', 'confirmed', 'checked_in'];
+
+    private function today(): string
+    {
+        return app(FrontDeskService::class)->today();
+    }
+
+    /** The one property a reservation or block belongs to, or a ValidationException that tells the person to choose one. */
+    public function propertyFor(?Record $existing = null): string
+    {
+        if ($existing && $existing->property_id) {
+            return (string) $existing->property_id;
+        }
+        $ctx = app(TenantContext::class);
+        if ($ctx->propertyId() !== null) {
+            return (string) $ctx->propertyId();
+        }
+        $ids = $ctx->scopedPropertyIds();
+        if (count($ids) === 1) {
+            return (string) $ids[0];
+        }
+        throw ValidationException::withMessages(['property' => 'Choose one property in the top bar first: these records belong to a single property.']);
+    }
+
+    public function settings(string $propertyId): array
+    {
+        $r = Record::query()->where('register', 'booking_engine')->where('property_id', $propertyId)->first();
+        return $r ? (array) $r->data : [];
+    }
+
+    private function nights(string $in, string $out): array
+    {
+        $a = DateTimeImmutable::createFromFormat('!Y-m-d', $in, new DateTimeZone('UTC'));
+        $b = DateTimeImmutable::createFromFormat('!Y-m-d', $out, new DateTimeZone('UTC'));
+        if (!$a || !$b || $b <= $a) {
+            return [];
+        }
+        $n = (int) $a->diff($b)->days;
+        return $n > 400 ? [] : InventoryService::dates($in, $n);
+    }
+
+    private function fail(string $field, string $message): never
+    {
+        throw ValidationException::withMessages([$field => $message]);
+    }
+
+    private function list(array $dates): string
+    {
+        return implode(', ', array_slice($dates, 0, 5)) . (count($dates) > 5 ? ' and ' . (count($dates) - 5) . ' more' : '');
+    }
+
+    /** Reservations that sit inside a block on the given nights, other than $ignoreId: night => count. */
+    private function pickedUp(string $propertyId, string $blockId, array $dates, ?string $ignoreId): array
+    {
+        $out = [];
+        $q = Record::query()->where('register', 'reservations')->where('property_id', $propertyId)
+            ->where('data->group_block', $blockId)->whereIn('data->status', self::HOLDING);
+        if ($ignoreId !== null) {
+            $q->where('id', '!=', $ignoreId);
+        }
+        foreach ($q->get(['id', 'data']) as $r) {
+            foreach ($dates as $d) {
+                if ($d >= ($r->data['check_in'] ?? '9999') && $d < ($r->data['check_out'] ?? '0000')) {
+                    $out[$d] = ($out[$d] ?? 0) + 1;
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * The stay rules shared by saving and reinstating. $in = the reservation fields. Throws ValidationException.
+     * @return array the price quote (nights, totals)
+     */
+    public function validateStay(array $in, string $propertyId, ?string $ignoreId, bool $isNew): array
+    {
+        $dates = $this->nights((string) ($in['check_in'] ?? ''), (string) ($in['check_out'] ?? ''));
+        if (!$dates) {
+            $this->fail('check_out', 'Check-out must be after check-in (at most 365 nights).');
+        }
+        if ($isNew && $dates[0] < (new DateTimeImmutable($this->today(), new DateTimeZone('UTC')))->modify('-1 day')->format('Y-m-d')) {
+            $this->fail('check_in', 'A new reservation cannot start in the past.');
+        }
+
+        $rates = app(RateService::class)->forProperty($propertyId);
+        $inv = $rates->inventory();
+        $typeId = (string) ($in['room_type'] ?? '');
+        $blockId = (string) ($in['group_block'] ?? '');
+        $price = [];
+
+        if ($blockId !== '') {
+            $block = Record::query()->where('register', 'group_blocks')->where('property_id', $propertyId)->find($blockId);
+            if (!$block) {
+                $this->fail('group_block', 'This group block does not exist for this property.');
+            }
+            $b = (array) $block->data;
+            if (!in_array($b['status'] ?? '', ['tentative', 'definite'], true)) {
+                $this->fail('group_block', 'This group block is released: choose another block or none.');
+            }
+            if (($b['room_type'] ?? '') !== $typeId) {
+                $this->fail('group_block', 'The block is for another room type.');
+            }
+            if ($dates[0] < $b['start'] || end($dates) > $b['end']) {
+                $this->fail('group_block', 'The stay must be inside the block dates (' . $b['start'] . ' to ' . $b['end'] . ').');
+            }
+            $used = $this->pickedUp($propertyId, $blockId, $dates, $ignoreId);
+            $full = array_keys(array_filter($used, fn ($n) => $n >= (int) $b['rooms']));
+            if ($full) {
+                $this->fail('group_block', 'The block has no room left on ' . $this->list($full) . '.');
+            }
+            if (isset($b['rate']) && $b['rate'] !== '') {
+                $price['night_rate'] = (int) $b['rate'];
+            }
+            $price['in_block'] = true;
+        }
+
+        $price += $this->partners($in, $propertyId);
+
+        $quote = $rates->quote([
+            'room_type' => $typeId, 'rate_plan' => $in['rate_plan'] ?? '', 'package' => $in['package'] ?? '',
+            'check_in' => $in['check_in'], 'check_out' => $in['check_out'],
+            'adults' => (int) ($in['adults'] ?? 0), 'children' => (int) ($in['children'] ?? 0),
+        ] + $price);
+        if ($quote['errors']) {
+            $this->fail('room_type', implode(' ', $quote['errors']));
+        }
+
+        if ($blockId === '') {
+            $avail = $inv->availability($typeId, $dates, $ignoreId);
+            $none = array_keys(array_filter($avail, fn ($a) => $a['available'] < 1));
+            if ($none) {
+                $this->fail('check_in', 'No room of this type is free on ' . $this->list($none) . '.');
+            }
+        }
+
+        if ($isNew && $blockId === '') {
+            $why = app(RevenueService::class)->stayProblem($propertyId, $typeId, (string) ($in['rate_plan'] ?? ''), $dates);   // Restrictions (7.2)
+            if ($why !== null) {
+                $this->fail('check_in', $why);
+            }
+        }
+
+        if (($in['source'] ?? '') === 'online') {
+            $s = $this->settings($propertyId);
+            $n = count($dates);
+            if (!empty($s['min_nights']) && $n < (int) $s['min_nights']) {
+                $this->fail('check_out', 'Online bookings need at least ' . (int) $s['min_nights'] . ' nights.');
+            }
+            if (!empty($s['max_nights']) && $n > (int) $s['max_nights']) {
+                $this->fail('check_out', 'Online bookings allow at most ' . (int) $s['max_nights'] . ' nights.');
+            }
+            if (!empty($s['window_days'])) {
+                $limit = (new DateTimeImmutable($this->today(), new DateTimeZone('UTC')))->modify('+' . (int) $s['window_days'] . ' day')->format('Y-m-d');
+                if ($dates[0] > $limit) {
+                    $this->fail('check_in', 'Online bookings open ' . (int) $s['window_days'] . ' days ahead at most.');
+                }
+            }
+        }
+        return $quote;
+    }
+
+    /** Corporate account and agent of a stay: they must be active; the corporate discount goes into the price. */
+    private function partners(array $in, string $propertyId): array
+    {
+        $extra = [];
+        $corp = (string) ($in['corporate'] ?? '');
+        if ($corp !== '') {
+            $c = Record::query()->where('register', 'corporate_accounts')->find($corp);
+            if (!$c || ($c->data['active'] ?? true) === false) {
+                $this->fail('corporate', 'This corporate account is not active.');
+            }
+            if (!empty($c->data['discount_percent'])) {
+                $extra['discount_percent'] = (string) $c->data['discount_percent'];
+            }
+        }
+        $agent = (string) ($in['agent'] ?? '');
+        if ($agent !== '') {
+            $a = Record::query()->where('register', 'agents')->find($agent);
+            if (!$a || ($a->data['active'] ?? true) === false) {
+                $this->fail('agent', 'This agent is not active.');
+            }
+        }
+        return $extra;
+    }
+
+    /** Validation hook of the Reservations register. */
+    public function check(array $clean, ?Record $ignore): void
+    {
+        $pid = $this->propertyFor($ignore);
+        $oldGuest = $ignore ? (string) ($ignore->data['guest'] ?? '') : '';
+        $oldEmail = $ignore ? mb_strtolower((string) ($ignore->data['email'] ?? '')) : '';
+        if ($ignore === null || (string) ($clean['guest'] ?? '') !== $oldGuest || mb_strtolower((string) ($clean['email'] ?? '')) !== $oldEmail) {
+            $bad = app(GuestService::class)->blacklistedFor($clean['guest'] ?? null, $clean['email'] ?? null);
+            if ($bad) {
+                $this->fail('guest_name', 'This guest is blacklisted (' . ($bad->data['flag_reason'] ?? 'no reason written') . '). A manager must lift the blacklist before a booking is made.');
+            }
+        }
+        if ($ignore && !in_array($ignore->data['status'] ?? 'confirmed', self::HOLDING, true)) {
+            $what = (string) $ignore->data['status'] === 'checked_out' ? 'The guest has checked out: this reservation can no longer be changed.' : 'This reservation is ' . str_replace('_', '-', (string) $ignore->data['status']) . '. Reinstate it before changing it.';
+            $this->fail('guest_name', $what);
+        }
+        if ($ignore && ($ignore->data['status'] ?? '') === 'checked_in') {
+            // an in-house guest: the stay may be shortened or extended, but the guest, the arrival date and the room type stay
+            foreach (['guest' => 'guest profile', 'room_type' => 'room type', 'check_in' => 'check-in date'] as $k => $label) {
+                if ((string) ($clean[$k] ?? '') !== (string) ($ignore->data[$k] ?? '')) {
+                    $this->fail($k === 'guest' ? 'guest_name' : $k, 'The guest is in-house: the ' . $label . ' cannot be changed. Use Room Move for another room.');
+                }
+            }
+        }
+        $in = $clean;
+        if (($in['source'] ?? '') === '' && $ignore) {
+            $in['source'] = $ignore->data['source'] ?? '';
+        }
+        $this->validateStay($in, $pid, $ignore ? (string) $ignore->id : null, $ignore === null);
+    }
+
+    private function nextNumber(): string
+    {
+        $n = Record::withTrashed()->where('register', 'reservations')->count() + 1;
+        do {
+            $number = 'R' . str_pad((string) $n, 6, '0', STR_PAD_LEFT);
+            $n++;
+        } while (Record::withTrashed()->where('register', 'reservations')->where('data->number', $number)->exists());
+        return $number;
+    }
+
+    /** Save hook of the Reservations register: number, status and price. */
+    public function prepare(array $data, ?Record $rec, User $by): array
+    {
+        $old = $rec ? (array) $rec->data : [];
+        if ($rec === null) {
+            $data['number'] = $this->nextNumber();
+            $data['status'] = !empty($data['tentative']) ? 'tentative' : 'confirmed';
+        } else {
+            $data['number'] = $old['number'] ?? $this->nextNumber();
+            $status = $old['status'] ?? 'confirmed';
+            $data['status'] = in_array($status, self::ACTIVE, true) ? (!empty($data['tentative']) ? 'tentative' : 'confirmed') : $status;
+        }
+        $keys = ['room_type', 'rate_plan', 'package', 'group_block', 'corporate', 'check_in', 'check_out', 'adults', 'children'];
+        $changed = $rec === null || !isset($old['total']);
+        foreach ($keys as $k) {
+            if (($old[$k] ?? null) !== ($data[$k] ?? null)) {
+                $changed = true;
+            }
+        }
+        if ($changed) {
+            $data['total'] = $this->quote($data, $rec ? (string) $rec->property_id : $this->propertyFor(null))['total'];
+        } else {
+            $data['total'] = $old['total'];
+        }
+        // commission of the agent on the total (half up); recalculated every time
+        $data['commission'] = 0;
+        if (!empty($data['agent'])) {
+            $a = Record::query()->where('register', 'agents')->find($data['agent']);
+            $pct = $a ? (string) ($a->data['commission_percent'] ?? '0') : '0';
+            $data['commission'] = (int) bcadd(bcdiv(bcmul((string) $data['total'], $pct, 6), '100', 6), '0.5', 0);
+        }
+        return $data;
+    }
+
+    /** Price of a reservation's stay (the same rules as the price check, with a group rate when the block has one). */
+    public function quote(array $d, string $propertyId): array
+    {
+        $extra = [];
+        if (!empty($d['group_block'])) {
+            $block = Record::query()->where('register', 'group_blocks')->find($d['group_block']);
+            $extra['in_block'] = true;
+            if ($block && isset($block->data['rate']) && $block->data['rate'] !== '') {
+                $extra['night_rate'] = (int) $block->data['rate'];
+            }
+        }
+        $discount = [];
+        if (!empty($d['corporate'])) {
+            $c = Record::query()->where('register', 'corporate_accounts')->find($d['corporate']);
+            if ($c && !empty($c->data['discount_percent'])) {
+                $discount['discount_percent'] = (string) $c->data['discount_percent'];
+            }
+        }
+        $extra += $discount;
+        return app(RateService::class)->forProperty($propertyId)->quote([
+            'room_type' => $d['room_type'] ?? '', 'rate_plan' => $d['rate_plan'] ?? '', 'package' => $d['package'] ?? '',
+            'check_in' => $d['check_in'] ?? '', 'check_out' => $d['check_out'] ?? '',
+            'adults' => (int) ($d['adults'] ?? 1), 'children' => (int) ($d['children'] ?? 0),
+        ] + $extra);
+    }
+
+    /** Validation hook of the Group Blocks register. */
+    public function checkBlock(array $clean, ?Record $ignore): void
+    {
+        $pid = $this->propertyFor($ignore);
+        $dates = $this->nights((string) ($clean['start'] ?? ''), date('Y-m-d', strtotime(($clean['end'] ?? '') . ' +1 day')));
+        if (!$dates) {
+            $this->fail('end', 'The last night must not be before the first night (at most 365 nights).');
+        }
+        $rooms = (int) ($clean['rooms'] ?? 0);
+        if ($rooms < 1) {
+            $this->fail('rooms', 'Hold at least 1 room.');
+        }
+        if (($clean['status'] ?? '') === 'released') {
+            return;
+        }
+        $inv = app(RateService::class)->forProperty($pid)->inventory();
+        $avail = $inv->availability((string) $clean['room_type'], $dates, null, $ignore ? (string) $ignore->id : null);
+        $short = array_keys(array_filter($avail, fn ($a) => $a['available'] < $rooms));
+        if ($short) {
+            $this->fail('rooms', 'Not enough free rooms of this type on ' . $this->list($short) . '.');
+        }
+        if ($ignore) {
+            $picked = $this->pickedUp($pid, (string) $ignore->id, $dates, null);
+            if ($picked && max($picked) > $rooms) {
+                $this->fail('rooms', max($picked) . ' reservations already use this block on one night: you cannot hold fewer rooms.');
+            }
+        }
+    }
+
+    /* ------------------------------ status changes ------------------------------ */
+
+    /** Writes status/room fields of a reservation and logs the change (used by the status buttons and by the Front Desk). */
+    public function update(Record $rec, array $changes, string $action): void
+    {
+        $this->patch($rec, $changes, $action);
+    }
+
+    private function patch(Record $rec, array $changes, string $action): void
+    {
+        $rec->fill(['data' => array_merge((array) $rec->data, $changes)])->save();
+        $ctx = app(TenantContext::class);
+        app(AuditService::class)->log('record.updated', $rec, ['register' => 'reservations', 'fields' => array_keys($changes), 'action' => $action], $ctx->accountId(), $rec->property_id);
+        app(RecordService::class)->flushCache();
+    }
+
+    /** Price of the first night as the guest was quoted it (group rate and corporate discount included). */
+    private function firstNight(Record $rec): int
+    {
+        $d = (array) $rec->data;
+        $q = $this->quote($d, (string) $rec->property_id);
+        if (!empty($q['nights'])) {
+            return (int) $q['nights'][0]['amount'];
+        }
+        return app(RateService::class)->forProperty((string) $rec->property_id)
+            ->nightRate((string) ($d['room_type'] ?? ''), ($d['rate_plan'] ?? '') !== '' ? (string) $d['rate_plan'] : null, (string) $d['check_in'])['amount'];
+    }
+
+    /** What cancelling now would cost, in minor units. */
+    public function cancellationFee(Record $rec, bool $noShow = false): int
+    {
+        $d = (array) $rec->data;
+        if (($d['status'] ?? '') !== 'confirmed') {
+            return 0;
+        }
+        if ($noShow) {
+            return $this->firstNight($rec);
+        }
+        $plan = !empty($d['rate_plan']) ? Record::query()->where('register', 'rate_plans')->find($d['rate_plan']) : null;
+        if (!$plan) {
+            return 0;
+        }
+        $pd = (array) $plan->data;
+        $days = (int) (new DateTimeImmutable($this->today(), new DateTimeZone('UTC')))->diff(new DateTimeImmutable((string) $d['check_in'], new DateTimeZone('UTC')))->format('%r%a');
+        $late = ($pd['refundable'] ?? true) === false || $days < (int) ($pd['cancel_days'] ?? 0);
+        return $late ? $this->firstNight($rec) : 0;
+    }
+
+    private function mustBe(Record $rec, array $statuses, string $what): void
+    {
+        if (!in_array($rec->data['status'] ?? '', $statuses, true)) {
+            throw new \InvalidArgumentException('This reservation is ' . str_replace('_', '-', (string) ($rec->data['status'] ?? '?')) . ': it cannot be ' . $what . '.');
+        }
+    }
+
+    public function confirm(Record $rec): void
+    {
+        $this->mustBe($rec, ['tentative'], 'confirmed');
+        $this->patch($rec, ['status' => 'confirmed', 'tentative' => false], 'confirm');
+    }
+
+    public function cancel(Record $rec, string $reason): int
+    {
+        $this->mustBe($rec, self::ACTIVE, 'cancelled');
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new \InvalidArgumentException('Write the reason for the cancellation.');
+        }
+        $fee = $this->cancellationFee($rec);
+        $this->patch($rec, ['status' => 'cancelled', 'cancel_reason' => mb_substr($reason, 0, 190), 'cancel_fee' => $fee, 'cancelled_on' => $this->today()], 'cancel');
+        return $fee;
+    }
+
+    public function noShow(Record $rec, ?string $day = null): int
+    {
+        $this->mustBe($rec, self::ACTIVE, 'marked as a no-show');
+        $day = $day ?? $this->today();
+        if ($day < (string) $rec->data['check_in']) {
+            throw new \InvalidArgumentException('A no-show can only be recorded from the arrival date (' . $rec->data['check_in'] . ').');
+        }
+        $fee = $this->cancellationFee($rec, true);
+        $this->patch($rec, ['status' => 'no_show', 'cancel_reason' => 'Did not arrive', 'cancel_fee' => $fee, 'cancelled_on' => $day], 'no_show');
+        return $fee;
+    }
+
+    public function reinstate(Record $rec): void
+    {
+        $this->mustBe($rec, ['cancelled', 'no_show'], 'reinstated');
+        $d = (array) $rec->data;
+        $this->validateStay($d, (string) $rec->property_id, (string) $rec->id, false);
+        $this->patch($rec, ['status' => 'confirmed', 'tentative' => false, 'cancel_reason' => null, 'cancel_fee' => null, 'cancelled_on' => null], 'reinstate');
+    }
+}
+ST_EOF, 'Service: a new reservation is checked against the stay restrictions');
+
+    dah_put('app/Services/ChannelService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Record;
+use App\Models\User;
+use App\Support\Registers;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Channel Manager (sub-phase 7.1). There is NO live connection to any booking site: a channel is a record with its own codes, a mapping
+ * of Dahiinn room types to the channel's room codes, a PUSH that prepares the rates and free rooms for a date range (downloaded as a file
+ * and uploaded to the channel by hand, then marked as sent), and a list of channel bookings (typed or imported) that become real
+ * reservations with one button. Everything that happens is written to the sync log.
+ *
+ *  - Channel: active / paused / closed. A paused or closed channel gets no push and no new booking.
+ *  - Channel booking: waiting -> booked (a reservation exists) | failed (the reason is kept; fix and try again) | cancelled.
+ *  - Overbooking cannot happen through this screen: the reservation is made by the normal reservation rules, which refuse a full night.
+ */
+class ChannelService
+{
+    public const KINDS = ['ota', 'gds', 'metasearch', 'own', 'wholesaler', 'other'];
+    public const STATUS = ['active', 'paused', 'closed'];
+    public const MAX_DAYS = 366;
+
+    private function fail(string $message): never
+    {
+        throw new \InvalidArgumentException($message);
+    }
+
+    private function bad(string $field, string $message): never
+    {
+        throw ValidationException::withMessages([$field => $message]);
+    }
+
+    private function find(string $register, $id): ?Record
+    {
+        return $id === null || $id === '' ? null : Record::query()->where('register', $register)->find($id);
+    }
+
+    private function isDate(string $d): bool
+    {
+        $x = \DateTimeImmutable::createFromFormat('Y-m-d', $d);
+        return $x !== false && $x->format('Y-m-d') === $d;
+    }
+
+    private function now(): string
+    {
+        return now()->utc()->format('Y-m-d H:i');
+    }
+
+    private function nameOf(?User $u): string
+    {
+        return $u ? (string) ($u->name ?? $u->user_code ?? '') : '';
+    }
+
+    private function touch(Record $rec, array $changes, string $action): void
+    {
+        $rec->fill(['data' => array_merge((array) $rec->data, $changes)])->save();
+        app(AuditService::class)->log('record.updated', $rec, ['register' => $rec->register, 'fields' => array_keys($changes), 'action' => $action], app(\App\Support\TenantContext::class)->accountId(), $rec->property_id);
+        app(RecordService::class)->flushCache();
+    }
+
+    private function make(string $register, ?string $propertyId, array $data, string $title): Record
+    {
+        $rec = new Record(['title' => mb_substr($title, 0, 190), 'data' => $data, 'search_text' => mb_strtolower(mb_substr($title, 0, 190))]);
+        $rec->register = $register;
+        if ($propertyId !== null && $propertyId !== '') {
+            $rec->property_id = $propertyId;
+        }
+        $rec->save();
+        app(AuditService::class)->log('record.created', $rec, ['register' => $register, 'fields' => array_keys($data)], app(\App\Support\TenantContext::class)->accountId(), $propertyId);
+        app(RecordService::class)->flushCache();
+        return $rec;
+    }
+
+    private function keep(array $data, ?Record $rec, array $defaults): array
+    {
+        $old = $rec ? (array) $rec->data : [];
+        foreach ($defaults as $k => $v) {
+            $data[$k] = $old[$k] ?? $v;
+        }
+        return $data;
+    }
+
+    private function pid(?Record $rec = null): string
+    {
+        return app(ReservationService::class)->propertyFor($rec);
+    }
+
+    /* ============================== register hooks ============================== */
+
+    public function checkChannel(array $clean, ?Record $existing): void
+    {
+        if (!preg_match('/^[A-Za-z0-9_-]{2,20}$/', trim((string) ($clean['code'] ?? '')))) {
+            $this->bad('code', 'The code has 2 to 20 letters, digits, - or _ (no spaces).');
+        }
+        foreach (Record::query()->where('register', 'channels')->get() as $o) {
+            if ((!$existing || $o->id !== $existing->id) && strcasecmp((string) ($o->data['code'] ?? ''), trim((string) $clean['code'])) === 0) {
+                $this->bad('code', 'This code is already used by another channel.');
+            }
+        }
+        if (!in_array($clean['kind'] ?? '', self::KINDS, true)) {
+            $this->bad('kind', 'Choose the kind of channel.');
+        }
+        if (!in_array($clean['status'] ?? '', self::STATUS, true)) {
+            $this->bad('status', 'Choose active, paused or closed.');
+        }
+        foreach (['rate_adjust' => [-90, 300, 'The rate adjustment is from -90 to 300 percent.'], 'commission_percent' => [0, 100, 'The commission is from 0 to 100 percent.']] as $f => [$lo, $hi, $msg]) {
+            $v = trim((string) ($clean[$f] ?? ''));
+            if ($v !== '' && (!is_numeric($v) || (float) $v < $lo || (float) $v > $hi)) {
+                $this->bad($f, $msg);
+            }
+        }
+    }
+
+    public function prepareChannel(array $data, ?Record $rec, User $by): array
+    {
+        $data['code'] = strtoupper(trim((string) ($data['code'] ?? '')));
+        return $this->keep($data, $rec, ['last_push' => '']);
+    }
+
+    public function checkMap(array $clean, ?Record $existing): void
+    {
+        $ch = $this->find('channels', $clean['channel'] ?? null);
+        if (!$ch) {
+            $this->bad('channel', 'Choose the channel.');
+        }
+        $rt = $this->find('room_types', $clean['room_type'] ?? null);
+        if (!$rt) {
+            $this->bad('room_type', 'Choose the room type.');
+        }
+        $plan = (string) ($clean['rate_plan'] ?? '');
+        if ($plan !== '' && !$this->find('rate_plans', $plan)) {
+            $this->bad('rate_plan', 'Choose a rate plan of this hotel, or leave it blank.');
+        }
+        $er = trim((string) ($clean['external_room'] ?? ''));
+        $ep = trim((string) ($clean['external_rate'] ?? ''));
+        if (!preg_match('/^[\w.\-\/ ]{1,40}$/u', $er) || ($ep !== '' && !preg_match('/^[\w.\-\/ ]{1,40}$/u', $ep))) {
+            $this->bad('external_room', 'The channel codes are up to 40 letters, digits, space, - . _ or /.');
+        }
+        foreach (Record::query()->where('register', 'channel_maps')->get() as $m) {
+            if ($existing && $m->id === $existing->id) {
+                continue;
+            }
+            $d = (array) $m->data;
+            if (($d['channel'] ?? '') !== (string) $ch->id) {
+                continue;
+            }
+            if (($d['room_type'] ?? '') === (string) $rt->id && (string) ($d['rate_plan'] ?? '') === $plan) {
+                $this->bad('room_type', 'This room type and rate plan are already mapped on this channel.');
+            }
+            if (strcasecmp((string) ($d['external_room'] ?? ''), $er) === 0 && strcasecmp(trim((string) ($d['external_rate'] ?? '')), $ep) === 0) {
+                $this->bad('external_room', 'This room and rate code of the channel is already used by another mapping.');
+            }
+        }
+    }
+
+    public function checkBooking(array $clean, ?Record $existing): void
+    {
+        $ch = $this->find('channels', $clean['channel'] ?? null);
+        if (!$ch) {
+            $this->bad('channel', 'Choose the channel.');
+        }
+        if (($ch->data['status'] ?? '') === 'closed') {
+            $this->bad('channel', 'This channel is closed: no booking can be added.');
+        }
+        $ref = trim((string) ($clean['external_ref'] ?? ''));
+        if ($ref === '' || mb_strlen($ref) > 60) {
+            $this->bad('external_ref', 'Write the booking number of the channel (up to 60 characters).');
+        }
+        foreach (Record::query()->where('register', 'channel_bookings')->get() as $b) {
+            if ($existing && $b->id === $existing->id) {
+                continue;
+            }
+            if (($b->data['channel'] ?? '') === (string) $ch->id && strcasecmp((string) ($b->data['external_ref'] ?? ''), $ref) === 0) {
+                $this->bad('external_ref', 'This booking number is already recorded for this channel.');
+            }
+        }
+        $a = trim((string) ($clean['adults'] ?? ''));
+        if (!ctype_digit($a) || (int) $a < 1 || (int) $a > 20) {
+            $this->bad('adults', 'Write the adults from 1 to 20.');
+        }
+        $c = trim((string) ($clean['children'] ?? ''));
+        if ($c !== '' && (!ctype_digit($c) || (int) $c > 20)) {
+            $this->bad('children', 'Write the children from 0 to 20.');
+        }
+        if ($existing && in_array($existing->data['status'] ?? 'new', ['booked', 'cancelled'], true)) {
+            foreach (['channel', 'external_ref', 'guest_name', 'external_room', 'external_rate', 'check_in', 'check_out', 'adults', 'children'] as $k) {
+                if ((string) ($clean[$k] ?? '') !== (string) ($existing->data[$k] ?? '')) {
+                    $this->bad($k, 'This booking is already ' . $existing->data['status'] . ': only the phone, e-mail and notes can change. Change the reservation itself at Reservations.');
+                }
+            }
+        }
+    }
+
+    public function prepareBooking(array $data, ?Record $rec, User $by): array
+    {
+        $data['external_ref'] = trim((string) ($data['external_ref'] ?? ''));
+        return $this->keep($data, $rec, ['status' => 'new', 'reservation' => '', 'message' => '']);
+    }
+
+    /* ============================== mapping ============================== */
+
+    public function mapFor(string $channelId, string $room, ?string $rate): ?Record
+    {
+        $best = null;
+        foreach (Record::query()->where('register', 'channel_maps')->get() as $m) {
+            $d = (array) $m->data;
+            if (($d['channel'] ?? '') !== $channelId || empty($d['active']) || strcasecmp((string) ($d['external_room'] ?? ''), trim($room)) !== 0) {
+                continue;
+            }
+            $mr = trim((string) ($d['external_rate'] ?? ''));
+            if ($mr === '' ) {
+                $best = $best ?? $m;
+            } elseif ($rate !== null && strcasecmp($mr, trim($rate)) === 0) {
+                return $m;
+            }
+        }
+        return $best;
+    }
+
+    /* ============================== push (rates and free rooms) ============================== */
+
+    private function checkRange(string $from, int $days): void
+    {
+        if (!$this->isDate($from)) {
+            $this->fail('Write the first date as year-month-day.');
+        }
+        if ($days < 1 || $days > self::MAX_DAYS) {
+            $this->fail('Write the number of days from 1 to ' . self::MAX_DAYS . '.');
+        }
+    }
+
+    /** The rows a channel would receive: for each active mapping and date the free rooms, the rate and the minimum stay. */
+    public function pushPlan(Record $ch, string $from, int $days): array
+    {
+        $this->checkRange($from, $days);
+        $pid = $this->pid($ch);
+        $rates = app(RateService::class)->forProperty($pid);
+        $inv = $rates->inventory();
+        $dates = \App\Services\InventoryService::dates($from, $days);
+        $adjust = trim((string) ($ch->data['rate_adjust'] ?? '')) === '' ? 0 : $ch->data['rate_adjust'];
+        $rows = [];
+        $maps = 0;
+        $rev = app(RevenueService::class);
+        foreach (Record::query()->where('register', 'channel_maps')->get() as $m) {
+            $d = (array) $m->data;
+            if (($d['channel'] ?? '') !== (string) $ch->id || empty($d['active'])) {
+                continue;
+            }
+            $rt = $this->find('room_types', $d['room_type'] ?? null);
+            if (!$rt || empty($rt->data['active'])) {
+                continue;
+            }
+            $maps++;
+            $plan = !empty($d['rate_plan']) ? $this->find('rate_plans', $d['rate_plan']) : null;
+            $minStay = $plan && ctype_digit((string) ($plan->data['min_stay'] ?? '')) && (int) $plan->data['min_stay'] > 0 ? (int) $plan->data['min_stay'] : 1;
+            $av = $inv->availability((string) $rt->id, $dates);
+            foreach ($dates as $date) {
+                $base = $rates->nightRate((string) $rt->id, $plan ? (string) $plan->id : null, $date)['amount'];
+                $res = $rev->restrictionsOn($pid, (string) $rt->id, $plan ? (string) $plan->id : null, $date);   // Restrictions (7.2)
+                $rows[] = [
+                    'date' => $date, 'room_type' => (string) $rt->title, 'room_code' => (string) ($d['external_room'] ?? ''), 'rate_code' => trim((string) ($d['external_rate'] ?? '')),
+                    'available' => (int) $av[$date]['available'], 'stop_sell' => (bool) $av[$date]['stop'] || (int) $av[$date]['available'] === 0,
+                    'rate_minor' => \App\Services\RateService::percent((int) $base, $adjust), 'min_stay' => max($minStay, (int) ($res['min_stay'] ?? 0)),
+                    'max_stay' => (int) ($res['max_stay'] ?? 0), 'closed_arrival' => isset($res['closed_arrival']), 'closed_departure' => isset($res['closed_departure']),
+                ];
+            }
+        }
+        return ['rows' => $rows, 'maps' => $maps, 'dates' => $dates, 'checksum' => sha1(json_encode($rows))];
+    }
+
+    /** Prepares a push and writes it to the sync log. The channel is NOT contacted. */
+    public function pushPrepare(Record $ch, string $from, int $days, User $by): array
+    {
+        if (($ch->data['status'] ?? '') !== 'active') {
+            $this->fail('This channel is ' . ($ch->data['status'] ?? '?') . ': only an active channel gets a push.');
+        }
+        $plan = $this->pushPlan($ch, $from, $days);
+        if ($plan['maps'] === 0) {
+            $this->fail('This channel has no active mapping with an active room type. Map at least one room type first.');
+        }
+        $to = end($plan['dates']);
+        $log = $this->log($ch, 'push', 'rates and availability', 'prepared', $from, (string) $to, count($plan['rows']), $plan['checksum'], count($plan['rows']) . ' rows for ' . $plan['maps'] . ' mapped room(s), ' . $from . ' to ' . $to . '. Upload the file to the channel, then mark it as sent.', $by);
+        $this->touch($ch, ['last_push' => $this->now() . ' (' . $days . ' days, ' . count($plan['rows']) . ' rows)'], 'push_prepared');
+        return ['plan' => $plan, 'log' => $log];
+    }
+
+    /** The file for the channel's own extranet or import tool. Amounts are decimal strings in the hotel's currency. */
+    public function pushFile(Record $ch, string $from, int $days): array
+    {
+        $plan = $this->pushPlan($ch, $from, $days);
+        $cur = app(RecordService::class)->currency();
+        $rows = array_map(fn ($r) => [
+            'date' => $r['date'], 'room_code' => $r['room_code'], 'rate_code' => $r['rate_code'], 'available' => $r['available'], 'stop_sell' => $r['stop_sell'],
+            'rate' => \App\Support\Money::fromMinor($r['rate_minor'], $cur), 'currency' => $cur, 'min_stay' => $r['min_stay'],
+            'max_stay' => $r['max_stay'], 'closed_arrival' => $r['closed_arrival'], 'closed_departure' => $r['closed_departure'],
+        ], $plan['rows']);
+        return ['channel' => (string) ($ch->data['code'] ?? ''), 'generated_at' => $this->now() . ' UTC', 'from' => $from, 'days' => $days, 'checksum' => $plan['checksum'], 'rows' => $rows];
+    }
+
+    public function markSent(string $logId, User $by): void
+    {
+        $l = $this->find('channel_log', $logId);
+        if (!$l || ($l->data['kind'] ?? '') !== 'rates and availability') {
+            $this->fail('This sync line was not found.');
+        }
+        if (($l->data['status'] ?? '') !== 'prepared') {
+            $this->fail('Only a prepared push can be marked as sent.');
+        }
+        $this->touch($l, ['status' => 'sent', 'message' => rtrim((string) $l->data['message']) . ' Marked as sent by ' . $this->nameOf($by) . ' on ' . $this->now() . '.'], 'push_sent');
+    }
+
+    /* ============================== channel bookings ============================== */
+
+    private function problem(Record $b, string $message, User $by): array
+    {
+        $this->touch($b, ['status' => 'failed', 'message' => mb_substr($message, 0, 190)], 'booking_failed');
+        $this->log($this->find('channels', $b->data['channel'] ?? null), 'pull', 'booking', 'failed', (string) ($b->data['check_in'] ?? ''), (string) ($b->data['check_out'] ?? ''), 1, '', (string) ($b->data['external_ref'] ?? '') . ': ' . $message, $by);
+        return ['ok' => false, 'message' => $message, 'reservation' => null];
+    }
+
+    /** Makes the reservation of a waiting (or failed) channel booking through the normal reservation rules. */
+    public function book(Record $b, User $by): array
+    {
+        $st = (string) ($b->data['status'] ?? 'new');
+        if (!in_array($st, ['new', 'failed'], true)) {
+            $this->fail('This booking is ' . $st . ': it cannot be booked again.');
+        }
+        $ch = $this->find('channels', $b->data['channel'] ?? null);
+        if (!$ch || ($ch->data['status'] ?? '') !== 'active') {
+            return $this->problem($b, 'The channel is ' . ($ch ? $ch->data['status'] : 'missing') . ': only an active channel can book.', $by);
+        }
+        $map = $this->mapFor((string) $ch->id, (string) ($b->data['external_room'] ?? ''), $b->data['external_rate'] ?? null);
+        if (!$map) {
+            return $this->problem($b, 'No active mapping for the room code "' . ($b->data['external_room'] ?? '') . '". Add it under Mapping, then try again.', $by);
+        }
+        $d = (array) $b->data;
+        $input = array_filter([
+            'guest_name' => $d['guest_name'] ?? '', 'phone' => $d['phone'] ?? '', 'email' => $d['email'] ?? '',
+            'room_type' => $map->data['room_type'] ?? '', 'rate_plan' => $map->data['rate_plan'] ?? '',
+            'check_in' => $d['check_in'] ?? '', 'check_out' => $d['check_out'] ?? '', 'adults' => (string) ($d['adults'] ?? '1'), 'children' => (string) ($d['children'] ?? ''),
+            'source' => 'online', 'notes' => 'Booked through ' . ($ch->data['name'] ?? 'a channel') . ', booking number ' . ($d['external_ref'] ?? ''),
+        ], fn ($v) => $v !== '' && $v !== null);
+        $svc = app(RecordService::class);
+        $reg = Registers::get('reservations');
+        try {
+            $res = $svc->save($reg, null, $svc->validate($reg, $input, true), $by);
+        } catch (ValidationException $e) {
+            $first = collect($e->errors())->flatten()->first();
+            return $this->problem($b, (string) ($first ?: 'The reservation was refused.'), $by);
+        }
+        $svc->flushCache();
+        $this->touch($b, ['status' => 'booked', 'reservation' => (string) $res->id, 'message' => 'Reservation ' . ($res->data['number'] ?? '') . ' made on ' . $this->now() . '.'], 'booked');
+        $this->log($ch, 'pull', 'booking', 'ok', (string) $d['check_in'], (string) $d['check_out'], 1, '', (string) ($d['external_ref'] ?? '') . ': reservation ' . ($res->data['number'] ?? '') . ' made.', $by);
+        return ['ok' => true, 'message' => 'Reservation ' . ($res->data['number'] ?? '') . ' is made.', 'reservation' => $res];
+    }
+
+    /** The channel cancelled the booking: the reservation is cancelled too (when it can still be). */
+    public function cancelBooking(Record $b, ?string $reason, User $by): void
+    {
+        $st = (string) ($b->data['status'] ?? 'new');
+        if ($st === 'cancelled') {
+            $this->fail('This booking is already cancelled.');
+        }
+        $reason = trim((string) $reason) !== '' ? trim((string) $reason) : 'Cancelled by the channel';
+        if ($st === 'booked') {
+            $res = $this->find('reservations', $b->data['reservation'] ?? null);
+            if ($res) {
+                try {
+                    app(ReservationService::class)->cancel($res, 'Channel: ' . $reason);
+                } catch (\InvalidArgumentException $e) {
+                    $this->fail($e->getMessage() . ' Handle it at the front desk.');
+                }
+            }
+        }
+        $this->touch($b, ['status' => 'cancelled', 'message' => mb_substr('Cancelled on ' . $this->now() . ': ' . $reason, 0, 190)], 'cancelled');
+        $this->log($this->find('channels', $b->data['channel'] ?? null), 'pull', 'booking', 'ok', (string) ($b->data['check_in'] ?? ''), (string) ($b->data['check_out'] ?? ''), 1, '', (string) ($b->data['external_ref'] ?? '') . ': cancelled (' . $reason . ').', $by);
+    }
+
+    /* ============================== log, facts ============================== */
+
+    public function log(?Record $ch, string $direction, string $kind, string $status, string $from, string $to, int $rows, string $checksum, string $message, ?User $by): Record
+    {
+        return $this->make('channel_log', $ch && $ch->property_id ? (string) $ch->property_id : null, [
+            'channel' => $ch ? (string) $ch->id : '', 'direction' => $direction, 'kind' => $kind, 'status' => $status, 'from' => $from, 'to' => $to,
+            'rows' => $rows, 'checksum' => $checksum, 'message' => mb_substr($message, 0, 190), 'by' => $this->nameOf($by), 'at' => $this->now(),
+        ], $message);
+    }
+
+    public function logs(int $limit = 200): array
+    {
+        return Record::query()->where('register', 'channel_log')->orderByDesc('created_at')->limit($limit)->get()->all();
+    }
+
+    public function facts(?User $u = null): array
+    {
+        $count = fn (string $reg, ?string $field = null, ?string $val = null) => $field === null
+            ? Record::query()->where('register', $reg)->count()
+            : Record::query()->where('register', $reg)->where('data->' . $field, $val)->count();
+        return [
+            'active' => $count('channels', 'status', 'active'), 'paused' => $count('channels', 'status', 'paused'), 'maps' => $count('channel_maps'),
+            'waiting' => $count('channel_bookings', 'status', 'new'), 'failed' => $count('channel_bookings', 'status', 'failed'),
+            'prepared' => $count('channel_log', 'status', 'prepared'),
+        ];
+    }
+}
+ST_EOF, 'Service: the channel push carries minimum stay, maximum stay and closed flags');
+
+    dah_put('app/Http/Controllers/ModuleController.php', <<<'ST_EOF'
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\HotelAccount;
+use App\Models\Property;
+use App\Models\Record;
+use App\Services\FeatureService;
+use App\Services\FormatService;
+use App\Support\Modules;
+use App\Support\T;
+use App\Support\TenantContext;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * The dashboard page of every Home tile and a page for every sub-feature. Access is checked by the dahiinn.module middleware.
+ * Until the real screens of a module arrive (the sub-phase is named on the page) its sub-features open an honest placeholder:
+ * nothing on these pages is invented data.
+ */
+class ModuleController extends Controller
+{
+    /** Where a sub-feature that is not built yet is planned, when that differs from its module. */
+    private const PHASE_OVERRIDE = [
+        'chain.regions_clusters' => '7.4',
+        'chain.transfers_stock_staff' => '3.2',
+        'chain.chain_dashboard' => '7.4',
+        'chain.property_comparison' => '7.4',
+    ];
+
+    public function show(string $module)
+    {
+        $meta = Modules::all()[$module];
+        if (isset($meta['direct'])) {
+            return redirect()->route($meta['direct']);
+        }
+
+        $user = Auth::user();
+        $ctx = app(TenantContext::class);
+        $state = app(FeatureService::class)->forContext()['modules'][$module] ?? null;
+        $keys = !empty($meta['admin']) ? Modules::featureKeys($module) : ($state['keys'] ?? []);
+        $labels = Modules::features($module);
+
+        $features = [];
+        foreach ($keys as $k) {
+            $slug = substr($k, strlen($module) + 1);
+            $features[] = [
+                'label' => $labels[$k],
+                'url' => isset(Modules::BUILT[$k]) ? route(Modules::BUILT[$k]) : route('module.feature', ['module' => $module, 'feature' => $slug]),
+                'built' => isset(Modules::BUILT[$k]),
+                'phase' => self::PHASE_OVERRIDE[$k] ?? $meta['phase'],
+            ];
+        }
+
+        // The only real numbers on a dashboard in 1.3 are the ones that already exist.
+        $facts = [];
+        if ($module === 'chain') {
+            $facts['Properties you can see'] = (string) Property::query()->count();
+        }
+        if ($module === 'rooms') {
+            $count = fn (string $reg) => Record::query()->where('register', $reg)->count();
+            $facts['Room types'] = (string) $count('room_types');
+            $facts['Rooms'] = (string) $count('rooms');
+            $facts['Rooms out of order or service'] = (string) Record::query()->where('register', 'rooms')->whereIn('data->status', ['out_of_order', 'out_of_service'])->count();
+            $facts['Rate plans'] = (string) $count('rate_plans');
+        }
+        if ($module === 'guests') {
+            $g = fn () => Record::query()->where('register', 'guests');
+            $facts['Guests'] = (string) $g()->count();
+            $facts['VIP guests'] = (string) $g()->where('data->guest_status', 'vip')->count();
+            $facts['Blacklisted guests'] = (string) $g()->where('data->guest_status', 'blacklisted')->count();
+            $facts['Corporate accounts'] = (string) Record::query()->where('register', 'corporate_accounts')->count();
+            $ratings = Record::query()->where('register', 'feedback')->get(['data'])->map(fn ($r) => (float) ($r->data['rating'] ?? 0))->filter(fn ($x) => $x > 0);
+            $facts['Average rating'] = $ratings->count() ? number_format($ratings->avg(), 1) . ' / 5 (' . $ratings->count() . ' reviews)' : '-';
+        }
+        if ($module === 'reservations') {
+            $res = fn () => Record::query()->where('register', 'reservations');
+            $today = now()->utc()->format('Y-m-d');
+            $facts['Active reservations'] = (string) $res()->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_out', '>', $today)->count();
+            $facts['Arriving today'] = (string) $res()->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_in', $today)->count();
+            $facts['Tentative bookings'] = (string) $res()->where('data->status', 'tentative')->count();
+            $facts['Waiting list'] = (string) Record::query()->where('register', 'waitlist')->where('data->status', 'waiting')->count();
+        }
+        if ($module === 'kitchen') {
+            $kf = app(\App\Services\KitchenService::class)->facts();
+            $facts['Open orders'] = (string) $kf['open'];
+            $facts['Dishes in the kitchen'] = (string) $kf['kitchen'];
+            $facts['Dishes on the menu'] = (string) Record::query()->where('register', 'menu_items')->count();
+            $facts['Tables'] = (string) Record::query()->where('register', 'rest_tables')->count();
+        }
+        if ($module === 'accounting') {
+            $af = app(\App\Services\AccountingService::class)->facts(auth()->user());
+            $facts['Accounts'] = (string) $af['accounts'];
+            $facts['Vouchers this month'] = (string) $af['vouchers'];
+            $facts['Cash and bank'] = \App\Support\Money::format($af['cash'], app(\App\Services\RecordService::class)->currency());
+            $facts['Books closed through'] = $af['closed'] ?? 'not closed';
+        }
+        if ($module === 'hr') {
+            $hf = app(\App\Services\HrService::class)->facts(auth()->user());
+            $facts['Open advertisements'] = (string) $hf['open_ads'];
+            $facts['New applications'] = (string) $hf['new_applications'];
+            $facts['Interviews coming'] = (string) $hf['interviews'];
+            $facts['Offers open'] = (string) $hf['offers'];
+            $facts['Active staff'] = (string) $hf['staff'];
+            $pf = app(\App\Services\HrPeopleService::class)->facts(auth()->user());
+            $facts['Leave to decide'] = (string) $pf['pending_leave'];
+            $facts['Absent today'] = (string) $pf['absent_today'];
+            $facts['Trainings planned'] = (string) $pf['planned_training'];
+            $facts['Open disciplinary cases'] = (string) $pf['open_cases'];
+            $facts['Exits in progress'] = (string) $pf['exits'];
+        }
+        if ($module === 'security') {
+            $sf = app(\App\Services\SecurityService::class)->facts(auth()->user());
+            $facts['Visitors inside'] = (string) $sf['visitors_in'];
+            $facts['Visitors expected today'] = (string) $sf['visitors_expected'];
+            $facts['Open incidents'] = (string) $sf['incidents_open'];
+            $facts['High severity open'] = (string) $sf['incidents_high'];
+            $facts['Patrols today'] = (string) $sf['patrols_today'];
+            $facts['Keys out or lost'] = (string) $sf['keys_out'];
+            $facts['Inside restricted areas'] = (string) $sf['inside'];
+        }
+        if ($module === 'marketing') {
+            $kf = app(\App\Services\MarketingService::class)->facts(auth()->user());
+            $facts['Draft campaigns'] = (string) $kf['draft'];
+            $facts['Scheduled campaigns'] = (string) $kf['scheduled'];
+            $facts['Campaigns sent'] = (string) $kf['sent'];
+            $facts['Promotions running'] = (string) $kf['promos'];
+            $facts['Posts scheduled'] = (string) $kf['posts'];
+            $facts['Active segments'] = (string) $kf['segments'];
+        }
+        if ($module === 'messages') {
+            $xf = app(\App\Services\MessagesService::class)->facts(auth()->user());
+            $facts['Unread chat messages'] = (string) $xf['chat'];
+            $facts['Calls today'] = (string) $xf['calls_today'];
+            $facts['Follow-ups needed'] = (string) $xf['follow_ups'];
+            $facts['Draft notices'] = (string) $xf['drafts'];
+            $facts['Documents waiting'] = (string) $xf['docs'];
+            $facts['Reminders due'] = (string) $xf['reminders'];
+        }
+        if ($module === 'network') {
+            $nu = auth()->user();
+            $nacc = app(\App\Support\TenantContext::class)->accountId();
+            $nown = $nacc !== null ? ['account', (string) $nacc] : ((($nu->scope ?? '') === 'network' && !empty($nu->partner_network_id)) ? ['network', (string) $nu->partner_network_id] : null);
+            if ($nown !== null) {
+                $nf = app(\App\Services\NetworkService::class)->facts($nown[0], $nown[1]);
+                $facts['Hotels brought in'] = (string) $nf['hotels'];
+                $facts['Wallet balance'] = (string) $nf['balance'];
+                $facts['Payout requests waiting'] = (string) $nf['pending'];
+                if ($nown[0] === 'account') {
+                    $facts['Points'] = (string) $nf['points'];
+                }
+            }
+        }
+        if ($module === 'revenue') {
+            $rf = app(\App\Services\RevenueService::class)->facts();
+            $facts['Occupancy today'] = $rf['occupancy'] . '%';
+            $facts['Rate rules on'] = (string) $rf['rules'];
+            $facts['Restrictions on'] = (string) $rf['restrictions'];
+            $facts['Overbooking rules on'] = (string) $rf['overbooking'];
+            $facts['Competitor rates ahead'] = (string) $rf['competitor'];
+        }
+        if ($module === 'channel') {
+            $cf = app(\App\Services\ChannelService::class)->facts(auth()->user());
+            $facts['Active channels'] = (string) $cf['active'];
+            $facts['Paused channels'] = (string) $cf['paused'];
+            $facts['Room mappings'] = (string) $cf['maps'];
+            $facts['Bookings waiting'] = (string) $cf['waiting'];
+            $facts['Bookings that failed'] = (string) $cf['failed'];
+            $facts['Pushes not sent yet'] = (string) $cf['prepared'];
+        }
+        if ($module === 'subscription') {
+            $sacc = app(\App\Support\TenantContext::class)->accountId();
+            if ($sacc !== null) {
+                $sf = app(\App\Services\SubscriptionService::class)->facts((string) $sacc);
+                $facts['Plan'] = (string) $sf['plan'];
+                $facts['Status'] = (string) $sf['state'];
+                $facts['Days left'] = (string) $sf['days'];
+                $facts['Open invoice'] = (string) $sf['open'];
+                $facts['Ways of paying'] = (string) $sf['methods'];
+            }
+        }
+        if ($module === 'maintenance') {
+            $mf = app(\App\Services\MaintenanceService::class)->facts(auth()->user());
+            $facts['Open work orders'] = (string) $mf['open'];
+            $facts['Urgent'] = (string) $mf['urgent'];
+            $facts['Overdue'] = (string) $mf['overdue'];
+            $facts['Routine jobs due'] = (string) $mf['due_pm'];
+            $facts['Warranties ending (60 days)'] = (string) $mf['warranty'];
+            $facts['Assets under repair'] = (string) $mf['under_repair'];
+        }
+        if ($module === 'transport') {
+            $tf = app(\App\Services\TransportService::class)->facts(auth()->user());
+            $facts['Trips today'] = (string) $tf['trips_today'];
+            $facts['Trips not finished'] = (string) $tf['trips_open'];
+            $facts['Vehicles available'] = (string) $tf['vehicles'];
+            $facts['Airport pickups today'] = (string) $tf['pickups_today'];
+            $facts['Papers ending in 30 days'] = (string) $tf['expiring'];
+        }
+        if ($module === 'banquets') {
+            $bf = app(\App\Services\BanquetService::class)->facts(auth()->user());
+            $facts['Coming events'] = (string) $bf['upcoming'];
+            $facts['Open enquiries'] = (string) $bf['enquiries'];
+            $facts['Halls'] = (string) $bf['halls'];
+        }
+        if ($module === 'purchasing') {
+            $pu = app(\App\Services\PurchasingService::class);
+            $pay = $pu->payables(auth()->user());
+            $facts['Suppliers'] = (string) Record::query()->where('register', 'suppliers')->count();
+            $facts['Waiting for approval'] = (string) (Record::query()->where('register', 'purchase_requests')->where('data->status', 'open')->count()
+                + Record::query()->where('register', 'purchase_orders')->where('data->status', 'submitted')->count());
+            $facts['Orders to receive'] = (string) Record::query()->where('register', 'purchase_orders')->whereIn('data->status', ['approved', 'partial'])->count();
+            $facts['Owed to suppliers'] = \App\Support\Money::format($pay['owed'], app(\App\Services\RecordService::class)->currency());
+            $facts['Bills past due'] = (string) $pay['overdue'];
+        }
+        if ($module === 'inventory') {
+            $sv = app(\App\Services\StockService::class);
+            $facts['Items'] = (string) Record::query()->where('register', 'inv_items')->count();
+            $facts['Stores'] = (string) Record::query()->where('register', 'inv_stores')->count();
+            $facts['Items to reorder'] = (string) count($sv->alerts());
+            $facts['Batches expired or expiring in 30 days'] = (string) count($sv->expiring(30));
+        }
+        if ($module === 'housekeeping') {
+            $hk = app(\App\Services\HousekeepingService::class);
+            $c = $hk->board()['counts'];
+            $facts['Dirty rooms'] = (string) $c['dirty'];
+            $facts['Clean or inspected'] = (string) ($c['clean'] + $c['inspected']);
+            $facts['Out of order or service'] = (string) ($c['out_of_order'] + $c['out_of_service']);
+            $facts['Open tasks'] = (string) Record::query()->where('register', 'hk_tasks')->whereIn('data->status', ['open', 'in_progress'])->count();
+            $facts['Linen items below par'] = (string) $hk->belowPar();
+        }
+        if ($module === 'billing') {
+            $bill = app(\App\Services\BillingService::class);
+            $open = Record::query()->where('register', 'folios')->where('data->status', 'open')->limit(300)->get();
+            $facts['Open folios'] = (string) $open->count();
+            $facts['Owed on open folios'] = $bill->money((int) $open->sum(fn ($f) => $bill->totals($f)['due']));
+            $facts['Deposits held'] = (string) Record::query()->where('register', 'deposits')->where('data->status', 'held')->count();
+            $facts['Invoices'] = (string) Record::query()->where('register', 'invoices')->count();
+        }
+        if ($module === 'front_desk') {
+            $res = fn () => Record::query()->where('register', 'reservations');
+            $today = app(\App\Services\FrontDeskService::class)->today($user);
+            $facts['Arriving today'] = (string) $res()->whereIn('data->status', ['tentative', 'confirmed'])->where('data->check_in', '<=', $today)->count();
+            $facts['Leaving today'] = (string) $res()->where('data->status', 'checked_in')->where('data->check_out', '<=', $today)->count();
+            $facts['Guests in-house (rooms)'] = (string) $res()->where('data->status', 'checked_in')->count();
+            $facts['Last night audit'] = (string) (Record::query()->where('register', 'night_audits')->max('data->day') ?: '-');
+        }
+        if ($module === 'profile' && $ctx->accountId()) {
+            $a = HotelAccount::query()->with('plan')->find($ctx->accountId());
+            if ($a) {
+                $fmt = app(FormatService::class);
+                $facts['Hotel or chain'] = (string) $a->name;
+                $facts['Type'] = $a->account_type === 'chain' ? 'Chain / group' : 'Independent hotel';
+                $facts['Plan'] = $a->plan ? (string) $a->plan->name : '-';
+                $facts['Trial ends'] = $a->trial_ends_at ? $fmt->date($a->trial_ends_at, $user) : '-';
+                $facts['Web address'] = (string) ($a->slug ?? '-');
+            }
+        }
+
+        return view('modules.show', [
+            'module' => $module,
+            'title' => T::module($module),
+            'phase' => $meta['phase'],
+            'features' => $features,
+            'facts' => $facts,
+        ]);
+    }
+
+    public function feature(string $module, string $feature)
+    {
+        $fkey = $module . '.' . $feature;
+        if (isset(Modules::BUILT[$fkey])) {
+            return redirect()->route(Modules::BUILT[$fkey]);
+        }
+        $meta = Modules::all()[$module];
+
+        return view('modules.feature', [
+            'module' => $module,
+            'moduleTitle' => T::module($module),
+            'label' => Modules::features($module)[$fkey],
+            'phase' => self::PHASE_OVERRIDE[$fkey] ?? $meta['phase'],
+        ]);
+    }
+}
+ST_EOF, 'Controller: the Revenue Management dashboard shows real figures');
+
+    dah_ok('6 code files written.');
+}
+
+/* ===================== END OF PART 1 of 3 - continue with part 2 ===================== */

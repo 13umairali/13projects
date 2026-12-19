@@ -1,0 +1,45 @@
+Dahiinn P3.S4 ID-0002 LOCKED R1 - Guide to sub-phase 3.4 (Kitchen and Restaurant)
+
+WHAT YOU GET (Home > Kitchen & Restaurant)
+1. POS: open a dine-in order on a free table, add dishes, send to the kitchen, serve, settle (cash or card).
+2. Tables: the register of tables (name unique, section, seats 1-99) and the Table board (free / occupied, open an order from it).
+3. Menu: dishes and drinks (name unique, category, price, station kitchen/bar/pastry, "available now").
+4. Recipes & Costing: one recipe per dish. Choose the store the ingredients are taken from, then add ingredients (whole quantity in the
+   stock unit of the item, per ONE portion). The recipe page shows the cost of one portion, the menu price and the food cost %.
+5. Kitchen Display: all dishes waiting (new, preparing, ready), filter by station. Buttons Start and Ready. Reloads every 30 seconds.
+6. Room Service: an order for a room that has a guest. Settle by cash, card, or "Charge to the room": one charge in window A, category
+   food, on the guest's folio ("Room service RO000001 (room 101)").
+7. Take-away & Delivery: orders with a customer name; a delivery also needs phone and address. Cash or card only.
+8. Waste: an ingredient (leaves the stock as an adjustment, costed at its last cost) or a made dish (cost only, at the recipe cost).
+9. Food Cost Report: for orders paid in a period: per dish sold, revenue, cost, food cost %, plus waste cost and number of shortages.
+
+THE FLOW OF A DISH
+Not sent -> Sent (new) -> Preparing -> Ready -> Served. "Ready" takes the recipe ingredients out of the recipe's store (FEFO for batch items).
+If an ingredient is not enough, the dish is STILL made (the kitchen is not stopped); the missing item is written on the dish line and
+counted in the report as a shortage, and that ingredient is not taken. Order numbers RO000001...
+
+RULES (what the program refuses)
+- Dine-in: an active table without an open order. Room service: a room with a guest in it. Delivery: phone and address. Take-away: a name.
+- Dish quantity 1 to 99; unavailable dish or dish without price refused. The price is copied to the line, so a later price change does
+  not change old orders.
+- Only a not-sent dish can be removed. A dish can be cancelled before it is ready; a ready or served dish cannot (use Waste).
+- An order with a ready or served dish cannot be cancelled.
+- Settle needs at least one dish and every dish served or cancelled. A paid or cancelled order cannot change.
+- Recipe: one per dish, the store must be active, an ingredient only once, quantity 1 to 1,000,000, ingredient of the same hotel.
+- Waste: quantity 1 to 999,999, a reason, an ingredient needs its store, and an ingredient cannot go below zero stock.
+- Orders, order lines, recipe lines and the waste log are made by the program; typing them in the register forms is refused.
+
+ASSUMPTIONS I MADE (please confirm or tell me to change)
+- The master text for 3.4 was not available, so the nine features are the tiles of the Kitchen & Restaurant catalogue.
+- One order = one bill (no split bills, no tips, no tax, no service charge yet).
+- Stock leaves when the dish is marked READY, not when the order is sent.
+- Cost uses the CURRENT last cost of the ingredients, so the report is an estimate for old periods.
+- Drinks without a recipe simply cost 0 in the report (shown as "no recipe").
+- Money is in the hotel currency. Nothing is posted to accounts yet (Phase 4).
+
+WHO CAN DO WHAT (defaults, changeable on Roles & Permissions)
+- Chef / F&B manager: manager level (including approve). Waiter and cook: staff (add and edit, no approve). General manager and chain
+  owner: everything. Housekeeper: no access.
+
+NOT IN THIS SUB-PHASE
+- Split bills, tips, tax, printed kitchen tickets, table reservations, modifiers/combos, kitchen stock reservation, accounting entries.

@@ -1,0 +1,12 @@
+Dahiinn P10.S1 ID-0003 LOCKED R2 - manifest of generated files
+Version 10.1, written (UTC) 2026-12-03 03:35:46
+ID-0001  Dahiinn_P10_S1_001_LOCKED.php  -  the installer itself
+
+ID-0004  database/migrations/2026_12_02_100100_create_dahiinn_agent_tables.php  -  Tables of the Dahiinn Assistant (settings, chats, messages)
+ID-0005  app/Services/AgentService.php  -  Service: Dahiinn Assistant (chat, limits, test mode, Claude API)
+ID-0006  app/Http/Controllers/AgentController.php  -  Controller: Dahiinn Assistant
+ID-0007  resources/views/agent/index.blade.php  -  Page: Dahiinn Assistant chat
+ID-0008  resources/views/agent/settings.blade.php  -  Page: Assistant settings
+ID-0009  app/Console/Commands/DahiinnSelftest.php  -  Self-test (10.1 adds group 95)
+
+6 generated files.

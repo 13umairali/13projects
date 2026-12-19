@@ -1,0 +1,2813 @@
+<?php
+/**
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ * Dahiinn P8.S3 ID-0001 LOCKED R2
+ *
+ * DAHIINN - Hotel Management SaaS
+ * Installer for Phase 8, Sub-phase 8.3 (Demo Hotel extras: stock and purchasing, maintenance orders, housekeeping tasks, payroll and registration cards for Meridian Grand Hotel).
+ * An UPGRADE of sub-phase 8.2. No new database table: it adds the demo extras and the option  php artisan Dahiinn:demo-hotel --extras  (the data is created when you run that command).
+ * Locked file name : Dahiinn_P8_S3_001_LOCKED.php   (assembled from 3 numbered parts)
+ * Revision         : R2
+ *
+ * Run it from the Laragon Terminal, inside C:\\Laragon\\www\\DahiInn :
+ *     php Dahiinn_P8_S3_001_LOCKED.php
+ *
+ * PART MAP (the three parts are joined in order into ONE php file):
+ *   part 1 : header, options, helpers, version markers, file writer (with automatic backup), --check,
+ *            then the code: demo extras lists, service, command and service changes
+ *   part 2 : the pages (Blade views), routes, catalogue
+ *   part 3 : self-test (group 81), main program flow, final report
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    echo "Please run this file from a terminal:  php Dahiinn_P8_S3_001_LOCKED.php\n";
+    exit(1);
+}
+
+date_default_timezone_set('UTC');
+
+const DS = DIRECTORY_SEPARATOR;
+const DAH_PRODUCT = 'Dahiinn';
+const DAH_PHASE = 8;
+const DAH_SUB = 3;
+const DAH_VERSION = '8.3';
+const DAH_REVISION = 'R2';
+const DAH_INSTALLER_FILE = 'Dahiinn_P8_S3_001_LOCKED.php';
+const DAH_TAG = 'Dahiinn P8.S3';
+const DAH_MANIFEST_FILE = 'Dahiinn_P8_S3_003_LOCKED.txt';
+
+/* Shared state: options, counter for locked file IDs, list of generated files (for the manifest). */
+$GLOBALS['DAH'] = [
+    'opt' => [],
+    'counter' => 3,      // ID-0001 is this installer, ID-0003 the manifest; generated files start at ID-0004
+    'manifest' => [],
+    'backup' => [],      // files of an earlier sub-phase that were replaced (copied first)
+    'backup_dir' => null,
+];
+
+/* ------------------------------------------------------------------ */
+/* Small output helpers                                                */
+/* ------------------------------------------------------------------ */
+
+function dah_say(string $m = ''): void
+{
+    echo $m . PHP_EOL;
+}
+
+function dah_ok(string $m): void
+{
+    dah_say('  [ OK ] ' . $m);
+}
+
+function dah_warn(string $m): void
+{
+    dah_say('  [WARN] ' . $m);
+}
+
+function dah_info(string $m): void
+{
+    dah_say('         ' . $m);
+}
+
+function dah_head(string $m): void
+{
+    dah_say();
+    dah_say('== ' . $m . ' ==');
+}
+
+function dah_fail(string $m, int $code = 1): never
+{
+    dah_say('  [FAIL] ' . $m);
+    dah_say();
+    dah_say('Nothing was damaged. Fix the point above, then run the same command again');
+    dah_say('(this installer is safe to re-run). If you are stuck, paste this screen to me.');
+    exit($code);
+}
+
+function dah_is_windows(): bool
+{
+    return DIRECTORY_SEPARATOR === '\\';
+}
+
+function dah_opt(string $key)
+{
+    return $GLOBALS['DAH']['opt'][$key] ?? null;
+}
+
+function dah_dir(): string
+{
+    return (string) $GLOBALS['DAH']['opt']['dir'];
+}
+
+function dah_q(string $s): string
+{
+    return '"' . str_replace('"', '\\"', $s) . '"';
+}
+
+function dah_rel(string $base, string $path): string
+{
+    $base = rtrim($base, '\\/') . DS;
+    return (strpos($path, $base) === 0) ? substr($path, strlen($base)) : $path;
+}
+
+
+function dah_usage(): void
+{
+    dah_say('Dahiinn installer - Phase ' . DAH_PHASE . ', Sub-phase ' . DAH_SUB . ' (version ' . DAH_VERSION . ', ' . DAH_REVISION . ')');
+    dah_say();
+    dah_say('Usage:  php ' . DAH_INSTALLER_FILE . ' [options]');
+    dah_say('This installer UPGRADES a project that already runs sub-phase 8.2.');
+    dah_say();
+    dah_say('  --dir=PATH            project folder (default C:\\Laragon\\www\\DahiInn)');
+    dah_say('  --db-name=NAME        database name (default: read from the project .env, else Dahiinn_v1)');
+    dah_say('  --db-host=HOST        MySQL host (default: from .env, else 127.0.0.1)');
+    dah_say('  --db-port=PORT        MySQL port (default: from .env, else 3306)');
+    dah_say('  --db-user=USER        MySQL user (default: from .env, else root)');
+    dah_say('  --db-pass=PASSWORD    MySQL password (default: from .env, else empty)');
+    dah_say('  --random-passwords    random passwords for demo accounts that are created now');
+    dah_say('  --no-demo             do not create missing demo data');
+    dah_say('  --files-only          write the application files only (no database, no migrations)');
+    dah_say('  --check               do not install: run php -l on every generated PHP file, list route names,');
+    dah_say('                        view references and duplicate paths');
+    dah_say('  --help                show this text');
+}
+
+/* Reads KEY=VALUE pairs from the project .env (only what the installer needs). */
+function dah_read_env(string $dir): array
+{
+    $file = $dir . DS . '.env';
+    $out = [];
+    if (!is_file($file)) {
+        return $out;
+    }
+    foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) {
+            continue;
+        }
+        [$k, $v] = explode('=', $line, 2);
+        $v = trim($v);
+        if (strlen($v) >= 2 && ($v[0] === '"' || $v[0] === "'") && substr($v, -1) === $v[0]) {
+            $v = substr($v, 1, -1);
+        }
+        $out[trim($k)] = $v;
+    }
+    return $out;
+}
+
+function dah_parse_args(array $argv): array
+{
+    $defaultDir = dah_is_windows() ? 'C:\\Laragon\\www\\DahiInn' : (getcwd() . DS . 'DahiInn');
+    $o = [
+        'dir' => $defaultDir,
+        'db-name' => '',
+        'db-host' => '',
+        'db-port' => '',
+        'db-user' => '',
+        'db-pass' => null,
+        'random-passwords' => false,
+        'no-demo' => false,
+        'files-only' => false,
+        'check' => false,
+        'help' => false,
+    ];
+
+    $count = count($argv);
+    for ($i = 1; $i < $count; $i++) {
+        $a = (string) $argv[$i];
+        if (strpos($a, '--') !== 0) {
+            dah_fail('Unknown argument "' . $a . '". Options start with two dashes. Run with --help to see them.');
+        }
+        $a = substr($a, 2);
+        $v = null;
+        if (strpos($a, '=') !== false) {
+            [$k, $v] = explode('=', $a, 2);
+        } else {
+            $k = $a;
+        }
+        if (!array_key_exists($k, $o)) {
+            dah_fail('Unknown option --' . $k . '. Run with --help to see the list.');
+        }
+        if (is_bool($o[$k])) {
+            $o[$k] = true;
+        } else {
+            if ($v === null) {
+                $i++;
+                $v = isset($argv[$i]) ? (string) $argv[$i] : '';
+            }
+            $o[$k] = $v;
+        }
+    }
+
+    $dir = (string) $o['dir'];
+    if (dah_is_windows()) {
+        $dir = str_replace('/', '\\', $dir);
+    }
+    $o['dir'] = rtrim($dir, '\\/');
+    if ($o['dir'] === '') {
+        dah_fail('The project folder (--dir) must not be empty.');
+    }
+
+    // Database settings: what you typed wins, then the project .env, then the Laragon defaults.
+    $env = dah_read_env($o['dir']);
+    $o['db-name'] = $o['db-name'] !== '' ? $o['db-name'] : ($env['DB_DATABASE'] ?? 'Dahiinn_v1');
+    $o['db-host'] = $o['db-host'] !== '' ? $o['db-host'] : ($env['DB_HOST'] ?? '127.0.0.1');
+    $o['db-port'] = $o['db-port'] !== '' ? $o['db-port'] : ($env['DB_PORT'] ?? '3306');
+    $o['db-user'] = $o['db-user'] !== '' ? $o['db-user'] : ($env['DB_USERNAME'] ?? 'root');
+    $o['db-pass'] = $o['db-pass'] !== null ? $o['db-pass'] : ($env['DB_PASSWORD'] ?? '');
+    return $o;
+}
+
+/* Stops unless this folder is a Dahiinn project at version 8.2 or newer. */
+function dah_require_project(string $dir): void
+{
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_fail('There is no Laravel project in ' . $dir . '. This installer upgrades sub-phase 8.2: run Dahiinn_P8_S2_001_LOCKED.php first.');
+    }
+    $m = dah_marker_read($dir);
+    $v = $m['version'] ?? null;
+    if ($v === null) {
+        dah_fail('The project in ' . $dir . ' has no Dahiinn version marker (storage/app/Dahiinn_version.json). Run Dahiinn_P1_S1_001_LOCKED.php first.');
+    }
+    if (version_compare((string) $v, '8.2', '<')) {
+        dah_fail('The project is at version ' . $v . '. This installer needs sub-phase 8.2 (run Dahiinn_P8_S2_001_LOCKED.php first).');
+    }
+    dah_ok('Project found: Dahiinn version ' . $v . ' in ' . $dir);
+}
+
+/* Stops the run if the project already holds a NEWER sub-phase than this installer. */
+function dah_guard_version(string $dir, ?PDO $pdo): void
+{
+    $fileV = dah_marker_read($dir)['version'] ?? null;
+    $dbV = $pdo ? dah_db_marker_read($pdo) : null;
+
+    foreach (['storage/app/Dahiinn_version.json' => $fileV, 'database table dahiinn_meta' => $dbV] as $where => $v) {
+        if ($v !== null && version_compare((string) $v, DAH_VERSION, '>')) {
+            dah_fail('This project is already at Dahiinn version ' . $v . ' (recorded in ' . $where . '). '
+                . 'This installer is version ' . DAH_VERSION . ' and must not run over a newer one. '
+                . 'Use the installer of the newest sub-phase you have.');
+        }
+    }
+    if ($fileV !== null && version_compare((string) $fileV, DAH_VERSION, '=')) {
+        dah_ok('The project is already at version ' . DAH_VERSION . '; the files are refreshed (nothing is lost).');
+    } else {
+        dah_ok('Upgrading from version ' . ($fileV ?? $dbV ?? 'unknown') . ' to ' . DAH_VERSION . '.');
+    }
+}
+
+/* Copies a file that is about to be replaced into storage/app/Dahiinn_backup_<date>/ (once per run and file). */
+function dah_backup(string $path, string $rel): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+    if ($GLOBALS['DAH']['backup_dir'] === null) {
+        $GLOBALS['DAH']['backup_dir'] = dah_dir() . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_backup_P8_S3_' . gmdate('Ymd_His');
+    }
+    $to = $GLOBALS['DAH']['backup_dir'] . DS . str_replace('/', DS, $rel);
+    if (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0777, true) && !is_dir(dirname($to))) {
+        dah_fail('Could not create the backup folder ' . dirname($to));
+    }
+    if (!@copy($path, $to)) {
+        dah_fail('Could not back up ' . $rel . '. Nothing was changed.');
+    }
+    $GLOBALS['DAH']['backup'][] = $rel;
+}
+
+/* ------------------------------------------------------------------ */
+/* Writing application files (with locked IDs, backup and manifest)     */
+/* ------------------------------------------------------------------ */
+
+/* Writes one application file. Adds the locked ID header comment and records the file for the manifest. */
+function dah_put(string $rel, string $content, string $purpose = ''): string
+{
+    $id = sprintf('ID-%04d', ++$GLOBALS['DAH']['counter']);
+    $tag = DAH_TAG . ' ' . $id . ' LOCKED ' . DAH_REVISION;
+    $name = basename($rel);
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+    $bin = strncmp($content, 'BASE64:', 7) === 0;
+    if ($bin) {
+        $content = (string) base64_decode(substr($content, 7), true);
+        if ($content === '') {
+            dah_fail('The picture file ' . $rel . ' inside this installer is damaged.');
+        }
+    }
+
+    if ($bin) {
+        // picture files carry no text tag
+    } elseif (substr($name, -10) === '.blade.php') {
+        $content = '{{-- ' . $tag . ' --}}' . "\n" . $content;
+    } elseif ($ext === 'php') {
+        if (strpos($content, '<?php') === 0) {
+            $nl = strpos($content, "\n");
+            $content = ($nl === false)
+                ? $content . "\n// " . $tag . "\n"
+                : substr($content, 0, $nl + 1) . '// ' . $tag . "\n" . substr($content, $nl + 1);
+        }
+    } elseif ($ext === 'css' || $ext === 'js') {
+        $content = '/* ' . $tag . ' */' . "\n" . $content;
+    }
+
+    if (!$bin && ($content === '' || substr($content, -1) !== "\n")) {
+        $content .= "\n";
+    }
+
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    $folder = dirname($path);
+    if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
+        dah_fail('Could not create folder ' . $folder);
+    }
+    if (is_file($path)) {
+        $old = (string) file_get_contents($path);
+        // Same text apart from the locked ID line: nothing to back up.
+        $strip = fn (string $t) => preg_replace('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED R\d+/', '', $t);
+        if ($strip($old) !== $strip($content)) {
+            dah_backup($path, $rel);
+        }
+    }
+    if (file_put_contents($path, $content) === false) {
+        dah_fail('Could not write ' . $path);
+    }
+
+    $GLOBALS['DAH']['manifest'][] = ['id' => $id, 'path' => $rel, 'purpose' => $purpose];
+    return $id;
+}
+
+/* ------------------------------------------------------------------ */
+/* Running other programs and PC checks                                 */
+/* ------------------------------------------------------------------ */
+
+function dah_exec(string $cmd, ?string $cwd = null): int
+{
+    $p = @proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return 127;
+    }
+    return proc_close($p);
+}
+
+function dah_capture(string $cmd, ?string $cwd = null): array
+{
+    $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return [127, 'could not start: ' . $cmd];
+    }
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $code = proc_close($p);
+    return [$code, trim((string) $out)];
+}
+
+function dah_required_extensions(): array
+{
+    return [
+        'mbstring', 'openssl', 'pdo_mysql', 'fileinfo', 'curl', 'zip', 'gd', 'intl', 'bcmath',
+        'xmlreader', 'xmlwriter', 'simplexml', 'zlib', 'iconv',
+        'ctype', 'tokenizer', 'json', 'dom', 'libxml',
+    ];
+}
+
+function dah_check_environment(): void
+{
+    dah_head('Checking your PC');
+
+    if (!function_exists('proc_open')) {
+        dah_fail('The PHP function proc_open is disabled in php.ini (disable_functions). The installer needs it to run Composer.');
+    }
+
+    if (version_compare(PHP_VERSION, '8.2.0', '<')) {
+        dah_fail('PHP ' . PHP_VERSION . ' is too old. Dahiinn needs PHP 8.2 or newer. In Laragon: right-click the Laragon window > PHP > choose a newer version, then open a NEW Laragon Terminal.');
+    }
+    dah_ok('PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')');
+
+    $missing = [];
+    foreach (dah_required_extensions() as $ext) {
+        if (!extension_loaded($ext)) {
+            $missing[] = $ext;
+        }
+    }
+    if ($missing) {
+        dah_say('  [FAIL] These PHP extensions are not enabled: ' . implode(', ', $missing));
+        dah_say();
+        dah_say('  How to enable them in Laragon (no file editing needed):');
+        dah_say('    1. Right-click the Laragon window (or click the menu button).');
+        dah_say('    2. Choose  PHP  >  Extensions.');
+        dah_say('    3. Click each missing name above so that it gets a tick.');
+        dah_say('    4. Laragon restarts its services by itself. Close this terminal,');
+        dah_say('       open a NEW Laragon Terminal, go to the folder again and re-run the installer.');
+        $ini = php_ini_loaded_file();
+        if ($ini) {
+            dah_say('  (Your active php.ini is: ' . $ini . ')');
+        }
+        exit(1);
+    }
+    dah_ok('All ' . count(dah_required_extensions()) . ' required PHP extensions are enabled.');
+
+    putenv('COMPOSER_MEMORY_LIMIT=-1');
+    putenv('COMPOSER_NO_INTERACTION=1');
+    putenv('COMPOSER_ALLOW_SUPERUSER=1');
+}
+
+function dah_db_connect(array $o, ?string $db = null): PDO
+{
+    $dsn = 'mysql:host=' . $o['db-host'] . ';port=' . $o['db-port'] . ($db !== null ? ';dbname=' . $db : '') . ';charset=utf8mb4';
+    return new PDO($dsn, (string) $o['db-user'], (string) $o['db-pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Version markers (file + database)                                    */
+/* ------------------------------------------------------------------ */
+
+function dah_marker_path(string $dir): string
+{
+    return $dir . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_version.json';
+}
+
+function dah_marker_read(string $dir): ?array
+{
+    $p = dah_marker_path($dir);
+    if (!is_file($p)) {
+        return null;
+    }
+    $j = json_decode((string) file_get_contents($p), true);
+    return is_array($j) ? $j : null;
+}
+
+function dah_marker_write(string $dir): void
+{
+    $p = dah_marker_path($dir);
+    if (!is_dir(dirname($p))) {
+        @mkdir(dirname($p), 0777, true);
+    }
+    $old = dah_marker_read($dir);
+    $data = [
+        'product' => DAH_PRODUCT,
+        'version' => DAH_VERSION,
+        'phase' => DAH_PHASE,
+        'subphase' => DAH_SUB,
+        'revision' => DAH_REVISION,
+        'installer' => DAH_INSTALLER_FILE,
+        'first_installed_utc' => $old['first_installed_utc'] ?? gmdate('c'),
+        'installed_at_utc' => gmdate('c'),
+    ];
+    file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+}
+
+function dah_db_marker_table(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS dahiinn_meta ('
+        . 'meta_key VARCHAR(100) NOT NULL PRIMARY KEY, '
+        . 'meta_value TEXT NULL, '
+        . 'updated_at DATETIME NULL'
+        . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function dah_db_marker_read(PDO $pdo): ?string
+{
+    try {
+        $st = $pdo->prepare('SELECT meta_value FROM dahiinn_meta WHERE meta_key = ?');
+        $st->execute(['version']);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string) $v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+function dah_db_marker_write(PDO $pdo): void
+{
+    dah_db_marker_table($pdo);
+    $st = $pdo->prepare(
+        'INSERT INTO dahiinn_meta (meta_key, meta_value, updated_at) VALUES (?, ?, UTC_TIMESTAMP()) '
+        . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = UTC_TIMESTAMP()'
+    );
+    $st->execute(['version', DAH_VERSION]);
+}
+
+/* ------------------------------------------------------------------ */
+/* --check : php -l on every generated PHP file, routes, views          */
+/* ------------------------------------------------------------------ */
+
+function dah_collect_generated(string $dir): array
+{
+    $found = [];
+    foreach (['app', 'routes', 'database', 'resources', 'config', 'bootstrap', 'public'] as $top) {
+        $base = $dir . DS . $top;
+        if (!is_dir($base)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            if (!in_array(strtolower($f->getExtension()), ['php', 'js', 'css'], true)) {
+                continue;
+            }
+            $fh = @fopen($f->getPathname(), 'rb');
+            if (!$fh) {
+                continue;
+            }
+            $head = (string) fread($fh, 400);
+            fclose($fh);
+            if (preg_match('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED/', $head) === 1) {
+                $found[] = $f->getPathname();
+            }
+        }
+    }
+    sort($found);
+    return $found;
+}
+
+function dah_run_check(string $dir): int
+{
+    dah_head('Check: PHP syntax, route names, view references, duplicate paths');
+
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_warn('No Laravel project found in ' . $dir . ' yet. Run the installer once (without --check) first.');
+        return 1;
+    }
+
+    $errors = 0;
+    $files = dah_collect_generated($dir);
+    dah_say('  Generated files found: ' . count($files));
+
+    $php = dah_q(PHP_BINARY);
+    $linted = 0;
+    $routeRefs = [];
+    $viewRefs = [];
+    $bladePairs = ['if' => 'endif', 'foreach' => 'endforeach', 'forelse' => 'endforelse', 'isset' => 'endisset'];
+
+    foreach ($files as $f) {
+        $rel = dah_rel($dir, $f);
+        $isBlade = substr($f, -10) === '.blade.php';
+        $isPhp = substr($f, -4) === '.php';
+        $src = (string) file_get_contents($f);
+
+        if ($isPhp && !$isBlade) {
+            [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+            $linted++;
+            if ($c !== 0) {
+                $errors++;
+                dah_say('  [FAIL] syntax: ' . $rel);
+                dah_say('         ' . str_replace("\n", "\n         ", $out));
+            }
+        }
+
+        if ($isBlade) {
+            foreach ($bladePairs as $open => $close) {
+                $o = preg_match_all('/@' . $open . '\s*\(/', $src);
+                $cl = preg_match_all('/@' . $close . '\b/', $src);
+                if ($o !== $cl) {
+                    $errors++;
+                    dah_say('  [FAIL] blade: ' . $rel . ' has ' . $o . ' @' . $open . ' but ' . $cl . ' @' . $close);
+                }
+            }
+        }
+
+        if ($isPhp) {
+            if (preg_match_all('/\broute\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $routeRefs[$n] = $routeRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/\bview\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/@(?:extends|include|includeIf)\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+        }
+    }
+    dah_ok('php -l run on ' . $linted . ' generated PHP files.');
+
+    /* Views referenced must exist */
+    $missingViews = 0;
+    foreach ($viewRefs as $name => $where) {
+        $file = $dir . DS . 'resources' . DS . 'views' . DS . str_replace('.', DS, $name) . '.blade.php';
+        if (!is_file($file)) {
+            $missingViews++;
+            $errors++;
+            dah_say('  [FAIL] view "' . $name . '" (used in ' . $where . ') does not exist.');
+        }
+    }
+    dah_ok(count($viewRefs) . ' view references checked, ' . $missingViews . ' missing.');
+
+    /* Routes */
+    [$c, $out] = dah_capture($php . ' artisan route:list --json', $dir);
+    $rows = null;
+    if ($c === 0) {
+        $start = strpos($out, '[');
+        $rows = json_decode($start === false ? $out : substr($out, $start), true);
+    }
+    if (!is_array($rows)) {
+        $errors++;
+        dah_say('  [FAIL] php artisan route:list did not work. Output:');
+        dah_say('         ' . str_replace("\n", "\n         ", substr($out, 0, 1500)));
+    } else {
+        $names = [];
+        $seen = [];
+        $dups = 0;
+        foreach ($rows as $r) {
+            if (!empty($r['name'])) {
+                $names[(string) $r['name']] = true;
+            }
+            foreach (explode('|', (string) ($r['method'] ?? '')) as $method) {
+                if ($method === 'HEAD' || $method === '') {
+                    continue;
+                }
+                $key = $method . ' /' . ltrim((string) ($r['uri'] ?? ''), '/');
+                if (isset($seen[$key])) {
+                    $dups++;
+                    $errors++;
+                    dah_say('  [FAIL] duplicate path: ' . $key);
+                }
+                $seen[$key] = true;
+            }
+        }
+        ksort($names);
+        dah_ok(count($rows) . ' routes registered, ' . count($names) . ' named, ' . $dups . ' duplicate paths.');
+        dah_say('  Route names:');
+        foreach (array_keys($names) as $n) {
+            dah_say('    ' . $n);
+        }
+        $missingRoutes = 0;
+        foreach ($routeRefs as $n => $where) {
+            if (substr((string) $n, -1) === '.') {
+                continue; /* the name is finished in code: not checkable here */
+            }
+            if (!isset($names[$n])) {
+                $missingRoutes++;
+                $errors++;
+                dah_say('  [FAIL] route name "' . $n . '" (used in ' . $where . ') is not defined.');
+            }
+        }
+        dah_ok(count($routeRefs) . ' route-name references checked, ' . $missingRoutes . ' undefined.');
+    }
+
+    dah_say();
+    if ($errors === 0) {
+        dah_say('  CHECK RESULT: PASS (no problems found)');
+        return 0;
+    }
+    dah_say('  CHECK RESULT: FAIL (' . $errors . ' problem(s) above). Paste this screen to me.');
+    return 1;
+}
+
+
+/* ====================================================================== */
+
+/* ====================================================================== */
+/* PART 1 of 3 - (Dahiinn P8.S3) demo extras lists, service, command */
+/* ====================================================================== */
+
+function dah_files_code(): void
+{
+    dah_put('public/js/dahiinn.js', <<<'ST_EOF'
+/* Dahiinn P1.S3 ID-0033 LOCKED R9 */
+(function () {
+    'use strict';
+
+    // Back button: one step back in the browser history, or Home when there is no history.
+    document.querySelectorAll('[data-back]').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+            if (window.history.length > 1) {
+                e.preventDefault();
+                window.history.back();
+            }
+        });
+    });
+
+    // Selects that submit their form when changed (the property switcher).
+    document.querySelectorAll('[data-autosubmit]').forEach(function (s) {
+        s.addEventListener('change', function () {
+            if (s.form) { s.form.submit(); }
+        });
+    });
+
+    // Hotel web address preview on the registration page.
+    function slugify(text) {
+        return String(text || '')
+            .toLowerCase()
+            .normalize('NFKD')
+            .replace(/[̀-ͯ]/g, '')
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+    }
+    var source = document.querySelector('[data-slug-source]');
+    var preview = document.getElementById('url-preview');
+    if (source && preview) {
+        var pattern = preview.getAttribute('data-pattern') || '{slug}';
+        var update = function () {
+            var slug = slugify(source.value);
+            preview.textContent = pattern.replace('{slug}', slug !== '' ? slug : 'your-hotel-name');
+        };
+        source.addEventListener('input', update);
+        update();
+    }
+
+    // Country choice fills currency and time zone (only while the user has not typed their own value).
+    document.querySelectorAll('select[data-autofill="country"]').forEach(function (sel) {
+        var cur = document.querySelector('[data-fill-currency]');
+        var tz = document.querySelector('[data-fill-timezone]');
+        [cur, tz].forEach(function (el) {
+            if (el) { el.addEventListener('change', function () { el.setAttribute('data-touched', '1'); }); }
+            if (el && el.tagName === 'INPUT') { el.addEventListener('input', function () { el.setAttribute('data-touched', '1'); }); }
+        });
+        sel.addEventListener('change', function () {
+            var opt = sel.options[sel.selectedIndex];
+            if (!opt) { return; }
+            if (cur && !cur.getAttribute('data-touched') && opt.getAttribute('data-currency')) { cur.value = opt.getAttribute('data-currency'); }
+            if (tz && !tz.getAttribute('data-touched') && opt.getAttribute('data-tz')) { tz.value = opt.getAttribute('data-tz'); }
+        });
+    });
+
+    // Role choice shows the matching property fields (one property, several properties, whole chain).
+    document.querySelectorAll('select[data-role-select]').forEach(function (sel) {
+        var scopes = {};
+        try { scopes = JSON.parse(sel.getAttribute('data-scopes') || '{}'); } catch (e) { scopes = {}; }
+        var update = function () {
+            var scope = scopes[sel.value] || 'property';
+            document.querySelectorAll('[data-show-for]').forEach(function (el) {
+                el.hidden = el.getAttribute('data-show-for') !== scope;
+            });
+        };
+        sel.addEventListener('change', update);
+        update();
+    });
+
+    // Copy button (temporary password).
+    document.querySelectorAll('[data-copy]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var target = document.querySelector(btn.getAttribute('data-copy'));
+            if (!target) { return; }
+            var text = target.textContent.trim();
+            var done = function () { btn.textContent = 'Copied'; };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done, function () { window.prompt('Copy this password:', text); });
+            } else {
+                window.prompt('Copy this password:', text);
+            }
+        });
+    });
+
+    // Questions before an action (data-confirm) are asked by dahiinn-engine.js on every page: one question, only for the button or form that has it.
+
+    // Settings tree: the box in front of a section ticks or clears all its sub-features, and shows "some" when mixed.
+    document.querySelectorAll('[data-module]').forEach(function (box) {
+        var all = box.querySelector('[data-all]');
+        var items = Array.prototype.slice.call(box.querySelectorAll('.tree-feats input[type=checkbox]'));
+        if (!all || !items.length) { return; }
+        var sync = function () {
+            var on = items.filter(function (i) { return i.checked; }).length;
+            all.checked = on === items.length;
+            all.indeterminate = on > 0 && on < items.length;
+        };
+        all.addEventListener('change', function () {
+            items.forEach(function (i) { if (!i.disabled) { i.checked = all.checked; } });
+            sync();
+        });
+        items.forEach(function (i) { i.addEventListener('change', sync); });
+        sync();
+    });
+
+    // Web view: the menu button (small screens), the search box of the left menu, and the height of the header.
+    var topbar = document.querySelector('.topbar');
+    if (topbar) { document.documentElement.style.setProperty('--topbar-h', topbar.offsetHeight + 'px'); }
+    var navBtn = document.querySelector('[data-navtoggle]');
+    if (navBtn) {
+        navBtn.addEventListener('click', function () { document.body.classList.toggle('nav-open'); });
+    }
+    var sbFilter = document.getElementById('sb-filter');
+    if (sbFilter) {
+        sbFilter.addEventListener('input', function () {
+            var q = sbFilter.value.trim().toLowerCase();
+            document.querySelectorAll('#sidebar [data-sb-item]').forEach(function (el) {
+                var hit = q === '' || (el.getAttribute('data-sb-text') || '').indexOf(q) !== -1;
+                el.hidden = !hit;
+                if (el.tagName === 'DETAILS' && q !== '' && hit) { el.open = true; }
+            });
+        });
+    }
+
+    // Help assistant: opens a small panel, sends the question to the server and shows the answer with links.
+    var assistant = document.getElementById('assistant');
+    if (assistant) {
+        var toggle = document.getElementById('assistant-toggle');
+        var panel = document.getElementById('assistant-panel');
+        var log = document.getElementById('assistant-log');
+        var form = document.getElementById('assistant-form');
+        var input = document.getElementById('assistant-q');
+        var token = document.querySelector('meta[name="csrf-token"]');
+        var add = function (text, me, links) {
+            var d = document.createElement('div');
+            d.className = 'msg' + (me ? ' me' : '');
+            d.textContent = text;
+            if (links && links.length) {
+                var l = document.createElement('div');
+                l.className = 'links';
+                links.forEach(function (k) {
+                    var a = document.createElement('a');
+                    a.href = k.url;
+                    a.textContent = k.label;
+                    l.appendChild(a);
+                });
+                d.appendChild(l);
+            }
+            log.appendChild(d);
+            log.scrollTop = log.scrollHeight;
+        };
+        toggle.addEventListener('click', function () {
+            var open = panel.hidden;
+            panel.hidden = !open;
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (open) { input.focus(); }
+        });
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var q = input.value.trim();
+            if (q.length < 2) { return; }
+            add(q, true);
+            input.value = '';
+            fetch(assistant.getAttribute('data-url'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token ? token.getAttribute('content') : '' },
+                body: JSON.stringify({ question: q })
+            }).then(function (r) { return r.json(); }).then(function (j) {
+                add(j.answer || '...', false, j.links);
+            }).catch(function () {
+                add('The help assistant could not be reached. Please try again.', false);
+            });
+        });
+    }
+})();
+ST_EOF, 'Script: fixes the "Delete the ticked rows?" question that appeared when a link in a list was clicked');
+
+    dah_put('public/sw.js', <<<'ST_EOF'
+/* Dahiinn service worker (sub-phase 1.4). Keeps only the page frame: styles, scripts, icon and the offline page.
+   Pages with hotel data are never stored here. */
+var VERSION = 'dahiinn-shell-v8.3';
+var SHELL = ['/offline', '/css/dahiinn.css', '/css/dahiinn-engine.css', '/js/dahiinn.js', '/js/dahiinn-engine.js', '/js/dahiinn-offline.js', '/css/dahiinn-mobile.css', '/js/dahiinn-mobile.js', '/icons/dahiinn-192.png', '/icons/dahiinn-512.png', '/icons/apple-touch-icon.png', '/manifest.webmanifest', '/icons/dahiinn.svg'];
+
+self.addEventListener('install', function (event) {
+    event.waitUntil(caches.open(VERSION).then(function (cache) {
+        return Promise.all(SHELL.map(function (url) { return cache.add(url).catch(function () {}); }));
+    }).then(function () { return self.skipWaiting(); }));
+});
+
+self.addEventListener('activate', function (event) {
+    event.waitUntil(caches.keys().then(function (keys) {
+        return Promise.all(keys.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
+    }).then(function () { return self.clients.claim(); }));
+});
+
+self.addEventListener('message', function (event) {
+    if (event.data && event.data.type === 'clear-caches') {
+        event.waitUntil(caches.keys().then(function (keys) { return Promise.all(keys.map(function (k) { return caches.delete(k); })); }));
+    }
+});
+
+self.addEventListener('fetch', function (event) {
+    var req = event.request;
+    if (req.method !== 'GET') { return; }
+    var url = new URL(req.url);
+    if (url.origin !== self.location.origin) { return; }
+
+    if (req.mode === 'navigate') {
+        event.respondWith(fetch(req).catch(function () { return caches.match('/offline'); }));
+        return;
+    }
+    if (/\.(css|js|svg|png|ico|webmanifest)$/.test(url.pathname) && url.pathname !== '/sw.js') {
+        event.respondWith(caches.match(req).then(function (hit) {
+            var net = fetch(req).then(function (res) {
+                if (res && res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req, copy); }); }
+                return res;
+            }).catch(function () { return hit; });
+            return hit || net;
+        }));
+    }
+});
+ST_EOF, 'Service worker: new cache version so the phone gets the fixed script');
+
+    dah_put('app/Services/DemoHotelExtrasData.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+/**
+ * Lists for the demo hotel extras (sub-phase 8.3): stores, suppliers, stock items, assets, vendors, work orders, linen.
+ * All money is in USD (written like 2.20).
+ */
+class DemoHotelExtrasData
+{
+    /** name, kind, location */
+    public const STORES = [
+        ['Main Store', 'main', 'Ground floor, loading bay'], ['Kitchen Store', 'kitchen', 'Kitchen, level 1'], ['Housekeeping Store', 'housekeeping', 'Level 2 service area'],
+        ['Bar Store', 'bar', 'Bar cellar'], ['Maintenance Store', 'maintenance', 'Basement workshop'],
+    ];
+
+    /** name, contact, phone, email, address, payment terms (days), tax id, store index */
+    public const SUPPLIERS = [
+        ['Green Valley Produce Co.', 'Linda Ortega', '+1 212 555 0141', 'orders@greenvalley.example', '120 Market Street, New York, USA', 7, 'US-77-120411', 1],
+        ['Atlantic Seafood & Meats Ltd', 'Graham Fletcher', '+44 20 7946 0152', 'sales@atlanticseafood.example', '14 Dock Road, Aberdeen, United Kingdom', 14, 'GB-318-4410', 1],
+        ['Savanna Foods Trading', 'Wanjiru Kamau', '+254 20 555 0163', 'trade@savannafoods.example', 'Industrial Area, Nairobi, Kenya', 30, 'KE-P05-8841', 1],
+        ['Kyoto Beverage Importers', 'Kenji Morita', '+81 75 555 0174', 'info@kyotobeverage.example', '5-2 Shijo-dori, Kyoto, Japan', 30, 'JP-T-4400-118', 3],
+        ['Cape Wine & Spirits (Pty) Ltd', 'Thabo Nkosi', '+27 21 555 0185', 'cellar@capewine.example', 'Stellenbosch Road, Cape Town, South Africa', 21, 'ZA-410-557-12', 3],
+        ['Sparkle Clean Supplies GmbH', 'Anja Keller', '+49 89 5550 196', 'verkauf@sparkleclean.example', 'Hafenstrasse 9, Hamburg, Germany', 30, 'DE-812-440-09', 2],
+        ['Lagos Linen & Textiles', 'Chinedu Eze', '+234 803 555 0207', 'sales@lagoslinen.example', 'Apapa Industrial Estate, Lagos, Nigeria', 30, 'NG-TIN-5510-77', 2],
+        ['Nordic Paper & Stationery AB', 'Erik Lindqvist', '+46 8 555 0218', 'order@nordicpaper.example', 'Kungsgatan 22, Stockholm, Sweden', 14, 'SE-5560-1234', 0],
+        ['Sahara Tools & Hardware', 'Mahmoud Fathy', '+20 2 5550 0229', 'sales@saharatools.example', 'Nasr City, Cairo, Egypt', 30, 'EG-TAX-884-120', 4],
+        ['Pacific Hotel Amenities Inc.', 'Jessica Tran', '+1 415 555 0230', 'orders@pacificamenities.example', '800 Harbor Way, San Francisco, USA', 45, 'US-94-7788120', 2],
+    ];
+
+    /** code, name, category, unit, reorder level, reorder quantity, cost, supplier index, tracks batches (expiry) */
+    public const ITEMS = [
+        ['FD-001', 'Tomatoes', 'food', 'kg', 40, 120, '2.20', 0, false], ['FD-002', 'Onions', 'food', 'kg', 40, 100, '1.10', 0, false], ['FD-003', 'Potatoes', 'food', 'kg', 60, 150, '0.95', 0, false],
+        ['FD-004', 'Lettuce', 'food', 'pcs', 30, 80, '1.40', 0, false], ['FD-005', 'Fresh milk', 'food', 'l', 50, 120, '1.05', 0, true], ['FD-006', 'Eggs', 'food', 'pcs', 300, 900, '0.22', 0, false],
+        ['FD-010', 'Chicken breast', 'food', 'kg', 30, 80, '6.80', 1, true], ['FD-011', 'Beef sirloin', 'food', 'kg', 20, 60, '14.50', 1, true], ['FD-012', 'Atlantic salmon', 'food', 'kg', 15, 40, '16.90', 1, true],
+        ['FD-013', 'Lamb leg', 'food', 'kg', 15, 40, '12.40', 1, false],
+        ['FD-020', 'Basmati rice', 'food', 'kg', 80, 200, '1.90', 2, false], ['FD-021', 'Wheat flour', 'food', 'kg', 60, 150, '0.80', 2, false], ['FD-022', 'Olive oil', 'food', 'l', 20, 60, '6.50', 2, false],
+        ['FD-023', 'Sugar', 'food', 'kg', 40, 100, '0.95', 2, false], ['FD-024', 'Coffee beans', 'food', 'kg', 15, 40, '11.80', 2, false], ['FD-025', 'Tea bags', 'food', 'box', 20, 60, '3.20', 2, false],
+        ['BV-001', 'Premium lager 330ml', 'beverage', 'bottle', 120, 480, '1.15', 3, false], ['BV-002', 'Single malt whisky 700ml', 'beverage', 'bottle', 12, 36, '28.00', 3, false],
+        ['BV-003', 'Vodka 700ml', 'beverage', 'bottle', 12, 36, '17.50', 3, false], ['BV-004', 'London dry gin 700ml', 'beverage', 'bottle', 10, 30, '19.00', 3, false],
+        ['BV-005', 'Sparkling water 500ml', 'beverage', 'bottle', 150, 600, '0.55', 3, false], ['BV-006', 'Cola 330ml', 'beverage', 'bottle', 150, 600, '0.45', 3, false],
+        ['BV-010', 'Cabernet Sauvignon 750ml', 'beverage', 'bottle', 24, 96, '9.80', 4, false], ['BV-011', 'Chardonnay 750ml', 'beverage', 'bottle', 24, 96, '9.20', 4, false],
+        ['BV-012', 'Champagne brut 750ml', 'beverage', 'bottle', 8, 24, '32.00', 4, false], ['BV-013', 'Dark rum 700ml', 'beverage', 'bottle', 8, 24, '15.50', 4, false],
+        ['HK-001', 'Floor cleaner', 'housekeeping', 'l', 20, 60, '2.60', 5, false], ['HK-002', 'Glass cleaner', 'housekeeping', 'bottle', 20, 60, '1.90', 5, false],
+        ['HK-003', 'Disinfectant', 'housekeeping', 'l', 20, 60, '3.10', 5, false], ['HK-004', 'Laundry detergent', 'housekeeping', 'kg', 40, 100, '2.40', 5, false], ['HK-005', 'Bin liners', 'housekeeping', 'pack', 30, 80, '2.20', 5, false],
+        ['LN-001', 'Bed sheet (queen)', 'linen', 'pcs', 40, 120, '14.00', 6, false], ['LN-002', 'Bath towel', 'linen', 'pcs', 60, 200, '6.50', 6, false], ['LN-003', 'Pillowcase', 'linen', 'pcs', 60, 200, '2.80', 6, false],
+        ['LN-004', 'Hand towel', 'linen', 'pcs', 60, 200, '3.20', 6, false], ['LN-005', 'Bathrobe', 'linen', 'pcs', 20, 60, '22.00', 6, false],
+        ['ST-001', 'Printer paper (box of 5 reams)', 'stationery', 'box', 10, 30, '18.00', 7, false], ['ST-002', 'Guest registration card pad', 'stationery', 'pack', 10, 30, '4.50', 7, false],
+        ['ST-003', 'Ballpoint pens (box of 50)', 'stationery', 'box', 5, 20, '6.00', 7, false], ['ST-004', 'Room key cards (pack of 100)', 'other', 'pack', 10, 30, '25.00', 7, false],
+        ['MT-001', 'LED bulbs (box of 10)', 'maintenance', 'box', 10, 30, '24.00', 8, false], ['MT-002', 'Air-conditioner filters', 'maintenance', 'pcs', 10, 30, '12.00', 8, false],
+        ['MT-003', 'Plumbing washers (pack)', 'maintenance', 'pack', 10, 40, '4.20', 8, false], ['MT-004', 'White paint', 'maintenance', 'l', 10, 40, '8.50', 8, false], ['MT-005', 'Door lock cylinders', 'maintenance', 'pcs', 5, 20, '21.00', 8, false],
+        ['AM-001', 'Shampoo 30ml', 'housekeeping', 'pcs', 400, 1200, '0.18', 9, false], ['AM-002', 'Shower gel 30ml', 'housekeeping', 'pcs', 400, 1200, '0.18', 9, false], ['AM-003', 'Soap bar 25g', 'housekeeping', 'pcs', 400, 1200, '0.12', 9, false],
+        ['AM-004', 'Guest slippers (pair)', 'housekeeping', 'pcs', 100, 400, '0.45', 9, false], ['AM-005', 'Dental kit', 'housekeeping', 'pcs', 150, 500, '0.22', 9, false],
+    ];
+
+    /** name, trade, contact, phone, email, contract until (days from today) */
+    public const VENDORS = [
+        ['Northern Cooling Services', 'hvac', 'Dale Henderson', '+1 212 555 0301', 'service@northerncooling.example', 240],
+        ['Tanaka Electric Co.', 'electrical', 'Satoshi Tanaka', '+81 3 5550 0312', 'support@tanakaelectric.example', 190],
+        ['Thames Plumbing & Drainage', 'plumbing', 'Rebecca Shaw', '+44 20 7946 0323', 'jobs@thamesplumbing.example', 120],
+        ['Lagos Lift & Escalator Ltd', 'lift', 'Tunde Balogun', '+234 803 555 0334', 'service@lagoslift.example', 330],
+        ['Nairobi Kitchen Technics', 'kitchen', 'Peter Mwangi', '+254 20 555 0345', 'repairs@nairobikitchen.example', 75],
+        ['Berlin IT Solutions GmbH', 'it', 'Lukas Brandt', '+49 30 5550 356', 'helpdesk@berlinit.example', 280],
+    ];
+
+    /** code, name, category, location, room number, make and model, serial, vendor index, purchase (days from today), warranty until (days from today, null = none), status */
+    public const ASSETS = [
+        ['MA-001', 'Rooftop chiller no. 1', 'hvac', 'Roof plant room', '', 'Carrier 30XA-2214', 'CR-30XA-88411', 0, -900, -180, 'in_service'],
+        ['MA-002', 'Rooftop chiller no. 2', 'hvac', 'Roof plant room', '', 'Carrier 30XA-2214', 'CR-30XA-88412', 0, -690, 40, 'in_service'],
+        ['MA-003', 'Passenger lift A', 'lift', 'Lobby core', '', 'Otis Gen2 1600kg', 'OT-G2-55120', 3, -1500, -400, 'in_service'],
+        ['MA-004', 'Passenger lift B', 'lift', 'Lobby core', '', 'Otis Gen2 1600kg', 'OT-G2-55121', 3, -1500, 200, 'in_service'],
+        ['MA-005', 'Standby generator 500 kVA', 'generator', 'Basement generator room', '', 'Cummins C500D5', 'CU-C500-30987', 1, -1100, -300, 'in_service'],
+        ['MA-006', 'Main kitchen combi oven', 'kitchen', 'Main kitchen', '', 'Rational iCombi Pro 20-1/1', 'RA-ICP-77120', 4, -400, 330, 'in_service'],
+        ['MA-007', 'Walk-in cold room', 'kitchen', 'Main kitchen', '', 'Foster WIC-12', 'FO-WIC-20881', 4, -800, -60, 'in_service'],
+        ['MA-008', 'Commercial washing machine', 'laundry', 'Laundry', '', 'Miele PW 6321', 'MI-PW-91002', 1, -700, 20, 'in_service'],
+        ['MA-009', 'Commercial dryer', 'laundry', 'Laundry', '', 'Miele PT 8333', 'MI-PT-40018', 1, -600, 120, 'in_service'],
+        ['MA-010', 'Wi-Fi core switch', 'it', 'Server room', '', 'Cisco Catalyst 9300', 'CS-C93-662100', 5, -300, 420, 'in_service'],
+        ['MA-011', 'Reservation server', 'it', 'Server room', '', 'Dell PowerEdge R750', 'DL-R750-18820', 5, -500, 230, 'in_service'],
+        ['MA-012', 'Pool circulation pump', 'plumbing', 'Pool plant room', '', 'Grundfos CR 32-4', 'GR-CR32-71200', 2, -700, -120, 'in_service'],
+        ['MA-013', 'Room 305 air conditioner', 'hvac', 'Room 305', '305', 'Daikin FXMQ', 'DK-FXMQ-30511', 0, -400, 50, 'in_service'],
+        ['MA-014', 'Lobby chandelier', 'electrical', 'Main lobby', '', 'Custom crystal 48-light', 'LC-48-0001', 1, -2000, null, 'in_service'],
+    ];
+
+    /** title, details, priority, trade, asset code, room number, place, reported by (staff name), reported (days), due (days), vendor index, technician (staff name), end state,
+     *  cost, what was done / reason, started (days), finished (days) */
+    public const WORK_ORDERS = [
+        ['Room 112 air conditioner not cooling', 'Guest reported the room stays warm.', 'high', 'hvac', '', '112', '', 'Kwame Asante', -17, -15, 0, 'Carlos Mendes', 'completed', '180.00', 'Cleaned the coil and refilled the refrigerant. Room is cold again.', -16, -15],
+        ['LED retrofit of lobby lights', 'Replace old halogen spots in the lobby ceiling with LED.', 'normal', 'electrical', 'MA-014', '', '', 'Jin-woo Kim', -16, -10, 1, 'Carlos Mendes', 'completed', '420.00', 'All 36 spots replaced with LED. Power use is lower.', -14, -12],
+        ['Lift A door sensor fault', 'Doors close on guests and reopen.', 'urgent', 'lift', 'MA-003', '', '', 'Charlotte Pemberton', -14, -13, 3, 'Jin-woo Kim', 'completed', '650.00', 'Replaced the door sensor and tested 50 cycles.', -14, -13],
+        ['Combi oven error E14', 'Oven stops with error E14 during breakfast service.', 'high', 'kitchen', 'MA-006', '', '', 'Antoine Laurent', -13, -12, 4, 'Carlos Mendes', 'completed', '310.00', 'Steam generator descaled and sensor replaced.', -13, -12],
+        ['Room 204 leaking tap', 'Basin tap drips all night.', 'normal', 'plumbing', '', '204', '', 'Grace Wanjiku', -12, -10, null, 'Carlos Mendes', 'completed', '25.00', 'Replaced the cartridge and washers.', -12, -11],
+        ['Pool pump is noisy', 'Loud humming from the pool plant room.', 'normal', 'plumbing', 'MA-012', '', '', 'Kofi Boateng', -11, -8, 2, 'Jin-woo Kim', 'completed', '240.00', 'Bearing replaced and pump realigned.', -10, -9],
+        ['Room 407 TV shows no signal', 'TV box not responding.', 'low', 'it', '', '407', '', 'Sofia Martinez', -10, -8, null, 'Carlos Mendes', 'completed', '0.00', 'Set-top box restarted and cable reseated.', -10, -10],
+        ['Wi-Fi dead zone on the third floor', 'Weak signal near rooms 305 to 310.', 'high', 'it', 'MA-010', '', '', 'Hannah Mueller', -9, -7, 5, 'Jin-woo Kim', 'completed', '150.00', 'Added an access point and changed the channel plan.', -9, -8],
+        ['Replace bulbs in level 2 corridor', 'Six bulbs are out.', 'low', 'electrical', '', '', 'Level 2 corridor', 'Maria Santos', -8, -6, null, 'Carlos Mendes', 'completed', '36.00', 'Six LED bulbs fitted.', -8, -8],
+        ['Generator monthly load test', 'Monthly run under load for 30 minutes.', 'normal', 'general', 'MA-005', '', '', 'Jin-woo Kim', -7, -6, null, 'Carlos Mendes', 'completed', '0.00', 'Ran 30 minutes under load. Fuel and oil levels are good.', -7, -7],
+        ['Room 310 bathroom door lock', 'Lock sticks and the door will not open from inside.', 'normal', 'carpentry', '', '310', '', 'Fatuma Juma', -6, -4, null, 'Carlos Mendes', 'completed', '45.00', 'Lock cylinder replaced from stores.', -6, -5],
+        ['Laundry dryer belt replacement', 'Drum turns slowly.', 'normal', 'general', 'MA-009', '', '', 'Mei Lin Chen', -5, -2, 1, 'Jin-woo Kim', 'completed', '95.00', 'New drive belt fitted.', -4, -3],
+        ['Room 305 air conditioner fan noise', 'Rattling noise when the fan runs fast.', 'high', 'hvac', 'MA-013', '305', '', 'Sofia Martinez', -2, 1, 0, 'Carlos Mendes', 'in_progress', '', '', -1, null],
+        ['Chiller no. 2 service', 'Service before the warranty ends.', 'normal', 'hvac', 'MA-002', '', '', 'Jin-woo Kim', -3, 5, 0, 'Jin-woo Kim', 'in_progress', '', '', -1, null],
+        ['Lift B annual inspection', 'Yearly safety inspection by the lift company.', 'normal', 'lift', 'MA-004', '', '', 'Yusuf Hassan', -2, 3, 3, 'Jin-woo Kim', 'in_progress', '', '', 0, null],
+        ['Cold room compressor fault', 'Temperature rises at night.', 'urgent', 'kitchen', 'MA-007', '', '', 'Antoine Laurent', -4, -1, 4, 'Carlos Mendes', 'on_hold', '', 'Waiting for the compressor part from the supplier (arrives in 5 days).', -3, null],
+        ['Room 208 ceiling water damage', 'Stain on the ceiling after a pipe leak above.', 'high', 'general', '', '208', '', 'Maria Santos', -6, 4, null, 'Carlos Mendes', 'on_hold', '', 'Waiting for the ceiling to dry before the painter comes.', -5, null],
+        ['Replace worn carpet in level 4 corridor', 'Carpet is frayed near the lift.', 'low', 'general', '', '', 'Level 4 corridor', 'Charlotte Pemberton', -1, 10, null, '', 'open', '', '', null, null],
+        ['Pool deck lights flicker', 'Three lights flicker in the evening.', 'normal', 'electrical', '', '', 'Pool deck', 'Tendai Moyo', 0, 3, 1, '', 'open', '', '', null, null],
+        ['Garden irrigation timer', 'Sprinklers run at noon instead of morning.', 'low', 'general', '', '', 'Garden', 'Kofi Boateng', -2, 7, null, 'Kofi Boateng', 'open', '', '', null, null],
+        ['Ballroom projector lamp', 'Image is dim. A conference is booked this week.', 'high', 'it', '', '', 'Grand Ballroom', 'Naomi Sato', 0, 2, 5, '', 'open', '', '', null, null],
+        ['Repaint lobby wall', 'Scuff marks near the entrance.', 'low', 'general', '', '', 'Main lobby', 'Charlotte Pemberton', -10, 5, null, '', 'cancelled', '', 'Postponed to next quarter by the manager.', null, null],
+    ];
+
+    /** title, asset code, frequency, start (days from today), checklist, vendor index */
+    public const SCHEDULES = [
+        ['Chiller quarterly service', 'MA-001', 'quarterly', -4, 'Check pressures, clean condenser, test alarms.', 0],
+        ['Generator monthly test run', 'MA-005', 'monthly', 15, 'Run 30 minutes under load. Check fuel, oil and coolant.', 1],
+        ['Lift monthly service', 'MA-003', 'monthly', 6, 'Lubricate, test doors and emergency phone.', 3],
+        ['Combi oven descaling', 'MA-006', 'monthly', -1, 'Run the descale cycle and check seals.', 4],
+        ['Cold room temperature check', 'MA-007', 'weekly', 2, 'Log temperature. Clean the coils.', 4],
+        ['Pool pump inspection', 'MA-012', 'monthly', 12, 'Check bearings, seals and pressure.', 2],
+        ['Server room backup test', 'MA-011', 'monthly', 20, 'Restore one backup and record the result.', 5],
+        ['Washing machine service', 'MA-008', 'quarterly', 30, 'Check drum, pumps and door seal.', 1],
+    ];
+
+    /** item, par level, clean in store, in use, in laundry, damaged */
+    public const LINEN = [
+        ['Bed sheet (queen)', 240, 96, 118, 22, 4], ['Bed sheet (twin)', 120, 52, 40, 12, 2], ['Duvet cover', 200, 88, 84, 18, 3], ['Pillowcase', 480, 210, 196, 40, 9],
+        ['Bath towel', 520, 214, 224, 58, 12], ['Hand towel', 420, 180, 160, 36, 7], ['Bath mat', 160, 70, 62, 14, 3], ['Bathrobe', 90, 38, 34, 8, 2],
+        ['Banquet tablecloth (white)', 80, 44, 20, 10, 1], ['Napkin (cloth)', 600, 320, 180, 60, 14],
+    ];
+
+    /** housekeeping staff who take the tasks */
+    public const ATTENDANTS = ['Grace Wanjiku', 'Fatuma Juma', 'Maria Santos', 'Mei Lin Chen'];
+
+    public const PURPOSES = ['leisure', 'leisure', 'leisure', 'business', 'business', 'family', 'other'];
+
+    /** Working hours by department: check-in, check-out */
+    public const HOURS = [
+        'management' => ['08:30', '17:30'], 'front_office' => ['07:00', '15:00'], 'accounts' => ['09:00', '17:00'], 'housekeeping' => ['06:30', '14:30'],
+        'food_beverage' => ['11:00', '19:00'], 'kitchen' => ['06:00', '14:00'], 'hr_admin' => ['09:00', '17:00'], 'security' => ['14:00', '22:00'],
+        'maintenance' => ['08:00', '16:00'], 'sales_marketing' => ['09:00', '17:00'],
+    ];
+}
+ST_EOF, 'Lists: stores, suppliers, stock items, assets, vendors, work orders, linen (USD)');
+
+    dah_put('app/Services/DemoHotelExtras.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Record;
+use App\Models\User;
+use App\Support\Money;
+use App\Support\Registers;
+use App\Support\TenantContext;
+use DateTimeImmutable;
+use DateTimeZone;
+
+/**
+ * Demo hotel extras (sub-phase 8.3): stock and purchasing, maintenance, housekeeping tasks, payroll and registration cards for "Meridian Grand Hotel".
+ * The work goes through the same services as the screens (orders, receipts, bills, payments, work orders, payroll runs), so the numbers agree everywhere.
+ * The services stamp "today" on what they do; the demo then moves those dates back to the day the event belongs to.
+ * Every step is protected: a problem in one step is listed and the other steps still run.
+ */
+class DemoHotelExtras
+{
+    /** @var array<int,string> */
+    public array $problems = [];
+    /** @var array<string,int> */
+    public array $counts = [];
+
+    private $say;
+    private User $owner;
+    private string $pid = '';
+    private string $today = '';
+    private array $stores = [];      // index => Record
+    private array $suppliers = [];   // index => Record
+    private array $items = [];       // code => Record
+    private array $itemSupplier = []; // code => supplier index
+    private array $staffByName = [];  // name => Record
+    private array $vendors = [];     // index => Record
+    private array $assets = [];      // code => Record
+    private array $rooms = [];       // number => Record
+    private int $billNo = 0;
+
+    public function __construct(private TenantContext $ctx, private RecordService $records)
+    {
+    }
+
+    public function run(User $owner, string $pid, string $today, callable $say): void
+    {
+        $this->say = $say;
+        $this->owner = $owner;
+        $this->pid = $pid;
+        $this->today = $today;
+        $this->problems = [];
+        $this->counts = [];
+        mt_srand(20261116);
+
+        $this->step('Staff and room lists', fn () => $this->load());
+        $this->step('Stores, suppliers and stock items', fn () => $this->stockSetup());
+        $this->step('Purchasing: orders, goods received, supplier bills and payments; daily stock use', fn () => $this->purchasingAndUse());
+        $this->step('Purchase requests and orders waiting', fn () => $this->requestsAndOpenOrders());
+        $this->step('Maintenance: vendors, assets, work orders and preventive schedules', fn () => $this->maintenance());
+        $this->step('Housekeeping: tasks, inspections and linen', fn () => $this->housekeeping());
+        $this->step('Registration cards of the guests', fn () => $this->registrationCards());
+        $this->step('Payroll: contracts, leave, attendance and payroll runs', fn () => $this->payroll());
+        $this->records->flushCache();
+    }
+
+    private function step(string $name, callable $fn): void
+    {
+        ($this->say)('  ' . $name . ' ...');
+        try {
+            $fn();
+        } catch (\Throwable $e) {
+            $this->problems[] = $name . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')';
+            ($this->say)('    PROBLEM: ' . $e->getMessage());
+        }
+    }
+
+    private function count(string $k, int $n = 1): void
+    {
+        $this->counts[$k] = ($this->counts[$k] ?? 0) + $n;
+    }
+
+    private function mk(string $register, array $input): Record
+    {
+        $reg = Registers::get($register);
+        $rec = $this->records->save($reg, null, $this->records->validate($reg, $input, true), $this->owner);
+        $this->count($register);
+        return $rec;
+    }
+
+    private function put(string $register, array $data, string $title): Record
+    {
+        $rec = new Record(['title' => mb_substr($title, 0, 190), 'data' => $data, 'search_text' => mb_strtolower(mb_substr($title, 0, 190))]);
+        $rec->register = $register;
+        $rec->property_id = $this->pid;
+        $rec->save();
+        $this->count($register);
+        return $rec;
+    }
+
+    /** Changes fields of a record (used to move a date back to the day the event belongs to). */
+    private function patch(Record $rec, array $changes): Record
+    {
+        $rec->fill(['data' => array_merge((array) $rec->data, $changes)])->save();
+        return $rec;
+    }
+
+    private function day(int $offset): string
+    {
+        return (new DateTimeImmutable($this->today, new DateTimeZone('UTC')))->modify(($offset >= 0 ? '+' : '') . $offset . ' day')->format('Y-m-d');
+    }
+
+    private function dec(int $minor): string
+    {
+        return number_format($minor / 100, 2, '.', '');
+    }
+
+    private function pick(array $list)
+    {
+        return $list[mt_rand(0, count($list) - 1)];
+    }
+
+    private function find(string $register, string $key, string $value): ?Record
+    {
+        return Record::query()->where('register', $register)->where('data->' . $key, $value)->first();
+    }
+
+    private function load(): void
+    {
+        foreach (Record::query()->where('register', 'staff_members')->where('property_id', $this->pid)->get() as $s) {
+            $this->staffByName[(string) ($s->data['name'] ?? '')] = $s;
+            if (empty($s->data['status'])) {
+                $this->patch($s, ['status' => 'active']);
+            }
+        }
+        foreach (Record::query()->where('register', 'rooms')->where('property_id', $this->pid)->get() as $r) {
+            $this->rooms[(string) $r->title] = $r;
+        }
+        if (!$this->staffByName) {
+            throw new \RuntimeException('The staff register is empty: run the full demo first (php artisan Dahiinn:demo-hotel).');
+        }
+    }
+
+    /* ============================== stock and purchasing ============================== */
+
+    private function stockSetup(): void
+    {
+        foreach (DemoHotelExtrasData::STORES as $i => [$name, $kind, $loc]) {
+            $this->stores[$i] = $this->mk('inv_stores', ['name' => $name, 'kind' => $kind, 'location' => $loc, 'active' => '1']);
+        }
+        foreach (DemoHotelExtrasData::SUPPLIERS as $i => [$name, $contact, $phone, $email, $address, $terms, $tax]) {
+            $this->suppliers[$i] = $this->mk('suppliers', [
+                'name' => $name, 'contact_person' => $contact, 'phone' => $phone, 'email' => $email, 'address' => $address,
+                'payment_terms_days' => (string) $terms, 'tax_id' => $tax, 'active' => '1',
+            ]);
+        }
+        foreach (DemoHotelExtrasData::ITEMS as [$code, $name, $cat, $unit, $level, $qty, $cost, $sup, $batches]) {
+            $this->items[$code] = $this->mk('inv_items', [
+                'code' => $code, 'name' => $name, 'category' => $cat, 'unit' => $unit, 'reorder_level' => (string) $level, 'reorder_qty' => (string) $qty,
+                'cost' => $cost, 'track_batches' => $batches ? '1' : '', 'active' => '1',
+            ]);
+            $this->itemSupplier[$code] = $sup;
+        }
+    }
+
+    private function itemsOf(int $supplier): array
+    {
+        $out = [];
+        foreach (DemoHotelExtrasData::ITEMS as $row) {
+            if ($row[7] === $supplier) {
+                $out[] = $row;
+            }
+        }
+        return $out;
+    }
+
+    private function storeOf(int $supplier): Record
+    {
+        return $this->stores[DemoHotelExtrasData::SUPPLIERS[$supplier][7]];
+    }
+
+    /** Moves the dates of the stock moves written for a reference back to the real day. */
+    private function redateMoves(string $reference, string $date, ?string $itemId = null): void
+    {
+        foreach (Record::query()->where('register', 'stock_moves')->where('data->reference', $reference)->get() as $m) {
+            if ($itemId !== null && (string) ($m->data['item'] ?? '') !== $itemId) {
+                continue;
+            }
+            $this->patch($m, ['date' => $date]);
+        }
+    }
+
+    /**
+     * One order, the same steps as the screens: draft, lines, send for approval, approve, receive. Returns the order (received).
+     * @param float $factor share of the reorder quantity ordered
+     */
+    private function orderReceived(int $supplier, int $orderDay, int $receiveDay, float $factor, bool $partial = false): Record
+    {
+        $svc = app(PurchasingService::class);
+        $po = $this->mk('purchase_orders', [
+            'supplier' => (string) $this->suppliers[$supplier]->id, 'store' => (string) $this->storeOf($supplier)->id,
+            'order_date' => $this->day($orderDay), 'expected_date' => $this->day($receiveDay),
+        ]);
+        $po = $po->refresh();
+        $qtys = [];
+        $batches = [];
+        $lines = [];
+        foreach ($this->itemsOf($supplier) as $row) {
+            $item = $this->items[$row[0]];
+            $qty = max(1, (int) round($row[5] * $factor));
+            $line = $svc->addLine($po, $item, $qty, Money::toMinor($row[6], 'USD'), $this->owner);
+            $this->count('po_lines');
+            $lines[] = $line;
+            $qtys[(string) $line->id] = $partial ? max(1, intdiv($qty, 2)) : $qty;
+            if ($row[8]) {
+                $batches[(string) $line->id] = ['batch' => 'B' . date('md', strtotime($this->day($receiveDay))) . '-' . $row[0], 'expiry' => $this->day(mt_rand(12, 28))];
+            }
+        }
+        $po->refresh();
+        $svc->submit($po);
+        $po->refresh();
+        $svc->approve($po, $this->owner);
+        $po->refresh();
+        $this->patch($po, ['approved_on' => $this->day($orderDay + 1)]);
+        $gr = $svc->receive($po->refresh(), $qtys, $batches, 'Delivery note ' . strtoupper(substr(md5($po->id . $supplier), 0, 6)), $this->owner);
+        $this->count('goods_receipts');
+        $this->patch($gr, ['date' => $this->day($receiveDay)]);
+        $this->redateMoves('Order ' . $po->data['number'], $this->day($receiveDay));
+        return $po->refresh();
+    }
+
+    /** The supplier bill of a received order and its payments. */
+    private function billAndPay(Record $po, int $supplier, int $receiveDay, string $mode): void
+    {
+        $svc = app(PurchasingService::class);
+        $value = $svc->receivedValue($po);
+        if ($value <= 0) {
+            return;
+        }
+        $initials = strtoupper(preg_replace('/[^A-Za-z]/', '', substr((string) DemoHotelExtrasData::SUPPLIERS[$supplier][0], 0, 3)));
+        $bill = $this->mk('supplier_bills', [
+            'supplier' => (string) $this->suppliers[$supplier]->id, 'bill_number' => $initials . '-' . sprintf('%05d', 4100 + (++$this->billNo)), 'po' => (string) $po->id,
+            'bill_date' => $this->day($receiveDay), 'amount' => $this->dec($value),
+        ]);
+        $terms = (int) DemoHotelExtrasData::SUPPLIERS[$supplier][5];
+        $methods = ['bank', 'bank', 'card', 'cheque'];
+        if ($mode === 'paid' || $mode === 'partial') {
+            $amount = $mode === 'paid' ? $value : (int) round($value * 0.5);
+            $when = min(0, $receiveDay + max(2, intdiv($terms, 2)));
+            $pay = $svc->pay($bill->refresh(), $amount, $this->pick($methods), 'PAY-' . mt_rand(100000, 999999), $this->owner);
+            $this->count('supplier_payments');
+            $this->patch($pay, ['date' => $this->day($when)]);
+        }
+    }
+
+    private function purchasingAndUse(): void
+    {
+        $svc = app(PurchasingService::class);
+        $stock = app(StockService::class);
+        $waves = [[-16, 2.0, 'A'], [-9, 1.0, 'B'], [-3, 0.6, 'C']];
+        $events = [];
+        foreach ($waves as [$recv, $factor, $w]) {
+            foreach (array_keys($this->suppliers) as $s) {
+                if ($w === 'C' && $s % 2 === 1) {
+                    continue;      // only half of the suppliers deliver in the last wave
+                }
+                $events[$recv][] = [$s, $factor, $w];
+            }
+        }
+        $received = 0;
+        for ($d = -16; $d <= 0; $d++) {
+            foreach ($events[$d] ?? [] as [$s, $factor, $w]) {
+                try {
+                    $po = $this->orderReceived($s, $d - 2, $d, $factor);
+                    $mode = $w === 'A' ? 'paid' : ($w === 'B' ? ['paid', 'partial', 'unpaid'][$s % 3] : 'unpaid');
+                    $this->billAndPay($po, $s, $d, $mode);
+                    $received++;
+                } catch (\Throwable $e) {
+                    $this->problems[] = 'Order from ' . DemoHotelExtrasData::SUPPLIERS[$s][0] . ' (wave ' . $w . '): ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')';
+                }
+            }
+            if ($d >= -14) {
+                $this->dailyUse($d, $stock);
+            }
+        }
+        ($this->say)('    ' . $received . ' orders were received and billed.');
+        $this->runLow($stock);
+    }
+
+    /** What the departments take out of the stores on one day (every item every second day). */
+    private function dailyUse(int $day, StockService $stock): void
+    {
+        $why = [0 => 'Front office and admin', 1 => 'Kitchen production', 2 => 'Housekeeping rooms', 3 => 'Bar service', 4 => 'Maintenance jobs'];
+        $i = 0;
+        foreach (DemoHotelExtrasData::ITEMS as $row) {
+            $i++;
+            if (($i + $day) % 2 !== 0) {
+                continue;
+            }
+            try {
+                $item = $this->items[$row[0]];
+                $store = $this->stores[DemoHotelExtrasData::SUPPLIERS[$row[7]][7]];
+                $have = $stock->onHand($item, $store);
+                $qty = (int) round($row[5] * 0.035 * (mt_rand(60, 140) / 100));
+                $qty = min(max(1, $qty), (int) floor($have * 0.4));
+                if ($qty < 1) {
+                    continue;
+                }
+                $ref = $why[DemoHotelExtrasData::SUPPLIERS[$row[7]][7]] . ' ' . $this->day($day);
+                $stock->issue($item, $store, $qty, $ref, $this->owner);
+                $this->redateMoves($ref, $this->day($day), (string) $item->id);
+                $this->count('stock_issues');
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Stock use ' . $row[0] . ' ' . $this->day($day) . ': ' . $e->getMessage();
+            }
+        }
+    }
+
+    /** A few items are taken down below their reorder level, so the low-stock alerts and purchase requests have something to show. */
+    private function runLow(StockService $stock): void
+    {
+        foreach (['FD-012', 'BV-002', 'LN-005', 'MT-005', 'HK-003'] as $code) {
+            try {
+                $item = $this->items[$code];
+                $store = $this->stores[DemoHotelExtrasData::SUPPLIERS[$this->itemSupplier[$code]][7]];
+                $have = $stock->onHand($item, $store);
+                $level = (int) $item->data['reorder_level'];
+                if ($have > $level - 1) {
+                    $ref = 'Heavy use this week';
+                    $stock->issue($item, $store, $have - ($level - 2), $ref, $this->owner);
+                    $this->redateMoves($ref, $this->day(-1), (string) $item->id);
+                }
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Low stock ' . $code . ': ' . $e->getMessage();
+            }
+        }
+    }
+
+    private function requestsAndOpenOrders(): void
+    {
+        $svc = app(PurchasingService::class);
+        $storeOf = fn (string $code) => $this->stores[DemoHotelExtrasData::SUPPLIERS[$this->itemSupplier[$code]][7]];
+        $mkReq = function (string $code, int $qty, string $why, int $needed) use ($storeOf) {
+            return $this->mk('purchase_requests', [
+                'item' => (string) $this->items[$code]->id, 'quantity' => (string) $qty, 'store' => (string) $storeOf($code)->id, 'needed_by' => $this->day($needed), 'reason' => $why,
+            ]);
+        };
+        try {
+            $mkReq('FD-012', 30, 'Salmon is running low before the weekend banquet.', 3);
+            $mkReq('HK-003', 50, 'Disinfectant is below the reorder level.', 5);
+            $a = $mkReq('MT-005', 12, 'Spare lock cylinders for guest room doors.', 7);
+            $svc->decideRequest($a->refresh(), true, null, $this->owner);
+            $b = $mkReq('BV-002', 24, 'Whisky for the bar and the Saturday events.', 4);
+            $svc->decideRequest($b->refresh(), true, null, $this->owner);
+            $svc->requestToOrder($b->refresh(), $this->suppliers[3], $this->owner);
+            $c = $mkReq('LN-005', 40, 'More bathrobes for the suites.', 14);
+            $svc->decideRequest($c->refresh(), false, 'Budget: wait for the next quarter.', $this->owner);
+        } catch (\Throwable $e) {
+            $this->problems[] = 'Purchase requests: ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')';
+        }
+
+        // orders in every state: approved (waiting for the delivery), submitted, draft, partly received, cancelled
+        $open = [[1, 'approved'], [4, 'submitted'], [7, 'draft'], [5, 'partial'], [8, 'cancelled']];
+        foreach ($open as [$s, $state]) {
+            try {
+                if ($state === 'partial') {
+                    $po = $this->orderReceived($s, -3, -1, 0.5, true);
+                    $this->patch($po, ['status' => 'partial']);
+                    continue;
+                }
+                $po = $this->mk('purchase_orders', [
+                    'supplier' => (string) $this->suppliers[$s]->id, 'store' => (string) $this->storeOf($s)->id, 'order_date' => $this->day($state === 'draft' ? 0 : -2), 'expected_date' => $this->day($state === 'approved' ? 1 : 4),
+                ]);
+                foreach (array_slice($this->itemsOf($s), 0, 4) as $row) {
+                    $svc->addLine($po->refresh(), $this->items[$row[0]], max(1, (int) round($row[5] * 0.5)), Money::toMinor($row[6], 'USD'), $this->owner);
+                    $this->count('po_lines');
+                }
+                if ($state !== 'draft') {
+                    $svc->submit($po->refresh());
+                }
+                if ($state === 'approved') {
+                    $svc->approve($po->refresh(), $this->owner);
+                }
+                if ($state === 'cancelled') {
+                    $svc->cancel($po->refresh());
+                }
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Order (' . $state . ') ' . DemoHotelExtrasData::SUPPLIERS[$s][0] . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')';
+            }
+        }
+        $this->records->flushCache();
+    }
+
+    /* ============================== maintenance ============================== */
+
+    private function maintenance(): void
+    {
+        $svc = app(MaintenanceService::class);
+        foreach (DemoHotelExtrasData::VENDORS as $i => [$name, $trade, $contact, $phone, $email, $until]) {
+            $this->vendors[$i] = $this->mk('maintenance_vendors', [
+                'name' => $name, 'trade' => $trade, 'contact' => $contact, 'phone' => $phone, 'email' => $email, 'contract_until' => $this->day($until), 'status' => 'active',
+            ]);
+        }
+        foreach (DemoHotelExtrasData::ASSETS as [$code, $name, $cat, $loc, $room, $make, $serial, $vendor, $bought, $warranty, $status]) {
+            try {
+                $input = [
+                    'code' => $code, 'name' => $name, 'category' => $cat, 'location' => $loc, 'make_model' => $make, 'serial' => $serial, 'vendor' => (string) $this->vendors[$vendor]->id,
+                    'purchase_date' => $this->day($bought), 'status' => $status,
+                ];
+                if ($warranty !== null) {
+                    $input['warranty_until'] = $this->day($warranty);
+                }
+                if ($room !== '' && isset($this->rooms[$room])) {
+                    $input['room'] = (string) $this->rooms[$room]->id;
+                }
+                $this->assets[$code] = $this->mk('assets', $input);
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Asset ' . $code . ': ' . $e->getMessage();
+            }
+        }
+        $schedules = [];
+        foreach (DemoHotelExtrasData::SCHEDULES as [$title, $asset, $freq, $start, $check, $vendor]) {
+            try {
+                $schedules[] = $this->mk('pm_schedules', [
+                    'title' => $title, 'asset' => (string) $this->assets[$asset]->id, 'frequency' => $freq, 'start_date' => $this->day($start), 'checklist' => $check,
+                    'vendor' => (string) $this->vendors[$vendor]->id, 'status' => 'active',
+                ]);
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Preventive schedule ' . $title . ': ' . $e->getMessage();
+            }
+        }
+
+        foreach (DemoHotelExtrasData::WORK_ORDERS as [$title, $details, $prio, $trade, $asset, $room, $place, $by, $rep, $due, $vendor, $tech, $state, $cost, $text, $startDay, $doneDay]) {
+            try {
+                $input = [
+                    'title' => $title, 'description' => $details, 'priority' => $prio, 'category' => $trade, 'reported_by' => $by, 'reported_on' => $this->day($rep), 'due_date' => $this->day($due),
+                ];
+                if ($asset !== '' && isset($this->assets[$asset])) {
+                    $input['asset'] = (string) $this->assets[$asset]->id;
+                }
+                if ($room !== '' && isset($this->rooms[$room])) {
+                    $input['room'] = (string) $this->rooms[$room]->id;
+                }
+                if ($place !== '') {
+                    $input['location'] = $place;
+                }
+                if ($vendor !== null) {
+                    $input['vendor'] = (string) $this->vendors[$vendor]->id;
+                }
+                if ($tech !== '' && isset($this->staffByName[$tech])) {
+                    $input['technician'] = (string) $this->staffByName[$tech]->id;
+                }
+                $wo = $this->mk('work_orders', $input);
+                if ($state === 'open') {
+                    continue;
+                }
+                if ($state === 'cancelled') {
+                    $svc->woCancel($wo->refresh(), $text, $this->owner);
+                    continue;
+                }
+                $svc->woStart($wo->refresh(), $this->owner);
+                $this->patch($wo->refresh(), ['started_on' => $this->day($startDay)]);
+                if ($state === 'on_hold') {
+                    $svc->woHold($wo->refresh(), $text, $this->owner);
+                } elseif ($state === 'completed') {
+                    $svc->woComplete($wo->refresh(), $text, $cost, $this->owner);
+                    $this->patch($wo->refresh(), ['completed_on' => $this->day($doneDay)]);
+                }
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Work order "' . $title . '": ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')';
+            }
+        }
+        // the schedules that are due now get their work orders, as the "make work orders" button does
+        try {
+            $n = $svc->makeAllDue($this->owner);
+            $this->count('work_orders', $n);
+            ($this->say)('    ' . $n . ' work orders made from preventive schedules that are due.');
+        } catch (\Throwable $e) {
+            $this->problems[] = 'Preventive work orders: ' . $e->getMessage();
+        }
+        $this->records->flushCache();
+    }
+
+    /* ============================== housekeeping ============================== */
+
+    private function stamp(int $dayOffset, int $hour): string
+    {
+        return $this->day($dayOffset) . 'T' . sprintf('%02d:%02d', $hour, mt_rand(0, 59));
+    }
+
+    private function housekeeping(): void
+    {
+        $rooms = $this->rooms;
+        $names = DemoHotelExtrasData::ATTENDANTS;
+        $made = 0;
+        // finished tasks of the last six days: a cleaning for every departure, turndown for a share of the in-house rooms
+        foreach (Record::query()->where('register', 'reservations')->where('property_id', $this->pid)->whereIn('data->status', ['checked_out', 'checked_in'])->get() as $r) {
+            $d = (array) $r->data;
+            $room = (string) ($d['room'] ?? '');
+            if ($room === '') {
+                continue;
+            }
+            $roomRec = Record::query()->where('register', 'rooms')->find($room);
+            if (!$roomRec) {
+                continue;
+            }
+            if (($d['status'] ?? '') === 'checked_out' && (string) ($d['check_out'] ?? '') >= $this->day(-6) && (string) ($d['check_out'] ?? '') < $this->today) {
+                $dayOff = (int) round((strtotime((string) $d['check_out']) - strtotime($this->today)) / 86400);
+                $this->doneTask($roomRec, 'cleaning', 'normal', $this->pick($names), $dayOff, 'After departure of ' . ($d['guest_name'] ?? 'the guest'));
+                $made++;
+            }
+            if (($d['status'] ?? '') === 'checked_in' && mt_rand(0, 100) < 40) {
+                $this->doneTask($roomRec, 'turndown', 'low', $this->pick($names), -1, 'Evening turndown');
+                $made++;
+            }
+        }
+        // tasks for today: cleaning for dirty rooms, turndown for the guests in the house, deep clean, inspections
+        $svc = app(HousekeepingService::class);
+        foreach (Record::query()->where('register', 'rooms')->where('property_id', $this->pid)->get() as $room) {
+            $st = (string) ($room->data['status'] ?? '');
+            try {
+                if ($st === 'dirty') {
+                    $t = $this->mk('hk_tasks', ['room' => (string) $room->id, 'task_type' => 'cleaning', 'priority' => 'high', 'assigned_to' => $this->pick($names), 'due' => $this->today, 'notes' => 'Departure today']);
+                    if (mt_rand(0, 100) < 40) {
+                        $svc->taskStart($t->refresh());
+                    }
+                    $made++;
+                } elseif ($st === 'clean' && mt_rand(0, 100) < 35) {
+                    $this->mk('hk_tasks', ['room' => (string) $room->id, 'task_type' => 'turndown', 'priority' => 'low', 'assigned_to' => $this->pick($names), 'due' => $this->today, 'notes' => 'Turndown service at 18:00']);
+                    $made++;
+                } elseif ($st === 'inspected' && mt_rand(0, 100) < 8) {
+                    $this->mk('hk_tasks', ['room' => (string) $room->id, 'task_type' => 'deep_clean', 'priority' => 'normal', 'assigned_to' => $this->pick($names), 'due' => $this->day(mt_rand(1, 3)), 'notes' => 'Monthly deep clean: carpets and curtains']);
+                    $made++;
+                }
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Housekeeping task room ' . $room->title . ': ' . $e->getMessage();
+            }
+        }
+        ($this->say)('    ' . $made . ' housekeeping tasks.');
+
+        // inspections of the last days: most pass, a few fail with a note
+        $keys = array_keys($rooms);
+        $fails = ['Dust on the headboard and under the bed.', 'Bathroom mirror has marks.', 'Missing second pair of slippers and one towel.'];
+        for ($i = 0; $i < 26; $i++) {
+            try {
+                $num = (string) $keys[($i * 5) % count($keys)];
+                $fail = $i % 9 === 4;
+                $day = -mt_rand(0, 6);
+                $this->put('inspections', [
+                    'room' => (string) $rooms[$num]->id, 'date' => $this->day($day), 'result' => $fail ? 'fail' : 'pass',
+                    'cleanliness' => $fail ? 3 : mt_rand(4, 5), 'bathroom' => $fail ? 3 : mt_rand(4, 5), 'bedding' => mt_rand(4, 5), 'amenities' => $fail ? 4 : mt_rand(4, 5),
+                    'notes' => $fail ? $fails[$i % 3] : '', 'inspector' => (string) ($this->staffByName['Maria Santos']->data['name'] ?? 'Maria Santos'),
+                ], 'Room ' . $rooms[$num]->title . ' - ' . $this->day($day));
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Inspection: ' . $e->getMessage();
+            }
+        }
+        foreach (DemoHotelExtrasData::LINEN as [$item, $par, $clean, $use, $laundry, $damaged]) {
+            try {
+                $this->mk('linen_stock', ['item' => $item, 'par_level' => (string) $par, 'in_stock' => (string) $clean, 'in_use' => (string) $use, 'in_laundry' => (string) $laundry, 'damaged' => (string) $damaged]);
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Linen ' . $item . ': ' . $e->getMessage();
+            }
+        }
+    }
+
+    private function doneTask(Record $room, string $type, string $prio, string $who, int $dayOffset, string $note): void
+    {
+        $t = $this->put('hk_tasks', [
+            'room' => (string) $room->id, 'task_type' => $type, 'priority' => $prio, 'assigned_to' => $who, 'due' => $this->day($dayOffset), 'notes' => $note,
+            'status' => 'done', 'completed_at' => $this->stamp($dayOffset, $type === 'turndown' ? mt_rand(18, 20) : mt_rand(11, 15)),
+        ], 'Room ' . $room->title . ' - ' . $type);
+        unset($t);
+    }
+
+    /* ============================== registration cards ============================== */
+
+    private function registrationCards(): void
+    {
+        $reg = Registers::get('registration_cards');
+        $guestNames = Record::query()->where('register', 'guests')->pluck('title')->all();
+        $made = 0;
+        foreach (Record::query()->where('register', 'reservations')->where('property_id', $this->pid)->whereIn('data->status', ['checked_in', 'checked_out'])->get() as $r) {
+            try {
+                $d = (array) $r->data;
+                $exists = Record::query()->where('register', 'registration_cards')->where('data->reservation', (string) $r->id)->exists();
+                if ($exists) {
+                    continue;
+                }
+                $g = Record::query()->where('register', 'guests')->find($d['guest'] ?? '');
+                $gd = $g ? (array) $g->data : [];
+                $arrived = substr((string) ($d['arrived_at'] ?? $d['check_in'] ?? $this->today), 0, 10);
+                $input = [
+                    'guest_name' => (string) ($d['guest_name'] ?? $gd['full_name'] ?? 'Guest'), 'nationality' => (string) ($gd['nationality'] ?? 'US'),
+                    'id_type' => (string) ($gd['id_type'] ?? 'passport'), 'id_number' => (string) ($gd['id_number'] ?? ('P' . mt_rand(1000000, 9999999))),
+                    'address' => trim((string) ($gd['city'] ?? '')) !== '' ? (string) $gd['city'] : 'Not given', 'purpose' => $this->pick(DemoHotelExtrasData::PURPOSES),
+                    'signed_name' => (string) ($d['guest_name'] ?? $gd['full_name'] ?? 'Guest'), 'signed_on' => $arrived,
+                ];
+                if ((int) ($d['adults'] ?? 1) > 1 && $guestNames) {
+                    $input['companions'] = (string) $this->pick($guestNames);
+                }
+                if (mt_rand(0, 100) < 20) {
+                    $input['vehicle'] = strtoupper(chr(mt_rand(65, 90)) . chr(mt_rand(65, 90)) . chr(mt_rand(65, 90))) . '-' . mt_rand(1000, 9999);
+                }
+                $card = $this->records->save($reg, null, $this->records->validate($reg, $input, true), $this->owner);
+                $this->patch($card, ['reservation' => (string) $r->id]);
+                $this->count('registration_cards');
+                $made++;
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Registration card (' . ($r->data['guest_name'] ?? '?') . '): ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')';
+            }
+        }
+        ($this->say)('    ' . $made . ' registration cards for in-house and departed guests.');
+    }
+
+    /* ============================== payroll ============================== */
+
+    private function payroll(): void
+    {
+        $acc = app(AccountingService::class);
+        $hr = app(HrService::class);
+        $people = app(HrPeopleService::class);
+
+        // chart of accounts and an opening balance in the bank, so the payroll can be posted and paid
+        $acc->seedChart();
+        $bank = $acc->accountByCode('1010');
+        $capital = $acc->accountByCode('3900');
+        if ($bank && $capital) {
+            $acc->post('journal', $this->day(-75), 'Opening balance', [
+                ['account' => (string) $bank->id, 'debit' => 60000000, 'memo' => 'Opening bank balance'],
+                ['account' => (string) $capital->id, 'credit' => 60000000, 'memo' => 'Opening balance equity'],
+            ], 'OPEN-0001', $this->owner, [], $this->pid);
+        }
+
+        // contracts for everyone: permanent, active from the joining day
+        $staff = Record::query()->where('register', 'staff_members')->where('property_id', $this->pid)->get();
+        foreach ($staff as $s) {
+            try {
+                $join = (string) ($s->data['join_date'] ?? $this->day(-365));
+                $kind = ((string) $s->data['join_date'] ?? '') > $this->day(-200) ? 'probation' : 'permanent';
+                $input = [
+                    'staff' => (string) $s->id, 'kind' => $kind, 'start_date' => $join, 'salary' => $this->dec((int) $s->data['salary']), 'hours_per_week' => '40',
+                    'terms' => 'Standard hotel employment terms. Salary is paid monthly in arrears.',
+                ];
+                if ($kind === 'probation') {
+                    $input['end_date'] = date('Y-m-d', strtotime($join . ' +6 month'));
+                    $input['probation_months'] = '6';
+                }
+                $c = $this->mk('contracts', $input);
+                $hr->contractActivate($c->refresh(), $this->owner);
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Contract ' . ($s->data['name'] ?? '') . ': ' . $e->getMessage();
+            }
+        }
+
+        // leave: a few approved requests in the past month (one unpaid, which the payroll takes off)
+        $leaves = [['Grace Wanjiku', 'annual', -25, -22], ['Samuel Adeyemi', 'sick', -18, -17], ['Tendai Moyo', 'unpaid', -12, -10], ['Isabella Rossi', 'annual', -9, -6], ['Hannah Mueller', 'casual', -4, -4]];
+        foreach ($leaves as [$name, $kind, $from, $to]) {
+            try {
+                if (!isset($this->staffByName[$name]) || substr($this->day($from), 0, 4) !== substr($this->day($to), 0, 4)) {
+                    continue;
+                }
+                $l = $this->mk('leaves', ['staff' => (string) $this->staffByName[$name]->id, 'kind' => $kind, 'from_date' => $this->day($from), 'to_date' => $this->day($to), 'reason' => 'Planned time away']);
+                $people->leaveDecide($l->refresh(), 'approved', 'Approved by the manager', $this->owner);
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Leave ' . $name . ': ' . $e->getMessage();
+            }
+        }
+
+        // attendance from the start of last month until yesterday (a day off in seven, a few late arrivals and absences)
+        $firstOfPrev = date('Y-m-01', strtotime($this->today . ' -1 month'));
+        $from = (int) round((strtotime($firstOfPrev) - strtotime($this->today)) / 86400);
+        $rows = 0;
+        $i = 0;
+        $leaveDays = [];
+        foreach (Record::query()->where('register', 'leaves')->where('data->status', 'approved')->get() as $lv) {
+            $leaveDays[(string) ($lv->data['staff'] ?? '')][] = [(string) $lv->data['from_date'], (string) $lv->data['to_date']];
+        }
+        foreach ($staff as $s) {
+            $i++;
+            $dept = (string) ($s->data['department'] ?? 'other');
+            [$in, $out] = DemoHotelExtrasData::HOURS[$dept] ?? ['09:00', '17:00'];
+            for ($off = $from; $off < 0; $off++) {
+                $date = $this->day($off);
+                $join = (string) ($s->data['join_date'] ?? '');
+                if ($join !== '' && $date < $join) {
+                    continue;
+                }
+                $status = 'present';
+                $cin = $in;
+                $cout = $out;
+                $note = '';
+                $r = mt_rand(0, 100);
+                if ((($off + $i) % 7 + 7) % 7 === 0) {
+                    $status = 'off';
+                } elseif (array_filter($leaveDays[(string) $s->id] ?? [], fn ($x) => $x[0] <= $date && $x[1] >= $date)) {
+                    $status = 'leave';
+                } elseif ($r < 2) {
+                    $status = 'absent';
+                } elseif ($r < 9) {
+                    $status = 'late';
+                    $cin = date('H:i', strtotime($in) + mt_rand(15, 40) * 60);
+                    $note = 'Late arrival';
+                }
+                if (in_array($status, ['absent', 'leave', 'off'], true)) {
+                    $cin = '';
+                    $cout = '';
+                }
+                $mins = ($cin !== '' && $cout !== '') ? ((int) substr($cout, 0, 2) * 60 + (int) substr($cout, 3, 2)) - ((int) substr($cin, 0, 2) * 60 + (int) substr($cin, 3, 2)) : 0;
+                $this->put('attendance', ['staff' => (string) $s->id, 'date' => $date, 'status' => $status, 'check_in' => $cin, 'check_out' => $cout, 'notes' => $note, 'name' => (string) $s->data['name'], 'minutes' => $mins], $s->data['name'] . ' - ' . $date);
+                $rows++;
+            }
+        }
+        ($this->say)('    ' . $rows . ' attendance days.');
+
+        // payroll: two months paid, this month calculated and waiting for approval
+        $bankId = $bank ? (string) $bank->id : '';
+        foreach ([[-2, 'paid'], [-1, 'paid'], [0, 'calculated']] as [$m, $state]) {
+            try {
+                $month = date('Y-m', strtotime($firstOfPrev . ' ' . sprintf('%+d', $m + 1) . ' month'));
+                if ($m === 0) {
+                    $month = substr($this->today, 0, 7);
+                }
+                $run = $this->mk('payroll_runs', ['month' => $month]);
+                $people->runCalculate($run->refresh(), $this->owner);
+                if ($state === 'calculated') {
+                    continue;
+                }
+                $slips = $people->payslipsOf($run->refresh());
+                foreach (array_slice($slips, 0, 3) as $k => $p) {
+                    $people->payslipAdjust($p, ['200.00', '150.00', '120.00'][$k], '', 'Performance bonus', $this->owner);
+                }
+                $people->runApprove($run->refresh(), $this->owner);
+                $last = date('Y-m-t', strtotime($month . '-01'));
+                $people->runPay($run->refresh(), $bankId, min($this->today, date('Y-m-d', strtotime($last . ' +1 day'))), $this->owner);
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Payroll run ' . $m . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')';
+            }
+        }
+    }
+
+    /* ============================== summary ============================== */
+
+    /** What the extras added, counted from the records. */
+    public function verify(): array
+    {
+        $c = fn (string $r) => Record::query()->where('register', $r)->count();
+        $po = fn (string $s) => Record::query()->where('register', 'purchase_orders')->where('data->status', $s)->count();
+        $owed = 0;
+        $billed = 0;
+        foreach (Record::query()->where('register', 'supplier_bills')->get(['data']) as $b) {
+            $billed += (int) ($b->data['amount'] ?? 0);
+            $owed += max(0, (int) ($b->data['amount'] ?? 0) - (int) ($b->data['paid'] ?? 0));
+        }
+        $payroll = 0;
+        foreach (Record::query()->where('register', 'payroll_runs')->whereIn('data->status', ['approved', 'paid'])->get(['data']) as $p) {
+            $payroll += (int) ($p->data['total'] ?? 0);
+        }
+        $stockValue = 0;
+        $stock = app(StockService::class);
+        foreach (Record::query()->where('register', 'inv_items')->get() as $it) {
+            $stockValue += $stock->onHand($it) * (int) ($it->data['cost'] ?? 0);
+        }
+        $fmt = fn (int $m) => Money::format($m, 'USD');
+        return [
+            ['Stores', $c('inv_stores')], ['Stock items', $c('inv_items')], ['Stock movements', $c('stock_moves')], ['Stock on hand (USD at cost)', $fmt($stockValue)],
+            ['Suppliers', $c('suppliers')], ['Purchase requests', $c('purchase_requests')], ['Purchase orders', $c('purchase_orders')],
+            ['  received', $po('received')], ['  partly received', $po('partial')], ['  approved (waiting)', $po('approved')], ['  submitted', $po('submitted')], ['  draft', $po('draft')], ['  cancelled', $po('cancelled')],
+            ['Goods receipts', $c('goods_receipts')], ['Supplier bills', $c('supplier_bills')], ['  billed (USD)', $fmt($billed)], ['  still owed (USD)', $fmt($owed)], ['Supplier payments', $c('supplier_payments')],
+            ['Maintenance vendors', $c('maintenance_vendors')], ['Assets', $c('assets')], ['Work orders', $c('work_orders')],
+            ['  open', Record::query()->where('register', 'work_orders')->where('data->status', 'open')->count()], ['  in progress', Record::query()->where('register', 'work_orders')->where('data->status', 'in_progress')->count()],
+            ['  on hold', Record::query()->where('register', 'work_orders')->where('data->status', 'on_hold')->count()], ['  completed', Record::query()->where('register', 'work_orders')->where('data->status', 'completed')->count()],
+            ['Preventive schedules', $c('pm_schedules')], ['Housekeeping tasks', $c('hk_tasks')], ['Room inspections', $c('inspections')], ['Linen items', $c('linen_stock')],
+            ['Registration cards', $c('registration_cards')], ['Contracts', $c('contracts')], ['Leave requests', $c('leaves')], ['Attendance days', $c('attendance')],
+            ['Payroll runs', $c('payroll_runs')], ['Payslips', $c('payslips')], ['Payroll approved or paid (USD)', $fmt($payroll)],
+        ];
+    }
+}
+ST_EOF, 'Service: stock and purchasing, maintenance, housekeeping tasks, payroll, registration cards');
+
+    dah_put('app/Services/DemoHotelService.php', <<<'ST_EOF'
+<?php
+
+namespace App\Services;
+
+use App\Models\Department;
+use App\Models\HotelAccount;
+use App\Models\Outlet;
+use App\Models\Plan;
+use App\Models\Property;
+use App\Models\Record;
+use App\Models\Store;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Support\Money;
+use App\Support\Registers;
+use App\Support\Roles;
+use App\Support\TenantContext;
+use DateTimeImmutable;
+use DateTimeZone;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Demo hotel (sub-phase 8.2): "Meridian Grand Hotel", all money in USD, English.
+ * Five room qualities with their own rents, guests from many countries who stay, eat breakfast, lunch and dinner,
+ * drink at the bar and pay every bill, banquet functions with payments, staff and logins.
+ * Every step is protected: a problem in one step is listed at the end and the other steps still run.
+ * Rooms, reservations and the guest bills are written with the same rules and shapes as the real screens; past days are written directly,
+ * because the screens do not let a person book or check in the past.
+ */
+class DemoHotelService
+{
+    public const BACK_DAYS = 18;
+    public const FWD_DAYS = 14;
+
+    /** @var array<int,string> */
+    public array $problems = [];
+    /** @var array<string,int> */
+    public array $counts = [];
+    /** @var array<int,array{0:string,1:string,2:string}> */
+    public array $logins = [];
+
+    private $say;
+    private User $owner;
+    private string $pid = '';
+    private string $aid = '';
+    private string $today = '';
+    private array $types = [];       // code => Record
+    private array $rooms = [];       // number => Record
+    private array $plans = [];       // code => Record
+    private array $guestRecs = [];   // index => Record
+    private array $companies = [];   // code => Record
+    private array $menu = [];        // name => [id, minor price]
+    private array $tables = [];      // name => Record
+    private int $orderNo = 0;
+
+    public function __construct(private TenantContext $ctx, private RecordService $records)
+    {
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    public function run(bool $rebuild, callable $say): bool
+    {
+        $this->say = $say;
+        mt_srand(20261115);
+        $this->problems = [];
+        $this->counts = [];
+
+        $exists = $this->ctx->runUnrestricted(fn () => HotelAccount::withTrashed()->where('slug', DemoHotelData::SLUG)->exists());
+        if ($exists && !$rebuild) {
+            ($this->say)('The demo hotel already exists. To rebuild it from scratch run:  php artisan Dahiinn:demo-hotel --rebuild');
+            return false;
+        }
+
+        $this->step('Hotel, property and logins', fn () => $this->structure($rebuild));
+        if ($this->pid === '') {
+            return false;
+        }
+        $this->ctx->initForUser($this->owner, null, $this->pid);
+        $this->records->flushCache();
+        $this->today = app(FrontDeskService::class)->today($this->owner);
+
+        $this->step('Room types, rooms, rates and rate plans', fn () => $this->rooms());
+        $this->step('Guests and corporate accounts', fn () => $this->guests());
+        $this->step('Menu and tables', fn () => $this->menuAndTables());
+        $this->step('Stays, guest bills, meals, bar and payments', fn () => $this->stays());
+        $this->step('Restaurant and bar sales to walk-in customers', fn () => $this->walkIns());
+        $this->step('Banquet functions and their payments', fn () => $this->events());
+        $this->step('Staff register', fn () => $this->staff());
+        $this->step('Guest reviews', fn () => $this->reviews());
+        $this->runExtras();
+        $this->records->flushCache();
+        return true;
+    }
+
+    /** Stock and purchasing, maintenance, housekeeping tasks, payroll and registration cards (DemoHotelExtras). */
+    private function runExtras(): void
+    {
+        $x = app(DemoHotelExtras::class);
+        ($this->say)('  Extras: stock, purchasing, maintenance, housekeeping tasks, payroll, registration cards ...');
+        try {
+            $x->run($this->owner, $this->pid, $this->today, $this->say);
+        } catch (\Throwable $e) {
+            $this->problems[] = 'Extras: ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')';
+        }
+        $this->problems = array_merge($this->problems, $x->problems);
+        foreach ($x->counts as $k => $n) {
+            $this->counts[$k] = ($this->counts[$k] ?? 0) + $n;
+        }
+    }
+
+    /**
+     * Adds the extras to a demo hotel that was built before (without a rebuild).
+     * Nothing is added twice: when the stock items already exist, it says so and stops.
+     */
+    public function extrasOnly(callable $say): bool
+    {
+        $this->say = $say;
+        $this->problems = [];
+        $this->counts = [];
+        $found = $this->ctx->runUnrestricted(function () {
+            $acc = HotelAccount::withTrashed()->where('slug', DemoHotelData::SLUG)->first();
+            $prop = $acc ? Property::withTrashed()->where('hotel_account_id', $acc->id)->where('code', 'P01')->first() : null;
+            $owner = User::withTrashed()->where('user_code', DemoHotelData::PREFIX . 'owner')->first();
+            if (!$acc || !$prop || !$owner) {
+                return null;
+            }
+            return [(string) $acc->id, (string) $prop->id, $owner->id];
+        });
+        if ($found === null) {
+            ($this->say)('The demo hotel does not exist yet. Run:  php artisan Dahiinn:demo-hotel');
+            return false;
+        }
+        [$this->aid, $this->pid, $ownerId] = $found;
+        $this->owner = $this->ctx->runUnrestricted(fn () => User::withTrashed()->findOrFail($ownerId));
+        $this->ctx->initForUser($this->owner, null, $this->pid);
+        $this->records->flushCache();
+        $this->today = app(FrontDeskService::class)->today($this->owner);
+        if (Record::query()->where('register', 'inv_items')->exists()) {
+            ($this->say)('The stock, purchasing, maintenance, housekeeping, payroll and registration card data is already in the demo hotel.');
+            ($this->say)('To build everything again from scratch run:  php artisan Dahiinn:demo-hotel --rebuild');
+            return false;
+        }
+        $this->runExtras();
+        $this->records->flushCache();
+        return true;
+    }
+
+    private function step(string $name, callable $fn): void
+    {
+        ($this->say)('  ' . $name . ' ...');
+        try {
+            $fn();
+        } catch (\Throwable $e) {
+            $this->problems[] = $name . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')';
+            ($this->say)('    PROBLEM: ' . $e->getMessage());
+        }
+    }
+
+    private function count(string $k, int $n = 1): void
+    {
+        $this->counts[$k] = ($this->counts[$k] ?? 0) + $n;
+    }
+
+    /** One record through the same validation and save code as the forms. */
+    private function mk(string $register, array $input): Record
+    {
+        $reg = Registers::get($register);
+        $rec = $this->records->save($reg, null, $this->records->validate($reg, $input, true), $this->owner);
+        $this->count($register);
+        return $rec;
+    }
+
+    /** One record written straight into a register (the same shape the program-made records have). */
+    private function put(string $register, array $data, string $title): Record
+    {
+        $rec = new Record(['title' => mb_substr($title, 0, 190), 'data' => $data, 'search_text' => mb_strtolower(mb_substr($title, 0, 190))]);
+        $rec->register = $register;
+        $rec->property_id = $this->pid;
+        $rec->save();
+        $this->count($register);
+        return $rec;
+    }
+
+    private function minor(string $usd): int
+    {
+        return Money::toMinor($usd, 'USD');
+    }
+
+    private function usd(int $minor): string
+    {
+        return Money::format($minor, 'USD');
+    }
+
+    private function day(int $offset): string
+    {
+        return (new DateTimeImmutable($this->today, new DateTimeZone('UTC')))->modify(($offset >= 0 ? '+' : '') . $offset . ' day')->format('Y-m-d');
+    }
+
+    private function dayFrom(string $d, int $offset): string
+    {
+        return (new DateTimeImmutable($d, new DateTimeZone('UTC')))->modify(($offset >= 0 ? '+' : '') . $offset . ' day')->format('Y-m-d');
+    }
+
+    private function nightsBetween(string $a, string $b): int
+    {
+        return (int) round((strtotime($b) - strtotime($a)) / 86400);
+    }
+
+    private function pick(array $list)
+    {
+        return $list[mt_rand(0, count($list) - 1)];
+    }
+
+    /* ============================== hotel and users ============================== */
+
+    private function structure(bool $rebuild): void
+    {
+        $this->ctx->runUnrestricted(function () use ($rebuild) {
+            $acc = HotelAccount::withTrashed()->where('slug', DemoHotelData::SLUG)->first();
+            if (!$acc) {
+                $acc = $this->makeAccount();
+            }
+            $this->aid = (string) $acc->id;
+            $prop = Property::withTrashed()->where('hotel_account_id', $acc->id)->where('code', 'P01')->first();
+            if (!$prop) {
+                $prop = $this->makeProperty($acc);
+            }
+            $this->pid = (string) $prop->id;
+
+            if ($rebuild) {
+                DB::table('records')->where('hotel_account_id', $this->aid)->delete();
+                ($this->say)('    Old demo records removed.');
+            }
+            $this->makeUsers($acc, $prop);
+            $this->english();
+        });
+    }
+
+    /** The platform language is English: every demo hotel, property and demo login is set to English. */
+    private function english(): void
+    {
+        $ids = DB::table('hotel_accounts')->where('registered_via', 'demo_seed')->pluck('id')->all();
+        if ($ids) {
+            DB::table('hotel_accounts')->whereIn('id', $ids)->update(['default_language' => 'en']);
+            DB::table('properties')->whereIn('hotel_account_id', $ids)->update(['language' => 'en']);
+        }
+        DB::table('users')->where('email', 'like', '%@demo.dahiinn.test')->update(['locale' => 'en']);
+        ($this->say)('    Demo hotels and demo logins are set to English.');
+    }
+
+    private function makeAccount(): HotelAccount
+    {
+        $plan = Plan::query()->where('code', 'enterprise')->first();
+        if (!$plan) {
+            throw new \RuntimeException('Plan "enterprise" is missing. Run php artisan Dahiinn:install first.');
+        }
+        $start = now()->utc();
+        $end = now()->utc()->addDays(365);
+        $a = HotelAccount::create([
+            'plan_id' => $plan->id, 'name' => 'Meridian Grand Hotel', 'slug' => DemoHotelData::SLUG, 'account_type' => 'independent', 'status' => 'active',
+            'email' => 'info@meridian-grand.example', 'phone' => '+1 305 555 0100', 'owner_name' => 'Margaret Ellison', 'verification_status' => 'verified', 'verified_at' => $start,
+            'country_code' => 'US', 'reporting_currency' => 'USD', 'default_timezone' => 'America/New_York', 'default_language' => 'en', 'hotel_type_preset' => 'luxury',
+            'trial_starts_at' => $start, 'trial_ends_at' => $end, 'registered_via' => 'demo_seed',
+        ]);
+        if (!Subscription::withTrashed()->where('hotel_account_id', $a->id)->exists()) {
+            Subscription::create([
+                'hotel_account_id' => $a->id, 'plan_id' => $plan->id, 'status' => 'trial', 'trial_starts_at' => $start, 'trial_ends_at' => $end,
+                'billing_period' => $plan->billing_period, 'price_minor' => (int) $plan->price_minor, 'currency_code' => $plan->currency_code,
+            ]);
+        }
+        return $a;
+    }
+
+    private function makeProperty(HotelAccount $a): Property
+    {
+        $p = Property::create([
+            'hotel_account_id' => $a->id, 'region_id' => null, 'code' => 'P01', 'name' => 'Meridian Grand Hotel', 'status' => 'active', 'country_code' => 'US', 'city' => 'Miami',
+            'address_line1' => '500 Harbor Boulevard', 'phone' => '+1 305 555 0100', 'email' => 'reservations@meridian-grand.example', 'currency_code' => 'USD', 'timezone' => 'America/New_York',
+            'language' => 'en', 'tax_country' => 'US', 'star_rating' => 5, 'monogram' => 'MG', 'declared_rooms' => 42, 'activated_at' => now()->utc(),
+        ]);
+        $base = ['hotel_account_id' => $a->id, 'property_id' => $p->id, 'status' => 'active'];
+        foreach ([['FO', 'Front Office', 'front_office'], ['HK', 'Housekeeping', 'housekeeping'], ['FB', 'Food and Beverage', 'food_beverage'], ['ACC', 'Accounts', 'accounts'], ['MNT', 'Maintenance', 'maintenance']] as [$c, $n, $t]) {
+            Department::create($base + ['code' => $c, 'name' => $n, 'department_type' => $t]);
+        }
+        foreach ([['REST', 'Main Restaurant', 'restaurant']] as [$c, $n, $t]) {
+            Outlet::create($base + ['code' => $c, 'name' => $n, 'outlet_type' => $t]);
+        }
+        foreach ([['MAIN', 'Main Store', 'main'], ['KIT', 'Kitchen Store', 'kitchen']] as [$c, $n, $t]) {
+            Store::create($base + ['code' => $c, 'name' => $n, 'store_type' => $t]);
+        }
+        return $p;
+    }
+
+    private function makeUsers(HotelAccount $a, Property $p): void
+    {
+        $this->logins = [];
+        foreach (DemoHotelData::USERS as [$suffix, $name, $role, $cc]) {
+            $code = DemoHotelData::PREFIX . $suffix;
+            $u = User::withTrashed()->where('user_code', $code)->first();
+            if (!$u) {
+                $def = Roles::all()[$role];
+                $attrs = ['hotel_account_id' => $a->id];
+                if ($def['scope'] !== 'account') {
+                    $attrs['home_property_id'] = $p->id;
+                }
+                $u = User::create(array_merge([
+                    'user_code' => $code, 'name' => $name, 'email' => strtolower($code) . '@meridian-grand.example', 'password' => DemoHotelData::PASSWORD, 'role_key' => $role,
+                    'rank' => $def['rank'], 'scope' => $def['scope'], 'status' => 'active', 'must_change_password' => false, 'locale' => 'en', 'timezone' => 'America/New_York',
+                ], $attrs));
+            }
+            if ($suffix === 'owner') {
+                $this->owner = $u;
+            }
+            $this->logins[] = [$code, $name, Roles::label($role) . ' (' . $cc . ')'];
+        }
+        $this->count('users', count(DemoHotelData::USERS));
+    }
+
+    /* ============================== rooms and rates ============================== */
+
+    private function rooms(): void
+    {
+        $from = $this->day(-(self::BACK_DAYS + 30));
+        $to = $this->day(self::FWD_DAYS + 380);
+        foreach (DemoHotelData::ROOM_TYPES as [$code, $name, $bed, $occ, $adults, $kids, $size, $view, $rent, $rooms, $amen]) {
+            $base = (float) $rent;
+            $t = $this->mk('room_types', [
+                'code' => $code, 'name' => $name, 'bed_type' => $bed, 'base_occupancy' => (string) $occ, 'max_adults' => (string) $adults, 'max_children' => (string) $kids,
+                'size_m2' => (string) $size, 'view' => $view, 'base_rate' => $rent, 'extra_adult' => sprintf('%.2f', $base * 0.15), 'extra_child' => sprintf('%.2f', $base * 0.08),
+                'amenities' => $amen, 'active' => '1',
+            ]);
+            $this->types[$code] = $t;
+            $this->mk('rates', [
+                'room_type' => (string) $t->id, 'start' => $from, 'end' => $to, 'rate' => $rent, 'weekend_rate' => sprintf('%.2f', $base * 1.2),
+            ]);
+            foreach ($rooms as $number => $floor) {
+                $this->rooms[(string) $number] = $this->mk('rooms', [
+                    'number' => (string) $number, 'room_type' => (string) $t->id, 'floor' => (string) $floor, 'status' => 'clean', 'smoking' => '',
+                ]);
+            }
+        }
+        foreach (DemoHotelData::RATE_PLANS as [$code, $name, $meal, $pct]) {
+            $this->plans[$code] = $this->mk('rate_plans', [
+                'code' => $code, 'name' => $name, 'meal_plan' => $meal, 'adjust_percent' => (string) $pct, 'refundable' => '1', 'cancel_days' => '2', 'min_stay' => '1', 'active' => '1',
+            ]);
+        }
+        try {
+            $y = (int) substr($this->today, 0, 4);
+            $m = (int) substr($this->today, 5, 2);
+            $dec = $m >= 11 ? $y : $y;
+            $this->mk('seasons', ['name' => 'Year-end holidays', 'start' => $dec . '-12-20', 'end' => ($dec + 1) . '-01-03', 'adjust_percent' => '30', 'priority' => '1']);
+        } catch (\Throwable $e) {
+            $this->problems[] = 'Season: ' . $e->getMessage();
+        }
+        $this->mark('out_of_order', '208', 'Air-conditioning repair');
+    }
+
+    private function mark(string $status, string $number, string $note): void
+    {
+        $r = $this->rooms[$number] ?? null;
+        if ($r) {
+            $r->fill(['data' => array_merge((array) $r->data, ['status' => $status, 'notes' => $note])])->save();
+        }
+    }
+
+    /* ============================== guests ============================== */
+
+    private function guests(): void
+    {
+        foreach (DemoHotelData::COMPANIES as [$code, $name, $contact, $phone, $disc]) {
+            $this->companies[$code] = $this->mk('corporate_accounts', [
+                'code' => $code, 'name' => $name, 'contact' => $contact, 'phone' => $phone, 'email' => strtolower($code) . '@corporate.example', 'credit_limit' => '15000.00',
+                'payment_terms' => '30', 'discount_percent' => $disc, 'active' => '1',
+            ]);
+        }
+        foreach (DemoHotelData::GUESTS as $i => [$name, $cc, $gender, $city]) {
+            try {
+                $email = strtolower(preg_replace('/[^a-z.]/i', '', str_replace([' ', '-'], ['.', '.'], iconv('UTF-8', 'ASCII//TRANSLIT', $name)))) . '@guest.example';
+                $this->guestRecs[$i] = $this->mk('guests', [
+                    'full_name' => $name, 'phone' => (DemoHotelData::PHONE[$cc] ?? '+1 212 555 01') . sprintf('%02d', $i + 10), 'email' => $email, 'nationality' => $cc, 'gender' => $gender,
+                    'id_type' => 'passport', 'id_number' => strtoupper($cc[0]) . sprintf('%07d', 4100000 + $i * 7919), 'city' => $city,
+                    'notes' => $i % 11 === 0 ? 'Repeat guest, prefers a high floor.' : '',
+                ]);
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Guest ' . $name . ': ' . $e->getMessage();
+            }
+        }
+    }
+
+    /* ============================== menu and tables ============================== */
+
+    private function menuAndTables(): void
+    {
+        foreach (DemoHotelData::MENU as [$name, $cat, $price, $station, $meal]) {
+            $r = $this->mk('menu_items', ['name' => $name, 'category' => $cat, 'price' => $price, 'station' => $station, 'available' => '1', 'description' => ucfirst($meal) . ' menu']);
+            $this->menu[$name] = [(string) $r->id, $this->minor($price), $meal];
+        }
+        foreach (DemoHotelData::TABLES as [$name, $section, $seats]) {
+            $this->tables[$name] = $this->mk('rest_tables', ['name' => $name, 'section' => $section, 'seats' => (string) $seats, 'active' => '1']);
+        }
+    }
+
+    private function dishes(string $meal): array
+    {
+        return array_values(array_filter(array_keys($this->menu), fn ($n) => $this->menu[$n][2] === $meal));
+    }
+
+    /** One bill of a meal: [description, minor amount]. */
+    private function mealBill(string $meal, int $people): array
+    {
+        $names = $this->dishes($meal);
+        $drinks = array_values(array_filter($names, fn ($n) => in_array($n, ['Coffee or Tea', 'Fresh Orange Juice', 'Soft Drink', 'Mineral Water'], true)));
+        $mains = array_values(array_diff($names, $drinks));
+        $parts = [];
+        $total = 0;
+        $people = max(1, $people);
+        $main = $this->pick($mains);
+        $parts[] = $main . ' x' . $people;
+        $total += $this->menu[$main][1] * $people;
+        if ($meal === 'dinner' && mt_rand(0, 100) < 55) {
+            $dessert = $this->pick(['Tiramisu', 'Chocolate Fondant']);
+            $parts[] = $dessert . ' x' . $people;
+            $total += $this->menu[$dessert][1] * $people;
+        }
+        if ($meal === 'bar') {
+            $n = mt_rand(1, 3) * ($people > 1 ? 2 : 1);
+            $drink = $this->pick($mains);
+            $parts = [$drink . ' x' . $n];
+            $total = $this->menu[$drink][1] * $n;
+            if (mt_rand(0, 100) < 50) {
+                $d2 = $this->pick($mains);
+                $parts[] = $d2 . ' x1';
+                $total += $this->menu[$d2][1];
+            }
+        } elseif ($drinks) {
+            $d = $this->pick($drinks);
+            $parts[] = $d . ' x' . $people;
+            $total += $this->menu[$d][1] * $people;
+        }
+        return [ucfirst($meal === 'bar' ? 'Bar' : $meal) . ': ' . implode(', ', $parts), $total];
+    }
+
+    /* ============================== stays ============================== */
+
+    private function stays(): void
+    {
+        $reg = Registers::get('reservations');
+        $res = app(ReservationService::class);
+        $planCodes = ['RO', 'RO', 'RO', 'RO', 'BB', 'BB', 'BB', 'HB', 'CORP'];
+        $lengthByType = ['STD' => [1, 4], 'SUP' => [1, 5], 'DLX' => [2, 6], 'EXE' => [2, 7], 'PRS' => [3, 8]];
+        $plan = [];
+
+        foreach (DemoHotelData::ROOM_TYPES as [$code, , , , , , , , , $rooms]) {
+            foreach (array_keys($rooms) as $number) {
+                if ((string) $number === '208') {
+                    continue;      // out of order
+                }
+                $cursor = -self::BACK_DAYS + mt_rand(0, 3);
+                while ($cursor < self::FWD_DAYS) {
+                    [$lo, $hi] = $lengthByType[$code];
+                    $len = mt_rand($lo, $hi);
+                    $in = $cursor;
+                    $out = $cursor + $len;
+                    $cursor = $out + mt_rand(0, 2);
+                    if ($in > 0 && mt_rand(0, 100) < 55) {
+                        continue;     // thinner in the future
+                    }
+                    $plan[] = ['type' => $code, 'room' => (string) $number, 'in' => $in, 'out' => $out];
+                }
+            }
+        }
+        usort($plan, fn ($a, $b) => [$a['in'], $a['room']] <=> [$b['in'], $b['room']]);
+        ($this->say)('    ' . count($plan) . ' stays planned.');
+
+        $guestCount = count($this->guestRecs);
+        $arrivalsLeft = 2;
+        $made = 0;
+        foreach ($plan as $k => $s) {
+            try {
+                $gi = array_keys($this->guestRecs)[($k * 7 + mt_rand(0, 5)) % $guestCount];
+                $g = $this->guestRecs[$gi];
+                $gd = (array) $g->data;
+                $planCode = $this->pick($planCodes);
+                $corp = '';
+                if ($planCode === 'CORP') {
+                    $corp = (string) $this->companies[$this->pick(array_keys($this->companies))]->id;
+                }
+                $type = $this->types[$s['type']];
+                $adults = $s['type'] === 'STD' ? mt_rand(1, 2) : mt_rand(1, 2);
+                $kids = ($s['type'] === 'DLX' || $s['type'] === 'EXE') && mt_rand(0, 100) < 20 ? 1 : 0;
+                $in = $this->day($s['in']);
+                $out = $this->day($s['out']);
+                $input = [
+                    'guest_name' => (string) $gd['full_name'], 'guest' => (string) $g->id, 'phone' => (string) ($gd['phone'] ?? ''), 'email' => (string) ($gd['email'] ?? ''),
+                    'room_type' => (string) $type->id, 'rate_plan' => (string) $this->plans[$planCode]->id, 'check_in' => $in, 'check_out' => $out, 'adults' => (string) $adults,
+                    'children' => (string) $kids, 'source' => $this->pick(['direct', 'online', 'online', 'phone', 'agent', 'walk_in']),
+                ];
+                if ($corp !== '') {
+                    $input['corporate'] = $corp;
+                }
+                $rec = $this->records->save($reg, null, $input, $this->owner);      // same save code as the form (prices it); the past-date rule belongs to the form only
+                $this->count('reservations');
+
+                $room = $this->rooms[$s['room']];
+                $status = 'confirmed';
+                if ($s['out'] < 0 || ($s['out'] === 0 && mt_rand(0, 100) < 45)) {
+                    $status = 'checked_out';
+                } elseif ($s['in'] <= 0) {
+                    $status = ($s['in'] === 0 && $arrivalsLeft > 0 && ($arrivalsLeft-- > 0)) ? 'confirmed' : 'checked_in';
+                } elseif (mt_rand(0, 100) < 12) {
+                    $rec->fill(['data' => array_merge((array) $rec->data, ['tentative' => true, 'status' => 'tentative'])])->save();
+                    continue;
+                }
+                if ($status === 'confirmed') {
+                    continue;
+                }
+                $hist = [['room' => (string) $room->title, 'from' => $in, 'reason' => 'Check-in']];
+                $changes = ['status' => $status, 'room' => (string) $room->id, 'arrived_at' => $in . 'T' . sprintf('%02d:%02d', mt_rand(13, 18), mt_rand(0, 59)), 'room_history' => $hist];
+                if ($status === 'checked_out') {
+                    $changes['departed_at'] = $out . 'T' . sprintf('%02d:%02d', mt_rand(8, 11), mt_rand(0, 59));
+                }
+                $res->update($rec, $changes, 'demo');
+                $rec->refresh();
+                $this->bills($rec, $planCode, $adults + $kids, $status, $in, $out);
+                $made++;
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Stay ' . ($s['room'] ?? '?') . ' ' . $this->day($s['in']) . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')';
+            }
+        }
+        ($this->say)('    ' . $made . ' guests were checked in (in-house or already checked out).');
+        $this->extraReservations();
+        $this->roomStatuses();
+    }
+
+    /** The bill of one stay: room rent for every night, three meals and the bar every day, each paid when it is eaten. */
+    private function bills(Record $rec, string $planCode, int $people, string $status, string $in, string $out): void
+    {
+        $bill = app(BillingService::class);
+        $res = app(ReservationService::class);
+        $folio = $bill->folioFor($rec);
+        $fid = (string) $folio->id;
+        $d = (array) $rec->data;
+        $quote = $res->quote($d, $this->pid);
+        $nightly = [];
+        foreach (($quote['nights'] ?? []) as $n) {
+            $nightly[$n['date']] = (int) $n['amount'];
+        }
+        $nights = max(1, $this->nightsBetween($in, $out));
+        $even = intdiv((int) ($d['total'] ?? 0), $nights);
+        $roomNo = (string) app(RecordService::class)->titleOf('rooms', $d['room'] ?? null);
+        $inc = ['bb' => ['breakfast'], 'hb' => ['breakfast', 'dinner']];
+        $included = $planCode === 'BB' ? $inc['bb'] : ($planCode === 'HB' ? $inc['hb'] : []);
+        $methods = ['card', 'card', 'card', 'cash'];
+        $roomPaid = 0;
+
+        for ($n = 0; $n <= $nights; $n++) {
+            $date = $this->dayFrom($in, $n);
+            if ($date > $this->today) {
+                break;
+            }
+            $arrive = $n === 0;
+            $leave = $date === $out;
+            if (!$leave) {
+                $amount = $nightly[$date] ?? $even;
+                if ($amount > 0) {
+                    $this->charge($fid, $date, 'Room ' . $roomNo . ' - night of ' . $date, 'room', $amount, $date);
+                }
+            }
+            $meals = [];
+            if (!$arrive) {
+                $meals[] = 'breakfast';
+            }
+            if (!$arrive && !$leave && mt_rand(0, 100) < 85) {
+                $meals[] = 'lunch';
+            }
+            if (!$leave && $date < $this->today) {
+                $meals[] = 'dinner';
+                if (mt_rand(0, 100) < 65) {
+                    $meals[] = 'bar';
+                }
+            } elseif (!$leave && $date === $this->today && $arrive) {
+                // arrived today: no dinner yet
+            }
+            if ($arrive && $date < $this->today) {
+                // first evening: dinner and often the bar are already in $meals
+            }
+            foreach ($meals as $meal) {
+                if (in_array($meal, $included, true)) {
+                    continue;      // included in the rate plan
+                }
+                [$text, $amount] = $this->mealBill($meal, $meal === 'bar' ? min(2, $people) : $people);
+                $this->charge($fid, $date, $text . ' (room ' . $roomNo . ')', $meal === 'bar' ? 'other' : 'food', $amount, $date);
+                $this->payment($fid, $date, $this->pick($methods), $amount, 'POS-' . mt_rand(10000, 99999));
+            }
+            if ($arrive && mt_rand(0, 100) < 18) {
+                $this->charge($fid, $date, 'Airport transfer', 'transport', 4500, $date);
+            }
+            if (!$arrive && !$leave && mt_rand(0, 100) < 9) {
+                $this->charge($fid, $date, 'Laundry service', 'laundry', 2800, $date);
+            }
+        }
+
+        $t = $bill->totals($folio);
+        if ($status === 'checked_out') {
+            if ($t['due'] > 0) {
+                $this->payment($fid, $out, $this->pick(['card', 'card', 'bank', 'cash']), (int) $t['due'], 'CHK-' . mt_rand(10000, 99999));
+            }
+            $bill->closeFolio($folio->refresh(), $this->owner);
+            $this->count('folios closed');
+        } else {
+            $first = $nightly[$in] ?? $even;
+            $room = $t['charges']['A'];
+            $advance = min($first * min(2, $nights), max(0, $t['due']));
+            if ($advance > 0) {
+                $this->payment($fid, $in, 'card', $advance, 'ADV-' . mt_rand(10000, 99999));
+            }
+        }
+    }
+
+    private function charge(string $folio, string $date, string $text, string $category, int $amount, string $night): void
+    {
+        $data = ['folio' => $folio, 'window' => 'A', 'date' => $date, 'description' => mb_substr($text, 0, 190), 'category' => $category, 'amount' => $amount, 'voided' => false];
+        if ($category === 'room') {
+            $data['night'] = $night;
+        }
+        $this->put('folio_charges', $data, $text);
+    }
+
+    private function payment(string $folio, string $date, string $method, int $amount, string $ref): void
+    {
+        $this->put('payments', ['folio' => $folio, 'window' => 'A', 'date' => $date, 'kind' => 'payment', 'method' => $method, 'amount' => $amount, 'reference' => $ref], 'Payment ' . $this->usd($amount) . ' ' . $method);
+    }
+
+    /** A few cancelled and no-show reservations, so the lists are not all happy. */
+    private function extraReservations(): void
+    {
+        $reg = Registers::get('reservations');
+        $res = app(ReservationService::class);
+        $codes = array_keys($this->types);
+        $items = [['cancelled', 4, 7, 'Change of plans', '0'], ['cancelled', 9, 12, 'Flight cancelled', '0'], ['cancelled', 2, 4, 'Found a cheaper rate', '0'], ['no_show', -6, -4, '', '95.00'], ['no_show', -3, -1, '', '95.00']];
+        foreach ($items as $i => [$st, $a, $b, $why, $fee]) {
+            try {
+                $g = $this->guestRecs[array_keys($this->guestRecs)[($i * 5 + 3) % count($this->guestRecs)]];
+                $gd = (array) $g->data;
+                $rec = $this->records->save($reg, null, [
+                    'guest_name' => (string) $gd['full_name'], 'guest' => (string) $g->id, 'phone' => (string) ($gd['phone'] ?? ''), 'room_type' => (string) $this->types[$codes[$i % 3]]->id,
+                    'check_in' => $this->day($a), 'check_out' => $this->day($b), 'adults' => '2', 'children' => '0', 'source' => 'online',
+                ], $this->owner);
+                $this->count('reservations');
+                $changes = ['status' => $st];
+                if ($st === 'cancelled') {
+                    $changes += ['cancel_reason' => $why, 'cancelled_on' => $this->day(-1), 'cancel_fee' => 0];
+                } else {
+                    $changes += ['cancel_reason' => 'Did not arrive', 'cancelled_on' => $this->day($a), 'cancel_fee' => $this->minor($fee)];
+                }
+                $res->update($rec, $changes, 'demo');
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Cancelled or no-show reservation: ' . $e->getMessage();
+            }
+        }
+    }
+
+    private function roomStatuses(): void
+    {
+        $occupied = [];
+        foreach (Record::query()->where('register', 'reservations')->where('property_id', $this->pid)->where('data->status', 'checked_in')->get(['data']) as $r) {
+            $occupied[(string) ($r->data['room'] ?? '')] = true;
+        }
+        $left = [];
+        foreach (Record::query()->where('register', 'reservations')->where('property_id', $this->pid)->where('data->status', 'checked_out')->where('data->check_out', $this->today)->get(['data']) as $r) {
+            $left[(string) ($r->data['room'] ?? '')] = true;
+        }
+        foreach ($this->rooms as $number => $room) {
+            if ($number === '208') {
+                continue;
+            }
+            $st = isset($left[(string) $room->id]) ? 'dirty' : (isset($occupied[(string) $room->id]) ? 'clean' : 'inspected');
+            $room->refresh()->fill(['data' => array_merge((array) $room->data, ['status' => $st])])->save();
+        }
+    }
+
+    /* ============================== restaurant and bar for walk-in customers ============================== */
+
+    private function walkIns(): void
+    {
+        $tables = array_values($this->tables);
+        $perDay = ['restaurant' => [3, 5], 'bar' => [2, 4]];
+        for ($d = -14; $d <= 0; $d++) {
+            $date = $this->day($d);
+            foreach ($tables as $t) {
+                $section = (string) ($t->data['section'] ?? 'restaurant');
+                $chance = $section === 'bar' ? 22 : 18;
+                if (mt_rand(0, 100) >= $chance) {
+                    continue;
+                }
+                $bar = $section === 'bar';
+                $meal = $bar ? 'bar' : $this->pick(['lunch', 'dinner', 'dinner']);
+                $covers = $bar ? mt_rand(1, 3) : mt_rand(1, min(4, (int) ($t->data['seats'] ?? 2)));
+                $this->posOrder($t, $date, $meal, $covers);
+            }
+        }
+    }
+
+    private function posOrder(Record $table, string $date, string $meal, int $covers): void
+    {
+        $this->orderNo++;
+        $number = 'RO' . str_pad((string) $this->orderNo, 6, '0', STR_PAD_LEFT);
+        [$text, $total] = $this->mealBill($meal, $covers);
+        $names = $this->dishes($meal);
+        $lines = [];
+        foreach (explode(', ', substr($text, strpos($text, ': ') + 2)) as $part) {
+            if (preg_match('/^(.*) x(\d+)$/', $part, $m) && isset($this->menu[$m[1]])) {
+                $lines[] = [$m[1], (int) $m[2]];
+            }
+        }
+        $total = 0;
+        foreach ($lines as [$n, $q]) {
+            $total += $this->menu[$n][1] * $q;
+        }
+        if ($total <= 0) {
+            return;
+        }
+        $tip = mt_rand(0, 100) < 60 ? (int) round($total * 0.1) : 0;
+        $method = $this->pick(['card', 'card', 'cash']);
+        $by = (string) ($this->owner->name ?? 'Cashier');
+        $order = $this->put('rest_orders', [
+            'type' => 'dine_in', 'status' => 'paid', 'total' => $total, 'opened_by' => $by, 'opened_on' => $date, 'covers' => $covers, 'note' => '', 'table' => (string) $table->id,
+            'number' => $number, 'tip' => $tip, 'method' => $method, 'paid_on' => $date, 'paid_by' => $by,
+        ], $number . ' - Table ' . $table->title);
+        foreach ($lines as [$n, $q]) {
+            $this->put('rest_order_lines', [
+                'order' => (string) $order->id, 'menu_item' => $this->menu[$n][0], 'name' => $n, 'quantity' => $q, 'unit_price' => $this->menu[$n][1],
+                'station' => 'kitchen', 'status' => 'served', 'note' => '', 'short' => [], 'ready_at' => '12:00',
+            ], $number . ' - ' . $n);
+        }
+    }
+
+    /* ============================== banquet functions ============================== */
+
+    private function events(): void
+    {
+        $halls = [];
+        foreach (DemoHotelData::HALLS as [$name, $cap, $rent]) {
+            $halls[] = $this->mk('halls', ['name' => $name, 'capacity' => (string) $cap, 'rent' => $rent, 'active' => '1', 'notes' => '']);
+        }
+        $packs = [];
+        foreach (DemoHotelData::EVENT_PACKAGES as [$name, $price, $min, $inc]) {
+            $packs[] = $this->mk('event_packages', ['name' => $name, 'price_per_head' => $price, 'min_guests' => (string) $min, 'includes' => $inc, 'active' => '1']);
+        }
+        $reg = Registers::get('event_bookings');
+        $svc = app(BanquetService::class);
+        foreach (DemoHotelData::EVENTS as [$name, $client, $phone, $hi, $pi, $guests, $offset, $status, $start, $end, $extras]) {
+            try {
+                $date = $this->day($offset);
+                $b = $this->records->save($reg, null, [
+                    'name' => $name, 'client' => $client, 'phone' => $phone, 'hall' => (string) $halls[$hi]->id, 'date' => $date, 'start' => $start, 'end' => $end,
+                    'guests' => (string) $guests, 'package' => (string) $packs[$pi]->id, 'notes' => '',
+                ], $this->owner);
+                $this->count('event_bookings');
+                $b->fill(['data' => array_merge((array) $b->data, ['status' => $status === 'completed' ? 'confirmed' : $status])])->save();
+                $b->refresh();
+                foreach ($extras as [$desc, $qty, $price]) {
+                    $svc->addLine($b, $desc, (int) $qty, $this->minor($price), null, $this->owner);
+                    $this->count('event_lines');
+                }
+                $b->refresh();
+                $total = $svc->total($b);
+                $this->eventPayments($b, $total, $status, $date);
+                if ($status === 'completed') {
+                    $b->fill(['data' => array_merge((array) $b->data, ['status' => 'completed'])])->save();
+                }
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Event ' . $name . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')';
+            }
+        }
+    }
+
+    private function eventPayments(Record $b, int $total, string $status, string $date): void
+    {
+        $by = (string) ($this->owner->name ?? '');
+        $pay = function (int $amount, string $when, string $method, string $ref) use ($b, $by) {
+            if ($amount > 0) {
+                $this->put('event_payments', ['booking' => (string) $b->id, 'date' => $when, 'amount' => $amount, 'method' => $method, 'reference' => $ref, 'by' => $by], ($b->data['number'] ?? '') . ' - ' . $this->usd($amount));
+            }
+        };
+        if ($status === 'completed') {
+            $deposit = (int) round($total * 0.3);
+            $pay($deposit, $this->dayFrom($date, -30), 'bank', 'DEP-' . mt_rand(1000, 9999));
+            $pay($total - $deposit, $date, $this->pick(['bank', 'card', 'cheque']), 'BAL-' . mt_rand(1000, 9999));
+        } elseif ($status === 'confirmed') {
+            $pay((int) round($total * 0.3), $this->day(-mt_rand(3, 9)), 'bank', 'DEP-' . mt_rand(1000, 9999));
+        } elseif ($status === 'tentative') {
+            $pay((int) round($total * 0.1), $this->day(-2), 'card', 'HOLD-' . mt_rand(1000, 9999));
+        }
+    }
+
+    /* ============================== staff and reviews ============================== */
+
+    private function staff(): void
+    {
+        foreach (DemoHotelData::STAFF as $i => [$name, $dept, $title, $cc, $salary]) {
+            try {
+                $this->mk('staff_members', [
+                    'code' => 'MG' . sprintf('%03d', $i + 1), 'name' => $name, 'department' => $dept, 'designation' => $title, 'join_date' => $this->day(-mt_rand(120, 1200)),
+                    'phone' => (DemoHotelData::PHONE[$cc] ?? '+1 212 555 01') . sprintf('%02d', 40 + $i), 'email' => strtolower(preg_replace('/[^a-z.]/i', '', str_replace(' ', '.', iconv('UTF-8', 'ASCII//TRANSLIT', $name)))) . '@meridian-grand.example',
+                    'salary' => $salary, 'status' => 'active',
+                ]);
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Staff ' . $name . ': ' . $e->getMessage();
+            }
+        }
+    }
+
+    private function reviews(): void
+    {
+        $comments = [
+            'Spotless room and a very friendly front desk. Breakfast was excellent.', 'Great location and the bar staff made wonderful cocktails.', 'The suite was beautiful and quiet. Dinner on the terrace was memorable.',
+            'Check-in was quick. The room could have been a little warmer at night.', 'Excellent value for a five-star hotel. Will return.', 'Lovely pool view and attentive service at every meal.',
+            'Good food, good people. The Wi-Fi was fast in the room.', 'Our wedding guests were looked after perfectly by the banquet team.',
+        ];
+        $sources = ['google', 'tripadvisor', 'booking_site', 'card', 'email', 'in_person'];
+        $keys = array_keys($this->guestRecs);
+        for ($i = 0; $i < 14; $i++) {
+            try {
+                $r = mt_rand(4, 5);
+                $this->mk('feedback', [
+                    'date' => $this->day(-mt_rand(1, 15)), 'guest' => (string) $this->guestRecs[$keys[($i * 3) % count($keys)]]->id, 'source' => $this->pick($sources), 'rating' => (string) ($i === 3 ? 3 : $r),
+                    'cleanliness' => (string) mt_rand(4, 5), 'service' => (string) mt_rand(4, 5), 'location' => (string) mt_rand(4, 5), 'value' => (string) mt_rand(3, 5),
+                    'comments' => $comments[$i % count($comments)], 'status' => $i % 3 === 0 ? 'new' : 'responded', 'response' => $i % 3 === 0 ? '' : 'Thank you for staying with us. We hope to welcome you again soon.',
+                ]);
+            } catch (\Throwable $e) {
+                $this->problems[] = 'Review: ' . $e->getMessage();
+            }
+        }
+    }
+
+    /* ============================== summary ============================== */
+
+    /** What is in the hotel now, counted from the records. */
+    public function verify(): array
+    {
+        $this->ctx->initForUser($this->owner, null, $this->pid);
+        $c = fn (string $r) => Record::query()->where('register', $r)->count();
+        $sum = 0;
+        foreach (Record::query()->where('register', 'payments')->get(['data']) as $p) {
+            $sum += (int) ($p->data['amount'] ?? 0);
+        }
+        $charges = 0;
+        $food = 0;
+        $bar = 0;
+        foreach (Record::query()->where('register', 'folio_charges')->get(['data']) as $x) {
+            $charges += (int) ($x->data['amount'] ?? 0);
+            if (($x->data['category'] ?? '') === 'food') {
+                $food += (int) $x->data['amount'];
+            }
+            if (($x->data['category'] ?? '') === 'other' && str_starts_with((string) ($x->data['description'] ?? ''), 'Bar')) {
+                $bar += (int) $x->data['amount'];
+            }
+        }
+        $events = 0;
+        $eventPaid = 0;
+        $b = app(BanquetService::class);
+        foreach (Record::query()->where('register', 'event_bookings')->get() as $e) {
+            if (($e->data['status'] ?? '') === 'cancelled') {
+                continue;
+            }
+            $events += $b->total($e);
+            $eventPaid += $b->paid($e);
+        }
+        $x = app(DemoHotelExtras::class);
+        return array_merge([
+            ['Room types', $c('room_types')], ['Rooms', $c('rooms')], ['Guests', $c('guests')], ['Reservations', $c('reservations')],
+            ['  in house now', Record::query()->where('register', 'reservations')->where('data->status', 'checked_in')->count()],
+            ['  checked out', Record::query()->where('register', 'reservations')->where('data->status', 'checked_out')->count()],
+            ['Guest folios', $c('folios')], ['Charges posted', $c('folio_charges')], ['Payments taken', $c('payments')],
+            ['Total charges (USD)', $this->usd($charges)], ['  of it food', $this->usd($food)], ['  of it bar', $this->usd($bar)], ['Total paid on guest folios (USD)', $this->usd($sum)],
+            ['Invoices', $c('invoices')], ['Restaurant and bar orders (walk-in)', $c('rest_orders')], ['Banquet events', $c('event_bookings')],
+            ['  event value (USD)', $this->usd($events)], ['  event paid (USD)', $this->usd($eventPaid)], ['Staff on the register', $c('staff_members')], ['Reviews', $c('feedback')],
+        ], $x->verify());
+    }
+
+    public function owner(): User
+    {
+        return $this->owner;
+    }
+
+    public function propertyId(): string
+    {
+        return $this->pid;
+    }
+}
+ST_EOF, 'Service: runs the extras and the option to add them to an existing demo hotel');
+
+    dah_put('app/Console/Commands/DahiinnDemoHotel.php', <<<'ST_EOF'
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\DemoHotelData;
+use App\Services\DemoHotelService;
+use Illuminate\Console\Command;
+
+class DahiinnDemoHotel extends Command
+{
+    protected $signature = 'Dahiinn:demo-hotel {--rebuild : Remove the old records of the demo hotel and build everything again} {--extras : Only add stock, purchasing, maintenance, housekeeping tasks, payroll and registration cards to the demo hotel that already exists}';
+
+    protected $description = 'Dahiinn: builds "Meridian Grand Hotel" (USD, English): room qualities and rents, guests from many countries, meals, bar, payments, banquet functions, staff, logins, stock and purchasing, maintenance, housekeeping tasks, payroll and registration cards.';
+
+    public function handle(DemoHotelService $svc): int
+    {
+        $this->line('');
+        $this->info('Dahiinn demo hotel: Meridian Grand Hotel (all money in USD, language English)');
+        $this->line('This can take a few minutes. Please wait.');
+        $this->line('');
+        $started = microtime(true);
+        $say = fn (string $m) => $this->line($m);
+        $ok = $this->option('extras') ? $svc->extrasOnly($say) : $svc->run((bool) $this->option('rebuild'), $say);
+        if (!$ok) {
+            return self::FAILURE;
+        }
+        $this->line('');
+        $this->info('What is in the hotel now:');
+        try {
+            foreach ($svc->verify() as [$k, $v]) {
+                $this->line(sprintf('  %-40s %s', $k, $v));
+            }
+        } catch (\Throwable $e) {
+            $this->warn('  (the summary could not be counted: ' . $e->getMessage() . ')');
+        }
+        $this->line('');
+        if ($svc->problems) {
+            $this->warn(count($svc->problems) . ' problem(s) (the rest was built):');
+            foreach (array_slice($svc->problems, 0, 25) as $p) {
+                $this->line('  - ' . $p);
+            }
+            $this->line('Copy the lines above and send them to me with the word "demo".');
+        } else {
+            $this->info('No problems.');
+        }
+        $this->line('');
+        if (!$svc->logins) {
+            $svc->logins = array_map(fn ($u) => [DemoHotelData::PREFIX . $u[0], $u[1], \App\Support\Roles::label($u[2]) . ' (' . $u[3] . ')'], DemoHotelData::USERS);
+        }
+        $this->info('Logins (the same password for every one: ' . DemoHotelData::PASSWORD . ')');
+        foreach ($svc->logins as [$code, $name, $role]) {
+            $this->line(sprintf('  %-14s %-24s %s', $code, $name, $role));
+        }
+        $this->line('');
+        $this->line('Sign in as mer.owner to see the whole hotel. Time taken: ' . round(microtime(true) - $started) . ' seconds.');
+        return self::SUCCESS;
+    }
+}
+ST_EOF, 'Command: php artisan Dahiinn:demo-hotel --extras');
+
+    dah_ok('6 code files written.');
+}
+
+/* ===================== END OF PART 1 of 3 - continue with part 2 ===================== */

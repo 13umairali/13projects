@@ -1,0 +1,15 @@
+/* ====================================================================== */
+/* PART 2 of 3 - pages, routes, catalogue (Dahiinn P8.S3) */
+/* ====================================================================== */
+
+function dah_files_views(): void
+{
+    dah_ok('0 pages written.');
+}
+
+function dah_files_patched(): void
+{
+    dah_ok('0 files updated (copies of the old ones are kept).');
+}
+
+/* ===================== END OF PART 2 of 3 - continue with part 3 ===================== */

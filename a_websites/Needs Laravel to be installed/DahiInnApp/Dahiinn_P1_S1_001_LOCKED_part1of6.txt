@@ -1,0 +1,910 @@
+<?php
+/**
+ * Dahiinn P1.S1 ID-0001 LOCKED R1
+ *
+ * DAHIINN - Hotel Management SaaS
+ * Installer for Phase 1, Sub-phase 1.1 (Foundation: project skeleton, database, tenancy hierarchy)
+ * Locked file name : Dahiinn_P1_S1_001_LOCKED.php   (this file is assembled from 6 numbered parts)
+ * Revision         : R1
+ *
+ * Run it from the Laragon Terminal, inside C:\Laragon\www\DahiInn :
+ *     php Dahiinn_P1_S1_001_LOCKED.php
+ *
+ * PART MAP (the six parts are joined in order into ONE php file):
+ *   part 1 : header, options, environment checks, MySQL, Composer, Laravel creation, helpers,
+ *            version markers, file writer, --check            (THIS PART)
+ *   part 2 : database migrations (tenancy hierarchy, plans, languages, countries, settings ...)
+ *   part 3 : models, tenant scopes, TenantContext, middleware, services
+ *   part 4 : controllers, routes, views, CSS (platform console, property switcher, front page)
+ *   part 5 : artisan commands (Dahiinn:install, Dahiinn:selftest), seeders, demo skeleton
+ *   part 6 : main program flow, manifest, final report
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    echo "Please run this file from a terminal:  php Dahiinn_P1_S1_001_LOCKED.php\n";
+    exit(1);
+}
+
+date_default_timezone_set('UTC');
+
+const DS = DIRECTORY_SEPARATOR;
+const DAH_PRODUCT = 'Dahiinn';
+const DAH_PHASE = 1;
+const DAH_SUB = 1;
+const DAH_VERSION = '1.1';
+const DAH_REVISION = 'R1';
+const DAH_INSTALLER_FILE = 'Dahiinn_P1_S1_001_LOCKED.php';
+const DAH_TAG = 'Dahiinn P1.S1';
+
+/* Shared state: options, counter for locked file IDs, list of generated files (for the manifest). */
+$GLOBALS['DAH'] = [
+    'opt' => [],
+    'counter' => 1,      // ID-0001 is this installer; generated files start at ID-0002
+    'manifest' => [],
+];
+
+/* ------------------------------------------------------------------ */
+/* Small output helpers                                                */
+/* ------------------------------------------------------------------ */
+
+function dah_say(string $m = ''): void
+{
+    echo $m . PHP_EOL;
+}
+
+function dah_ok(string $m): void
+{
+    dah_say('  [ OK ] ' . $m);
+}
+
+function dah_warn(string $m): void
+{
+    dah_say('  [WARN] ' . $m);
+}
+
+function dah_info(string $m): void
+{
+    dah_say('         ' . $m);
+}
+
+function dah_head(string $m): void
+{
+    dah_say();
+    dah_say('== ' . $m . ' ==');
+}
+
+function dah_fail(string $m, int $code = 1): never
+{
+    dah_say('  [FAIL] ' . $m);
+    dah_say();
+    dah_say('Nothing was damaged. Fix the point above, then run the same command again');
+    dah_say('(this installer is safe to re-run). If you are stuck, paste this screen to me.');
+    exit($code);
+}
+
+function dah_is_windows(): bool
+{
+    return DIRECTORY_SEPARATOR === '\\';
+}
+
+function dah_opt(string $key)
+{
+    return $GLOBALS['DAH']['opt'][$key] ?? null;
+}
+
+function dah_dir(): string
+{
+    return (string) $GLOBALS['DAH']['opt']['dir'];
+}
+
+/* Quote one argument for the Windows command line (cmd.exe). */
+function dah_q(string $s): string
+{
+    return '"' . str_replace('"', '\\"', $s) . '"';
+}
+
+function dah_rel(string $base, string $path): string
+{
+    $base = rtrim($base, '\\/') . DS;
+    return (strpos($path, $base) === 0) ? substr($path, strlen($base)) : $path;
+}
+
+/* ------------------------------------------------------------------ */
+/* Command line options                                                */
+/* ------------------------------------------------------------------ */
+
+function dah_usage(): void
+{
+    dah_say('Dahiinn installer - Phase ' . DAH_PHASE . ', Sub-phase ' . DAH_SUB . ' (version ' . DAH_VERSION . ', ' . DAH_REVISION . ')');
+    dah_say();
+    dah_say('Usage:  php ' . DAH_INSTALLER_FILE . ' [options]');
+    dah_say();
+    dah_say('  --dir=PATH            project folder (default C:\\Laragon\\www\\DahiInn)');
+    dah_say('  --db-name=NAME        database name (default Dahiinn_v1)');
+    dah_say('  --db-host=HOST        MySQL host (default 127.0.0.1)');
+    dah_say('  --db-port=PORT        MySQL port (default 3306)');
+    dah_say('  --db-user=USER        MySQL user (default root)');
+    dah_say('  --db-pass=PASSWORD    MySQL password (default empty, as in Laragon)');
+    dah_say('  --anthropic-key=KEY   Claude API key for the AI help assistant (written to .env)');
+    dah_say('  --random-passwords    random passwords for ALL demo accounts, including the twelve key ones');
+    dah_say('  --no-demo             do not create demo data');
+    dah_say('  --files-only          write the application files only (no Composer, no database, no migrations)');
+    dah_say('  --laravel             only build or verify the Laravel skeleton and packages, then stop');
+    dah_say('  --check               do not install: run php -l on every generated PHP file, list route names,');
+    dah_say('                        view references and duplicate paths');
+    dah_say('  --help                show this text');
+}
+
+function dah_parse_args(array $argv): array
+{
+    $defaultDir = dah_is_windows() ? 'C:\\Laragon\\www\\DahiInn' : (getcwd() . DS . 'DahiInn');
+    $o = [
+        'dir' => $defaultDir,
+        'db-name' => 'Dahiinn_v1',
+        'db-host' => '127.0.0.1',
+        'db-port' => '3306',
+        'db-user' => 'root',
+        'db-pass' => '',
+        'anthropic-key' => '',
+        'random-passwords' => false,
+        'no-demo' => false,
+        'files-only' => false,
+        'laravel' => false,
+        'check' => false,
+        'help' => false,
+    ];
+
+    $count = count($argv);
+    for ($i = 1; $i < $count; $i++) {
+        $a = (string) $argv[$i];
+        if (strpos($a, '--') !== 0) {
+            dah_fail('Unknown argument "' . $a . '". Options start with two dashes. Run with --help to see them.');
+        }
+        $a = substr($a, 2);
+        $v = null;
+        if (strpos($a, '=') !== false) {
+            [$k, $v] = explode('=', $a, 2);
+        } else {
+            $k = $a;
+        }
+        if (!array_key_exists($k, $o)) {
+            dah_fail('Unknown option --' . $k . '. Run with --help to see the list.');
+        }
+        if (is_bool($o[$k])) {
+            $o[$k] = true;
+        } else {
+            if ($v === null) {
+                $i++;
+                $v = isset($argv[$i]) ? (string) $argv[$i] : '';
+            }
+            $o[$k] = $v;
+        }
+    }
+
+    $dir = (string) $o['dir'];
+    if (dah_is_windows()) {
+        $dir = str_replace('/', '\\', $dir);
+    }
+    $o['dir'] = rtrim($dir, '\\/');
+    if ($o['dir'] === '') {
+        dah_fail('The project folder (--dir) must not be empty.');
+    }
+    return $o;
+}
+
+/* ------------------------------------------------------------------ */
+/* Running other programs                                              */
+/* ------------------------------------------------------------------ */
+
+/* Run a command and show its output live. Returns the exit code. */
+function dah_exec(string $cmd, ?string $cwd = null): int
+{
+    $p = @proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return 127;
+    }
+    return proc_close($p);
+}
+
+/* Run a command quietly and return [exit code, combined output]. */
+function dah_capture(string $cmd, ?string $cwd = null): array
+{
+    $p = @proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $cwd);
+    if (!is_resource($p)) {
+        return [127, 'could not start: ' . $cmd];
+    }
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $code = proc_close($p);
+    return [$code, trim((string) $out)];
+}
+
+/* ------------------------------------------------------------------ */
+/* Step: PC checks                                                     */
+/* ------------------------------------------------------------------ */
+
+function dah_required_extensions(): array
+{
+    return [
+        'mbstring', 'openssl', 'pdo_mysql', 'fileinfo', 'curl', 'zip', 'gd', 'intl', 'bcmath',
+        'xmlreader', 'xmlwriter', 'simplexml', 'zlib', 'iconv',
+        'ctype', 'tokenizer', 'json', 'dom', 'libxml',
+    ];
+}
+
+function dah_check_environment(): void
+{
+    dah_head('Checking your PC');
+
+    if (!function_exists('proc_open')) {
+        dah_fail('The PHP function proc_open is disabled in php.ini (disable_functions). The installer needs it to run Composer.');
+    }
+
+    if (version_compare(PHP_VERSION, '8.2.0', '<')) {
+        dah_fail('PHP ' . PHP_VERSION . ' is too old. Dahiinn needs PHP 8.2 or newer. In Laragon: right-click the Laragon window > PHP > choose a newer version, then open a NEW Laragon Terminal.');
+    }
+    dah_ok('PHP ' . PHP_VERSION . ' (' . PHP_BINARY . ')');
+
+    $missing = [];
+    foreach (dah_required_extensions() as $ext) {
+        if (!extension_loaded($ext)) {
+            $missing[] = $ext;
+        }
+    }
+    if ($missing) {
+        dah_say('  [FAIL] These PHP extensions are not enabled: ' . implode(', ', $missing));
+        dah_say();
+        dah_say('  How to enable them in Laragon (no file editing needed):');
+        dah_say('    1. Right-click the Laragon window (or click the menu button).');
+        dah_say('    2. Choose  PHP  >  Extensions.');
+        dah_say('    3. Click each missing name above so that it gets a tick.');
+        dah_say('    4. Laragon restarts its services by itself. Close this terminal,');
+        dah_say('       open a NEW Laragon Terminal, go to the folder again and re-run the installer.');
+        $ini = php_ini_loaded_file();
+        if ($ini) {
+            dah_say('  (Your active php.ini is: ' . $ini . ')');
+        }
+        exit(1);
+    }
+    dah_ok('All ' . count(dah_required_extensions()) . ' required PHP extensions are enabled.');
+
+    putenv('COMPOSER_MEMORY_LIMIT=-1');
+    putenv('COMPOSER_NO_INTERACTION=1');
+    putenv('COMPOSER_ALLOW_SUPERUSER=1');
+}
+
+function dah_prepare_dir(string $dir): void
+{
+    if (!is_dir($dir) && !@mkdir($dir, 0777, true) && !is_dir($dir)) {
+        dah_fail('Could not create the project folder ' . $dir . '. Create it in Windows Explorer and run again.');
+    }
+    if (!is_writable($dir)) {
+        dah_fail('The folder ' . $dir . ' is not writable. Check that it is not read-only.');
+    }
+    dah_ok('Project folder: ' . $dir);
+}
+
+/* ------------------------------------------------------------------ */
+/* Step: MySQL                                                         */
+/* ------------------------------------------------------------------ */
+
+function dah_db_connect(array $o, ?string $db = null): PDO
+{
+    $dsn = 'mysql:host=' . $o['db-host'] . ';port=' . $o['db-port'] . ($db !== null ? ';dbname=' . $db : '') . ';charset=utf8mb4';
+    return new PDO($dsn, (string) $o['db-user'], (string) $o['db-pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+}
+
+/* Creates the database if it does not exist and returns a connection to it. */
+function dah_db_create(array $o): PDO
+{
+    $name = (string) $o['db-name'];
+    if (preg_match('/^[A-Za-z0-9_]+$/', $name) !== 1) {
+        dah_fail('The database name "' . $name . '" may only contain letters, digits and underscore.');
+    }
+
+    try {
+        $pdo = dah_db_connect($o, null);
+    } catch (PDOException $e) {
+        dah_say('  [FAIL] Could not connect to MySQL at ' . $o['db-host'] . ':' . $o['db-port'] . ' as user "' . $o['db-user'] . '".');
+        dah_say('         MySQL said: ' . $e->getMessage());
+        dah_say();
+        dah_say('  What to do:');
+        dah_say('    1. In Laragon press "Start All" and wait until MySQL shows as running.');
+        dah_say('    2. If your MySQL user or password is different, add --db-user=... --db-pass=... to the command.');
+        exit(1);
+    }
+
+    $exists = $pdo->query("SHOW DATABASES LIKE '" . $name . "'")->fetchColumn() !== false;
+    $pdo->exec('CREATE DATABASE IF NOT EXISTS `' . $name . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+    dah_ok($exists ? 'Database ' . $name . ' already exists (kept as it is).' : 'Database ' . $name . ' created.');
+
+    return dah_db_connect($o, $name);
+}
+
+/* ------------------------------------------------------------------ */
+/* Step: Composer                                                      */
+/* ------------------------------------------------------------------ */
+
+function dah_composer_works(string $cmd): bool
+{
+    [$code, $out] = dah_capture($cmd . ' --version');
+    return $code === 0 && stripos($out, 'Composer') !== false;
+}
+
+function dah_download_composer(string $dir): string
+{
+    $tools = $dir . DS . '_dahiinn_tools';
+    if (!is_dir($tools) && !@mkdir($tools, 0777, true) && !is_dir($tools)) {
+        dah_fail('Could not create ' . $tools);
+    }
+    $dest = $tools . DS . 'composer.phar';
+    $url = 'https://getcomposer.org/download/latest-stable/composer.phar';
+    dah_info('Downloading composer.phar from getcomposer.org ...');
+
+    $ok = false;
+    $err = '';
+    $fh = @fopen($dest, 'wb');
+    if ($fh) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_FILE => $fh,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_FAILONERROR => true,
+            CURLOPT_CONNECTTIMEOUT => 20,
+            CURLOPT_TIMEOUT => 240,
+        ]);
+        $ok = curl_exec($ch) !== false;
+        $err = curl_error($ch);
+        curl_close($ch);
+        fclose($fh);
+    }
+    if (!$ok || !is_file($dest) || filesize($dest) < 1000000) {
+        @unlink($dest);
+        dah_fail('Could not download Composer (' . ($err !== '' ? $err : 'no details') . '). Check your internet connection and run again.');
+    }
+    $cmd = dah_q(PHP_BINARY) . ' ' . dah_q($dest);
+    if (!dah_composer_works($cmd)) {
+        dah_fail('The downloaded composer.phar does not start. Delete the folder ' . $tools . ' and run again.');
+    }
+    dah_warn('composer.phar was downloaded over HTTPS but its signature was not verified by this installer.');
+    return $cmd;
+}
+
+/* Returns the command string that starts Composer. Order: global, Laragon's, downloaded. */
+function dah_find_composer(string $dir): string
+{
+    dah_head('Finding Composer');
+
+    if (dah_composer_works('composer')) {
+        dah_ok('Using the global Composer command.');
+        return 'composer';
+    }
+
+    $binDir = dirname(dirname(dirname(PHP_BINARY)));
+    $cands = [];
+    foreach ([$binDir, 'C:\\Laragon\\bin', 'C:\\laragon\\bin'] as $b) {
+        $cands[] = $b . DS . 'composer' . DS . 'composer.phar';
+        $cands[] = $b . DS . 'composer' . DS . 'composer.bat';
+    }
+    $cands[] = $dir . DS . '_dahiinn_tools' . DS . 'composer.phar';
+
+    foreach (array_unique($cands) as $c) {
+        if (!is_file($c)) {
+            continue;
+        }
+        $cmd = (substr($c, -5) === '.phar') ? dah_q(PHP_BINARY) . ' ' . dah_q($c) : dah_q($c);
+        if (dah_composer_works($cmd)) {
+            dah_ok('Using Composer found at ' . $c);
+            return $cmd;
+        }
+    }
+
+    dah_warn('Composer was not found on this PC. Downloading it into the project folder.');
+    $cmd = dah_download_composer($dir);
+    dah_ok('Composer downloaded and working.');
+    return $cmd;
+}
+
+/* ------------------------------------------------------------------ */
+/* Step: Laravel project                                               */
+/* ------------------------------------------------------------------ */
+
+function dah_rrmdir(string $path): void
+{
+    if (!is_dir($path)) {
+        return;
+    }
+    $it = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST
+    );
+    foreach ($it as $f) {
+        if ($f->isDir() && !$f->isLink()) {
+            @rmdir($f->getPathname());
+        } else {
+            @chmod($f->getPathname(), 0666);
+            @unlink($f->getPathname());
+        }
+    }
+    @rmdir($path);
+}
+
+/* Copy src into dst. Existing files are kept unless $overwrite. $skipTop lists top-level names to skip. */
+function dah_copy_tree(string $src, string $dst, array $skipTop = [], bool $overwrite = false): int
+{
+    $n = 0;
+    if (!is_dir($dst) && !@mkdir($dst, 0777, true) && !is_dir($dst)) {
+        dah_fail('Could not create folder ' . $dst);
+    }
+    foreach (new DirectoryIterator($src) as $f) {
+        if ($f->isDot()) {
+            continue;
+        }
+        $name = $f->getFilename();
+        if (in_array($name, $skipTop, true)) {
+            continue;
+        }
+        $to = $dst . DS . $name;
+        if ($f->isDir()) {
+            $n += dah_copy_tree($f->getPathname(), $to, [], $overwrite);
+        } elseif (!file_exists($to) || $overwrite) {
+            if (@copy($f->getPathname(), $to)) {
+                $n++;
+            }
+        }
+    }
+    return $n;
+}
+
+function dah_laravel_version(string $dir): string
+{
+    [$c, $out] = dah_capture(dah_q(PHP_BINARY) . ' artisan --version', $dir);
+    if ($c === 0 && preg_match('/Laravel Framework\s+([0-9][0-9A-Za-z.\-]*)/', $out, $m) === 1) {
+        return $m[1];
+    }
+    return 'unknown';
+}
+
+/* Creates the Laravel project (or upgrades an existing one). Returns the Laravel version text. */
+function dah_create_project(string $composer, string $dir): string
+{
+    dah_head('Laravel project');
+
+    $hasArtisan = is_file($dir . DS . 'artisan');
+    $hasVendor = is_file($dir . DS . 'vendor' . DS . 'autoload.php');
+
+    if ($hasArtisan && $hasVendor) {
+        $v = dah_laravel_version($dir);
+        dah_ok('Laravel project already present (Laravel ' . $v . '). It will be upgraded, not recreated.');
+        return $v;
+    }
+
+    if (!$hasArtisan) {
+        /* Composer refuses to create a project inside a folder that already holds files, and this folder
+           holds your installer files. So the skeleton is built in a temporary neighbour folder first. */
+        $tmp = $dir . '_tmp';
+        if (is_dir($tmp)) {
+            dah_rrmdir($tmp);
+        }
+        $chosen = null;
+        foreach (['^13.0', '^12.0'] as $constraint) {
+            dah_say('  Trying Laravel ' . $constraint . ' (first run downloads packages, this can take a few minutes) ...');
+            $cmd = $composer . ' create-project ' . dah_q('laravel/laravel:' . $constraint) . ' ' . dah_q($tmp)
+                . ' --prefer-dist --no-interaction --no-scripts';
+            $code = dah_exec($cmd);
+            if ($code === 0 && is_file($tmp . DS . 'artisan')) {
+                $chosen = $constraint;
+                break;
+            }
+            dah_warn('Laravel ' . $constraint . ' could not be installed here (exit code ' . $code . ').');
+            dah_rrmdir($tmp);
+        }
+        if ($chosen === null) {
+            dah_fail('Laravel could not be installed. Check: (1) you are online, (2) PHP is 8.2 or newer, (3) the messages printed above. Paste them to me if unsure.');
+        }
+        dah_ok('Laravel ' . $chosen . ' skeleton downloaded.');
+
+        $copied = dah_copy_tree($tmp, $dir, ['vendor'], false);
+        dah_rrmdir($tmp);
+        dah_ok('Skeleton placed into ' . $dir . ' (' . $copied . ' files; your existing files were not touched).');
+    }
+
+    if (!is_file($dir . DS . '.env') && is_file($dir . DS . '.env.example')) {
+        copy($dir . DS . '.env.example', $dir . DS . '.env');
+        dah_ok('.env created from .env.example');
+    }
+
+    dah_say('  Installing PHP packages with Composer ...');
+    $code = dah_exec($composer . ' install --no-interaction --prefer-dist', $dir);
+    if ($code !== 0 || !is_file($dir . DS . 'vendor' . DS . 'autoload.php')) {
+        dah_fail('Composer could not install the Laravel packages (exit code ' . $code . '). Read the messages above.');
+    }
+
+    $code = dah_exec(dah_q(PHP_BINARY) . ' artisan key:generate --force', $dir);
+    if ($code !== 0) {
+        dah_fail('php artisan key:generate failed. Read the messages above.');
+    }
+
+    $v = dah_laravel_version($dir);
+    dah_ok('Laravel ' . $v . ' is ready.');
+    return $v;
+}
+
+/* Extra packages. Required ones stop the install on failure; optional ones only warn and the app degrades. */
+function dah_install_packages(string $composer, string $dir): array
+{
+    dah_head('Extra packages (PDF, Excel, QR code, images)');
+
+    $optional = [
+        'barryvdh/laravel-dompdf' => 'PDF output (fallback: plain print page)',
+        'phpoffice/phpspreadsheet' => 'Excel files (fallback: CSV)',
+        'endroid/qr-code' => 'QR codes (fallback: link text only)',
+        'intervention/image' => 'image resizing (fallback: original image)',
+    ];
+
+    $status = [];
+    foreach ($optional as $pkg => $why) {
+        $lock = $dir . DS . 'composer.lock';
+        $already = is_file($lock) && strpos((string) file_get_contents($lock), '"name": "' . $pkg . '"') !== false;
+        if ($already) {
+            dah_ok($pkg . ' already installed.');
+            $status[$pkg] = true;
+            continue;
+        }
+        dah_say('  Installing ' . $pkg . ' ...');
+        $code = dah_exec($composer . ' require ' . dah_q($pkg) . ' --no-interaction --prefer-dist', $dir);
+        if ($code === 0) {
+            dah_ok($pkg . ' installed.');
+            $status[$pkg] = true;
+        } else {
+            dah_warn($pkg . ' could not be installed. Dahiinn will continue with: ' . $why . '.');
+            $status[$pkg] = false;
+        }
+    }
+    return $status;
+}
+
+/* ------------------------------------------------------------------ */
+/* .env helper                                                         */
+/* ------------------------------------------------------------------ */
+
+function dah_env_set(string $envFile, string $key, string $value): void
+{
+    $c = is_file($envFile) ? (string) file_get_contents($envFile) : '';
+
+    if ($value === '') {
+        $line = $key . '=';
+    } elseif (preg_match('/[\s#"\'=$\\\\]/', $value) === 1) {
+        $line = $key . '="' . str_replace(['\\', '"'], ['\\\\', '\\"'], $value) . '"';
+    } else {
+        $line = $key . '=' . $value;
+    }
+
+    $keyRx = preg_quote($key, '/');
+    $replacer = static function () use ($line) {
+        return $line;
+    };
+
+    if (preg_match('/^' . $keyRx . '=.*$/m', $c) === 1) {
+        $c = (string) preg_replace_callback('/^' . $keyRx . '=.*$/m', $replacer, $c, 1);
+    } elseif (preg_match('/^#\s*' . $keyRx . '=.*$/m', $c) === 1) {
+        $c = (string) preg_replace_callback('/^#\s*' . $keyRx . '=.*$/m', $replacer, $c, 1);
+    } else {
+        $c = rtrim($c, "\r\n") . "\n" . $line . "\n";
+    }
+    file_put_contents($envFile, $c);
+}
+
+/* ------------------------------------------------------------------ */
+/* Version markers (file + database): never run an older sub-phase     */
+/* over a newer one                                                    */
+/* ------------------------------------------------------------------ */
+
+function dah_marker_path(string $dir): string
+{
+    return $dir . DS . 'storage' . DS . 'app' . DS . 'Dahiinn_version.json';
+}
+
+function dah_marker_read(string $dir): ?array
+{
+    $p = dah_marker_path($dir);
+    if (!is_file($p)) {
+        return null;
+    }
+    $j = json_decode((string) file_get_contents($p), true);
+    return is_array($j) ? $j : null;
+}
+
+function dah_marker_write(string $dir): void
+{
+    $p = dah_marker_path($dir);
+    if (!is_dir(dirname($p))) {
+        @mkdir(dirname($p), 0777, true);
+    }
+    $old = dah_marker_read($dir);
+    $data = [
+        'product' => DAH_PRODUCT,
+        'version' => DAH_VERSION,
+        'phase' => DAH_PHASE,
+        'subphase' => DAH_SUB,
+        'revision' => DAH_REVISION,
+        'installer' => DAH_INSTALLER_FILE,
+        'first_installed_utc' => $old['first_installed_utc'] ?? gmdate('c'),
+        'installed_at_utc' => gmdate('c'),
+    ];
+    file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+}
+
+function dah_db_marker_table(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS dahiinn_meta ('
+        . 'meta_key VARCHAR(100) NOT NULL PRIMARY KEY, '
+        . 'meta_value TEXT NULL, '
+        . 'updated_at DATETIME NULL'
+        . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function dah_db_marker_read(PDO $pdo): ?string
+{
+    try {
+        $st = $pdo->prepare('SELECT meta_value FROM dahiinn_meta WHERE meta_key = ?');
+        $st->execute(['version']);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string) $v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+function dah_db_marker_write(PDO $pdo): void
+{
+    dah_db_marker_table($pdo);
+    $st = $pdo->prepare(
+        'INSERT INTO dahiinn_meta (meta_key, meta_value, updated_at) VALUES (?, ?, UTC_TIMESTAMP()) '
+        . 'ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = UTC_TIMESTAMP()'
+    );
+    $st->execute(['version', DAH_VERSION]);
+}
+
+/* Stops the run if the project already holds a NEWER sub-phase than this installer. */
+function dah_guard_version(string $dir, ?PDO $pdo): void
+{
+    $fileV = dah_marker_read($dir)['version'] ?? null;
+    $dbV = $pdo ? dah_db_marker_read($pdo) : null;
+
+    foreach (['storage/app/Dahiinn_version.json' => $fileV, 'database table dahiinn_meta' => $dbV] as $where => $v) {
+        if ($v !== null && version_compare((string) $v, DAH_VERSION, '>')) {
+            dah_fail('This project is already at Dahiinn version ' . $v . ' (recorded in ' . $where . '). '
+                . 'This installer is version ' . DAH_VERSION . ' and must not run over a newer one. '
+                . 'Use the installer of the newest sub-phase you have.');
+        }
+    }
+    if ($fileV !== null || $dbV !== null) {
+        dah_ok('Existing Dahiinn version ' . ($fileV ?? $dbV) . ' found; upgrading to ' . DAH_VERSION . '.');
+    } else {
+        dah_ok('No earlier Dahiinn version found: fresh install.');
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Writing application files (with locked IDs and manifest)            */
+/* ------------------------------------------------------------------ */
+
+/* Writes one application file. Adds the locked ID header comment and records the file for the manifest. */
+function dah_put(string $rel, string $content, string $purpose = ''): string
+{
+    $id = sprintf('ID-%04d', ++$GLOBALS['DAH']['counter']);
+    $tag = DAH_TAG . ' ' . $id . ' LOCKED ' . DAH_REVISION;
+    $name = basename($rel);
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+
+    if (substr($name, -10) === '.blade.php') {
+        $content = '{{-- ' . $tag . ' --}}' . "\n" . $content;
+    } elseif ($ext === 'php') {
+        if (strpos($content, '<?php') === 0) {
+            $nl = strpos($content, "\n");
+            $content = ($nl === false)
+                ? $content . "\n// " . $tag . "\n"
+                : substr($content, 0, $nl + 1) . '// ' . $tag . "\n" . substr($content, $nl + 1);
+        }
+    } elseif ($ext === 'css' || $ext === 'js') {
+        $content = '/* ' . $tag . ' */' . "\n" . $content;
+    }
+
+    if ($content === '' || substr($content, -1) !== "\n") {
+        $content .= "\n";
+    }
+
+    $path = dah_dir() . DS . str_replace('/', DS, $rel);
+    $folder = dirname($path);
+    if (!is_dir($folder) && !@mkdir($folder, 0777, true) && !is_dir($folder)) {
+        dah_fail('Could not create folder ' . $folder);
+    }
+    if (file_put_contents($path, $content) === false) {
+        dah_fail('Could not write ' . $path);
+    }
+
+    $GLOBALS['DAH']['manifest'][] = ['id' => $id, 'path' => $rel, 'purpose' => $purpose];
+    return $id;
+}
+
+/* ------------------------------------------------------------------ */
+/* --check : php -l on every generated PHP file, routes, views         */
+/* ------------------------------------------------------------------ */
+
+function dah_collect_generated(string $dir): array
+{
+    $found = [];
+    foreach (['app', 'routes', 'database', 'resources', 'config', 'bootstrap', 'public'] as $top) {
+        $base = $dir . DS . $top;
+        if (!is_dir($base)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if (!$f->isFile()) {
+                continue;
+            }
+            if (!in_array(strtolower($f->getExtension()), ['php', 'js', 'css'], true)) {
+                continue;
+            }
+            $fh = @fopen($f->getPathname(), 'rb');
+            if (!$fh) {
+                continue;
+            }
+            $head = (string) fread($fh, 400);
+            fclose($fh);
+            if (preg_match('/Dahiinn P\d+\.S\d+ ID-\d{4} LOCKED/', $head) === 1) {
+                $found[] = $f->getPathname();
+            }
+        }
+    }
+    sort($found);
+    return $found;
+}
+
+/* Returns 0 when everything is fine, 1 when problems were found. */
+function dah_run_check(string $dir): int
+{
+    dah_head('Check: PHP syntax, route names, view references, duplicate paths');
+
+    if (!is_file($dir . DS . 'artisan')) {
+        dah_warn('No Laravel project found in ' . $dir . ' yet. Run the installer once (without --check) first.');
+        return 1;
+    }
+
+    $errors = 0;
+    $files = dah_collect_generated($dir);
+    dah_say('  Generated files found: ' . count($files));
+
+    $php = dah_q(PHP_BINARY);
+    $linted = 0;
+    $routeRefs = [];
+    $viewRefs = [];
+    $bladePairs = ['if' => 'endif', 'foreach' => 'endforeach', 'forelse' => 'endforelse', 'isset' => 'endisset'];
+
+    foreach ($files as $f) {
+        $rel = dah_rel($dir, $f);
+        $isBlade = substr($f, -10) === '.blade.php';
+        $isPhp = substr($f, -4) === '.php';
+        $src = (string) file_get_contents($f);
+
+        if ($isPhp && !$isBlade) {
+            [$c, $out] = dah_capture($php . ' -l ' . dah_q($f));
+            $linted++;
+            if ($c !== 0) {
+                $errors++;
+                dah_say('  [FAIL] syntax: ' . $rel);
+                dah_say('         ' . str_replace("\n", "\n         ", $out));
+            }
+        }
+
+        if ($isBlade) {
+            foreach ($bladePairs as $open => $close) {
+                $o = preg_match_all('/@' . $open . '\s*\(/', $src);
+                $cl = preg_match_all('/@' . $close . '\b/', $src);
+                if ($o !== $cl) {
+                    $errors++;
+                    dah_say('  [FAIL] blade: ' . $rel . ' has ' . $o . ' @' . $open . ' but ' . $cl . ' @' . $close);
+                }
+            }
+        }
+
+        if ($isPhp) {
+            if (preg_match_all('/\broute\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $routeRefs[$n] = $routeRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/\bview\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+            if (preg_match_all('/@(?:extends|include|includeIf)\(\s*[\'"]([A-Za-z0-9_.\-]+)[\'"]/', $src, $m)) {
+                foreach ($m[1] as $n) {
+                    $viewRefs[$n] = $viewRefs[$n] ?? $rel;
+                }
+            }
+        }
+    }
+    dah_ok('php -l run on ' . $linted . ' generated PHP files.');
+
+    /* Views referenced must exist */
+    $missingViews = 0;
+    foreach ($viewRefs as $name => $where) {
+        $file = $dir . DS . 'resources' . DS . 'views' . DS . str_replace('.', DS, $name) . '.blade.php';
+        if (!is_file($file)) {
+            $missingViews++;
+            $errors++;
+            dah_say('  [FAIL] view "' . $name . '" (used in ' . $where . ') does not exist.');
+        }
+    }
+    dah_ok(count($viewRefs) . ' view references checked, ' . $missingViews . ' missing.');
+
+    /* Routes */
+    [$c, $out] = dah_capture($php . ' artisan route:list --json', $dir);
+    $rows = null;
+    if ($c === 0) {
+        $start = strpos($out, '[');
+        $rows = json_decode($start === false ? $out : substr($out, $start), true);
+    }
+    if (!is_array($rows)) {
+        $errors++;
+        dah_say('  [FAIL] php artisan route:list did not work. Output:');
+        dah_say('         ' . str_replace("\n", "\n         ", substr($out, 0, 1500)));
+    } else {
+        $names = [];
+        $seen = [];
+        $dups = 0;
+        foreach ($rows as $r) {
+            if (!empty($r['name'])) {
+                $names[(string) $r['name']] = true;
+            }
+            foreach (explode('|', (string) ($r['method'] ?? '')) as $method) {
+                if ($method === 'HEAD' || $method === '') {
+                    continue;
+                }
+                $key = $method . ' /' . ltrim((string) ($r['uri'] ?? ''), '/');
+                if (isset($seen[$key])) {
+                    $dups++;
+                    $errors++;
+                    dah_say('  [FAIL] duplicate path: ' . $key);
+                }
+                $seen[$key] = true;
+            }
+        }
+        ksort($names);
+        dah_ok(count($rows) . ' routes registered, ' . count($names) . ' named, ' . $dups . ' duplicate paths.');
+        dah_say('  Route names:');
+        foreach (array_keys($names) as $n) {
+            dah_say('    ' . $n);
+        }
+        $missingRoutes = 0;
+        foreach ($routeRefs as $n => $where) {
+            if (!isset($names[$n])) {
+                $missingRoutes++;
+                $errors++;
+                dah_say('  [FAIL] route name "' . $n . '" (used in ' . $where . ') is not defined.');
+            }
+        }
+        dah_ok(count($routeRefs) . ' route-name references checked, ' . $missingRoutes . ' undefined.');
+    }
+
+    dah_say();
+    if ($errors === 0) {
+        dah_say('  CHECK RESULT: PASS (no problems found)');
+        return 0;
+    }
+    dah_say('  CHECK RESULT: FAIL (' . $errors . ' problem(s) above). Paste this screen to me.');
+    return 1;
+}
+
+/* ===================== END OF PART 1 of 6 - continue with part 2 ===================== */

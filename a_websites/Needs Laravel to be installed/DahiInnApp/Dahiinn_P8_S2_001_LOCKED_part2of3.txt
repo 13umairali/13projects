@@ -1,0 +1,243 @@
+/* ====================================================================== */
+/* PART 2 of 3 - pages, routes, catalogue (Dahiinn P8.S2) */
+/* ====================================================================== */
+
+function dah_files_views(): void
+{
+    dah_ok('0 pages written.');
+}
+
+function dah_files_patched(): void
+{
+    dah_put('resources/views/standards/board.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Scoreboard')
+
+@section('content')
+<h1>Scoreboard</h1>
+<p class="muted">Inspections and timed jobs for the days chosen. Averages are of the scores typed or ticked; nothing is calculated from other modules.</p>
+<form method="GET" action="{{ route('standards.board') }}" class="card" style="margin-bottom:14px">
+    <div class="grid">
+        <div><label for="from">From date</label><input id="from" type="date" name="from" value="{{ $from }}" required></div>
+        <div><label for="days">Days (up to 366)</label><input id="days" name="days" value="{{ $days }}" required></div>
+    </div>
+    <div class="savebar"><button class="btn" type="submit">Show</button>
+        <a class="btn" href="{{ route('standards.inspect') }}">Do an inspection</a>
+        <a class="btn" href="{{ route('reg.service_scores.index') }}">All inspections</a></div>
+</form>
+@if ($error)<div class="alert warn">{{ $error }}</div>@endif
+@if ($data)
+    <div class="card" style="margin-bottom:14px">Period {{ $from }} to {{ $data['to'] }}: <strong>{{ $data['runs'] }}</strong> inspection(s), average score <strong>{{ $data['average'] === null ? '-' : $data['average'] . '%' }}</strong>.</div>
+    <h2>Inspections by checklist</h2>
+    <div class="table-wrap">
+        <table class="list">
+            <thead><tr><th>Checklist</th><th>Inspections</th><th>Average</th><th></th><th>Lowest</th><th>Last</th></tr></thead>
+            <tbody>
+            @forelse ($data['checklists'] as $c)
+                <tr><td>{{ $c['name'] }}</td><td>{{ $c['runs'] }}</td><td>{{ $c['average'] === null ? '-' : $c['average'] . '%' }}</td>
+                    <td style="width:160px"><div style="background:var(--line);border-radius:6px;height:10px"><div style="width:{{ (int) ($c['average'] ?? 0) }}%;background:linear-gradient(90deg,var(--brand-2),var(--brand));height:10px;border-radius:6px"></div></div></td>
+                    <td>{{ $c['worst'] === null ? '-' : $c['worst'] . '%' }}</td><td>{{ $c['last'] === null ? '-' : $c['last'] . '%' }}</td></tr>
+            @empty
+                <tr><td colspan="6" class="muted">No checklists yet.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+    <h2 style="margin-top:18px">Timed jobs by standard</h2>
+    <div class="table-wrap">
+        <table class="list">
+            <thead><tr><th>Standard</th><th>Target (min)</th><th>Jobs</th><th>Met</th><th>Missed</th><th>Met %</th><th>Average (min)</th></tr></thead>
+            <tbody>
+            @forelse ($data['timers'] as $t)
+                <tr><td>{{ $t['name'] }}</td><td>{{ $t['target'] ?: '-' }}</td><td>{{ $t['count'] }}</td><td>{{ $t['met'] }}</td><td>{{ $t['missed'] }}</td>
+                    <td>{{ $t['met_percent'] === null ? '-' : $t['met_percent'] . '%' }}</td><td>{{ $t['average_minutes'] ?? '-' }}</td></tr>
+            @empty
+                <tr><td colspan="7" class="muted">No standards yet.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+@endif
+@endsection
+ST_EOF, 'Page: bars and warnings use the theme colours');
+
+    dah_put('resources/views/revenue/forecast.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Forecast')
+
+@section('content')
+<h1>Forecast</h1>
+<p class="muted">What is on the books: reservations that hold a room (tentative, confirmed, in-house) and group blocks. This is not a prediction of the bookings still to come. Revenue is the reservation total divided over its nights.</p>
+@include('revenue._form', ['action' => route('revenue.forecast'), 'types' => null, 'type' => '', 'from' => $from, 'days' => $days, 'max' => 120])
+@if ($error)<div class="alert warn">{{ $error }}</div>@endif
+@if ($data)
+    @php $cur = app(\App\Services\RecordService::class)->currency(); $s = $data['summary']; @endphp
+    <div class="card" style="margin-bottom:14px">
+        Whole period: occupancy <strong>{{ $s['occupancy'] }}%</strong>, ADR <strong>{{ \App\Support\Money::format($s['adr'], $cur) }}</strong>, RevPAR <strong>{{ \App\Support\Money::format($s['revpar'], $cur) }}</strong>, room revenue <strong>{{ \App\Support\Money::format($s['revenue'], $cur) }}</strong>.
+    </div>
+    <div class="table-wrap">
+        <table class="list">
+            <thead><tr><th>Date</th><th>Rooms</th><th>Sold</th><th>Free</th><th>Occupancy</th><th></th><th>ADR</th><th>RevPAR</th><th>Revenue</th></tr></thead>
+            <tbody>
+            @foreach ($data['rows'] as $r)
+                <tr><td>{{ $r['date'] }}</td><td>{{ $r['rooms'] }}</td><td>{{ $r['sold'] }}</td><td>{{ $r['available'] }}</td><td>{{ $r['occupancy'] }}%</td>
+                    <td style="width:160px"><div style="background:var(--line);border-radius:6px;height:10px"><div style="width:{{ min(100, $r['occupancy']) }}%;background:linear-gradient(90deg,var(--brand-2),var(--brand));height:10px;border-radius:6px"></div></div></td>
+                    <td>{{ \App\Support\Money::format($r['adr'], $cur) }}</td><td>{{ \App\Support\Money::format($r['revpar'], $cur) }}</td><td>{{ \App\Support\Money::format($r['revenue'], $cur) }}</td></tr>
+            @endforeach
+            </tbody>
+        </table>
+    </div>
+@endif
+@endsection
+ST_EOF, 'Page: bars and warnings use the theme colours');
+
+    dah_put('resources/views/chain/dashboard.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Chain Dashboard')
+
+@section('content')
+<h1>Chain Dashboard</h1>
+<p class="muted">Every property you may see, for one day. Rooms are the declared rooms of each property. Reservations that hold or held a room are counted (confirmed, in house, checked out).</p>
+<form method="GET" action="{{ route('chain.dashboard') }}" class="card" style="margin-bottom:14px">
+    <label for="day">Day</label><input id="day" type="date" name="day" value="{{ $day }}" required>
+    <div class="savebar"><button class="btn" type="submit">Show</button> <a class="btn" href="{{ route('chain.compare') }}">Compare properties</a></div>
+</form>
+@if ($error)<div class="alert warn">{{ $error }}</div>@endif
+@if ($data)
+    @php $t = $data['total']; @endphp
+    <div class="card" style="margin-bottom:14px">Whole chain on {{ $day }}: occupancy <strong>{{ $t['occupancy'] }}%</strong>, in house <strong>{{ $t['inhouse'] }}</strong>, arrivals <strong>{{ $t['arrivals'] }}</strong>, departures <strong>{{ $t['departures'] }}</strong>, room revenue <strong>{{ \App\Support\Money::format($t['revenue'], $cur) }}</strong>, all charges <strong>{{ \App\Support\Money::format($t['charges'], $cur) }}</strong>.</div>
+    <div class="grid">
+    @forelse ($data['rows'] as $p)
+        <div class="card">
+            <h3>{{ $p['name'] }} <span class="muted">{{ $p['code'] }}</span></h3>
+            <div style="background:var(--line);border-radius:6px;height:10px;margin:6px 0"><div style="width:{{ min(100, $p['occupancy']) }}%;background:linear-gradient(90deg,var(--brand-2),var(--brand));height:10px;border-radius:6px"></div></div>
+            <div>Occupancy <strong>{{ $p['occupancy'] }}%</strong> ({{ $p['sold'] }} of {{ $p['rooms'] }} rooms)</div>
+            <div>In house {{ $p['inhouse'] }} &middot; Arrivals {{ $p['arrivals'] }} &middot; Departures {{ $p['departures'] }}</div>
+            <div>Room revenue {{ \App\Support\Money::format($p['revenue'], $cur) }}</div>
+            <div>All charges {{ \App\Support\Money::format($p['charges'], $cur) }}</div>
+        </div>
+    @empty
+        <p class="muted">No properties.</p>
+    @endforelse
+    </div>
+@endif
+@endsection
+ST_EOF, 'Page: bars and warnings use the theme colours');
+
+    dah_put('resources/views/transport/board.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Transport day board')
+
+@section('content')
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('reg.trips.index') }}">Trips</a></div>
+        <h1>Transport day board {{ $date }}</h1>
+    </div>
+</div>
+<form method="GET" action="{{ route('transport.board') }}" style="margin-bottom:12px">
+    <input type="date" name="date" value="{{ $date }}" aria-label="Day">
+    <button class="btn" type="submit">Show</button>
+</form>
+@foreach ($warnings as $w)<p style="color:var(--warn)">{{ $w }}</p>@endforeach
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Time</th><th>Trip</th><th>Passenger</th><th>From - To</th><th>Vehicle</th><th>Driver</th><th>Status</th></tr></thead>
+        <tbody>
+        @forelse ($trips as $t)
+            @php
+                $v = !empty($t->data['vehicle']) ? \App\Models\Record::query()->where('register', 'vehicles')->find($t->data['vehicle']) : null;
+                $d = !empty($t->data['driver']) ? \App\Models\Record::query()->where('register', 'drivers')->find($t->data['driver']) : null;
+            @endphp
+            <tr><td>{{ $t->data['time'] ?? '' }}</td>
+                <td><a href="{{ route('records.show', ['register' => 'trips', 'id' => $t->id]) }}">{{ $t->data['number'] ?? '' }}</a></td>
+                <td>{{ $t->data['passenger'] ?? '' }} ({{ $t->data['pax'] ?? '' }})</td>
+                <td>{{ $t->data['pickup'] ?? '' }} - {{ $t->data['dropoff'] ?? '' }}</td>
+                <td>{{ $v ? ($v->data['plate'] ?? '') : '-' }}</td><td>{{ $d ? ($d->data['name'] ?? '') : '-' }}</td>
+                <td>{{ $t->data['status'] ?? '' }}</td></tr>
+        @empty
+            <tr><td colspan="7" class="muted">No trips on this day.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+<p class="muted">Trips of the day by time. Warnings above are papers (insurance, fitness, licence) that end within 30 days.</p>
+@endsection
+ST_EOF, 'Page: bars and warnings use the theme colours');
+
+    dah_put('resources/views/transport/_driver.blade.php', <<<'ST_EOF'
+@php
+    $svc = app(\App\Services\TransportService::class);
+    $trips = $svc->tripsOf($rec, 'driver');
+    $today = app(\App\Services\FrontDeskService::class)->today(auth()->user());
+    $expired = (string) ($rec->data['license_expiry'] ?? '') < $today;
+@endphp
+<div class="card" style="margin-top:14px">
+    <h3>Coming trips ({{ count($trips) }})</h3>
+    @if ($expired)<p style="color:var(--warn)">The licence ended on {{ $rec->data['license_expiry'] ?? '' }}. Renew it before the driver goes on a trip.</p>@endif
+    @forelse ($trips as $t)
+        <div><a href="{{ route('records.show', ['register' => 'trips', 'id' => $t->id]) }}">{{ $t->data['number'] ?? '' }}</a> - {{ $t->data['date'] ?? '' }} {{ $t->data['time'] ?? '' }} - {{ $t->data['passenger'] ?? '' }} ({{ $t->data['status'] ?? '' }})</div>
+    @empty
+        <p class="muted">No trip planned.</p>
+    @endforelse
+</div>
+ST_EOF, 'Page: bars and warnings use the theme colours');
+
+    dah_put('resources/views/transport/_vehicle.blade.php', <<<'ST_EOF'
+@php
+    $svc = app(\App\Services\TransportService::class);
+    $trips = $svc->tripsOf($rec, 'vehicle');
+    $today = app(\App\Services\FrontDeskService::class)->today(auth()->user());
+    $warn = [];
+    foreach (['insurance_expiry' => 'Insurance', 'fitness_expiry' => 'Fitness certificate'] as $f => $label) {
+        $d = (string) ($rec->data[$f] ?? '');
+        if ($d !== '' && $d < $today) { $warn[] = $label . ' ended on ' . $d; }
+    }
+@endphp
+<div class="card" style="margin-top:14px">
+    <h3>Coming trips ({{ count($trips) }})</h3>
+    @foreach ($warn as $w)<p style="color:var(--warn)">{{ $w }}</p>@endforeach
+    @forelse ($trips as $t)
+        <div><a href="{{ route('records.show', ['register' => 'trips', 'id' => $t->id]) }}">{{ $t->data['number'] ?? '' }}</a> - {{ $t->data['date'] ?? '' }} {{ $t->data['time'] ?? '' }} - {{ $t->data['passenger'] ?? '' }} ({{ $t->data['status'] ?? '' }})</div>
+    @empty
+        <p class="muted">No trip planned.</p>
+    @endforelse
+</div>
+ST_EOF, 'Page: bars and warnings use the theme colours');
+
+    dah_put('resources/views/maintenance/_order.blade.php', <<<'ST_EOF'
+@php
+    $st = $rec->data['status'] ?? 'open';
+    $cur = app(\App\Services\RecordService::class)->currency();
+    $label = str_replace('_', ' ', $st);
+@endphp
+<div class="card" style="margin-top:14px">
+    <h3>This work order is {{ $label }}</h3>
+    @if (($rec->data['warranty'] ?? '') === 'yes')<p style="color:var(--warn)">The asset was under warranty when this was reported: ask the vendor before paying for the repair.</p>@endif
+    @if (!empty($rec->data['blocked']))<p>The room is out of order for this work.</p>@endif
+    @if ($st === 'on_hold' && !empty($rec->data['hold_reason']))<p>On hold: {{ $rec->data['hold_reason'] }}</p>@endif
+    @if ($st === 'completed')<p>Done on {{ $rec->data['completed_on'] ?? '' }}: {{ $rec->data['resolution'] ?? '' }} - cost {{ \App\Support\Money::format((int) ($rec->data['cost'] ?? 0), $cur) }}</p>@endif
+    @if ($st === 'cancelled')<p>{{ $rec->data['resolution'] ?? '' }}</p>@endif
+    @if (in_array($st, ['open', 'on_hold'], true) && ($can['edit'] ?? false))
+        <form method="POST" action="{{ route('maintenance.order.do', ['id' => $rec->id, 'do' => 'start']) }}" class="inline">@csrf<button class="btn btn-primary" type="submit">{{ $st === 'open' ? 'Start the work' : 'Resume the work' }}</button></form>
+        <form method="POST" action="{{ route('maintenance.order.do', ['id' => $rec->id, 'do' => 'cancel']) }}" class="inline">@csrf<input type="text" name="note" placeholder="Reason (needed)" size="24" maxlength="500"><button class="btn btn-danger" type="submit">Cancel</button></form>
+    @endif
+    @if ($st === 'in_progress' && ($can['edit'] ?? false))
+        <form method="POST" action="{{ route('maintenance.order.do', ['id' => $rec->id, 'do' => 'complete']) }}" class="inline">@csrf
+            <input type="text" name="note" placeholder="What was done (needed)" size="30" maxlength="500">
+            <input type="text" name="cost" placeholder="Cost, like 25.00" size="12">
+            <button class="btn btn-primary" type="submit">Complete the work</button></form>
+        <form method="POST" action="{{ route('maintenance.order.do', ['id' => $rec->id, 'do' => 'hold']) }}" class="inline">@csrf<input type="text" name="note" placeholder="Why on hold (needed)" size="24" maxlength="500"><button class="btn" type="submit">Put on hold</button></form>
+    @endif
+    <p class="muted">Starting a work order with "take the room out of order" ticked blocks the room (not while a guest is in it). Completing it brings the room back as dirty. Only a work order that is open or on hold can be edited.</p>
+</div>
+ST_EOF, 'Page: bars and warnings use the theme colours');
+
+    dah_ok('7 files updated (copies of the old ones are kept).');
+}
+
+/* ===================== END OF PART 2 of 3 - continue with part 3 ===================== */

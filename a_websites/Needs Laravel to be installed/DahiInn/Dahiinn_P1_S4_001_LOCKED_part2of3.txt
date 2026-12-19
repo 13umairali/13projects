@@ -1,0 +1,1030 @@
+/* ====================================================================== */
+/* PART 2 of 3 - pages and browser files (Dahiinn P1.S4)                    */
+/* ====================================================================== */
+
+function dah_files_views(): void
+{
+    dah_put('resources/views/engine/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', $reg['label'])
+
+@section('content')
+@php
+    $q = array_filter(['q' => $f['q'], 'trash' => $f['trash'] ?: null, 'sort' => $f['sort'], 'dir' => $f['dir']], fn ($v) => $v !== null && $v !== '');
+    $key = $reg['key'];
+    $arrow = fn ($n) => $f['sort'] === $n ? ($f['dir'] === 'asc' ? ' ▲' : ' ▼') : '';
+    $sortUrl = fn ($n) => request()->fullUrlWithQuery(['sort' => $n, 'dir' => ($f['sort'] === $n && $f['dir'] === 'asc') ? 'desc' : 'asc', 'page' => null]);
+@endphp
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('module.show', ['module' => $reg['module']]) }}">{{ \App\Support\T::module($reg['module']) }}</a></div>
+        <h1>{{ $reg['label'] }}@if ($f['trash']) <span class="badge badge-removed">Trash</span>@endif</h1>
+    </div>
+    <div class="inline">
+        @if ($can['add'] && !$f['trash'])<a class="btn btn-primary" href="{{ route('records.create', ['register' => $key]) }}">+ Add {{ $reg['singular'] }}</a>@endif
+        @if ($can['import'])<a class="btn" href="{{ route('records.import', ['register' => $key]) }}">Import</a>@endif
+        @if ($can['print'])
+            <a class="btn" href="{{ route('records.print', ['register' => $key] + $q) }}" target="_blank" rel="noopener" data-selected-link>Print</a>
+            <a class="btn" href="{{ route('records.pdf', ['register' => $key] + $q) }}" data-selected-link>PDF</a>
+        @endif
+        @if ($can['export'])
+            <a class="btn" href="{{ route('records.export', ['register' => $key, 'format' => 'xlsx'] + $q) }}" data-selected-link>Excel</a>
+            <a class="btn" href="{{ route('records.export', ['register' => $key, 'format' => 'csv'] + $q) }}" data-selected-link>CSV</a>
+        @endif
+    </div>
+</div>
+
+<form method="GET" action="{{ \App\Support\Registers::url($key) }}" class="toolbar">
+    <div class="grow">
+        <label for="q">Search</label>
+        <input type="search" id="q" name="q" value="{{ $f['q'] }}" placeholder="Type any word from any column" autocomplete="off">
+    </div>
+    <div>
+        <label for="per">Rows per page</label>
+        <select id="per" name="per">@foreach ([25, 50, 100] as $n)<option value="{{ $n }}" @selected($f['per'] === $n)>{{ $n }}</option>@endforeach</select>
+    </div>
+    @if ($can['delete'])
+        <div><label class="check"><input type="checkbox" name="trash" value="1" @checked($f['trash'])> Show trash</label></div>
+    @endif
+    <div><button class="btn" type="submit">Search</button></div>
+</form>
+
+<form method="POST" action="{{ route('records.bulk', ['register' => $key]) }}" id="bulk-form" data-total="{{ $page->total() }}" data-confirm="{{ $needsApproval ? 'Send delete requests for the ticked rows to an approver?' : 'Delete the ticked rows? They can be restored from the trash view.' }}">
+    @csrf
+    <input type="hidden" name="q" value="{{ $f['q'] }}">
+    @if ($can['delete'] && !$f['trash'])
+        <div class="bulkbar" hidden data-bulkbar>
+            <span data-bulk-count>0</span> ticked.
+            <span data-all-wrap hidden>
+                <label class="check"><input type="checkbox" name="all_matching" value="1" data-all-matching> Select all {{ $page->total() }} rows that match the search</label>
+            </span>
+            <button class="btn btn-danger btn-sm" type="submit">{{ $needsApproval ? 'Request delete' : 'Delete ticked' }}</button>
+        </div>
+    @endif
+    <div class="table-wrap">
+        <table class="list">
+            <thead>
+            <tr>
+                @if ($can['delete'] && !$f['trash'])<th style="width:34px"><input type="checkbox" data-select-all aria-label="Select all rows on this page"></th>@endif
+                @foreach ($cols as $c)
+                    <th>@if ($c['sensitive'] || in_array($c['type'], ['file', 'textarea'], true)){{ $c['label'] }}@else<a href="{{ $sortUrl($c['name']) }}">{{ $c['label'] }}{{ $arrow($c['name']) }}</a>@endif</th>
+                @endforeach
+                <th class="right">Actions</th>
+            </tr>
+            </thead>
+            <tbody>
+            @forelse ($rows as $row)
+                <tr>
+                    @if ($can['delete'] && !$f['trash'])<td><input type="checkbox" name="ids[]" value="{{ $row['rec']->id }}" data-row aria-label="Select this row"></td>@endif
+                    @foreach ($cols as $c)
+                        <td @class(['sens' => $c['sensitive']])>@if ($loop->first)<a href="{{ route('records.show', ['register' => $key, 'id' => $row['rec']->id]) }}">{{ $row['v'][$c['name']] ?: '-' }}</a>@else{{ $row['v'][$c['name']] }}@endif</td>
+                    @endforeach
+                    <td class="right nowrap">
+                        @if ($f['trash'])
+                            <button class="btn btn-sm" type="submit" form="act-{{ $row['rec']->id }}">Restore</button>
+                        @else
+                            @if ($can['edit'])<a class="btn btn-sm" href="{{ route('records.edit', ['register' => $key, 'id' => $row['rec']->id]) }}">Edit</a>@endif
+                            @if ($can['delete'])<button class="btn btn-sm btn-danger" type="submit" form="act-{{ $row['rec']->id }}" data-confirm="{{ $needsApproval ? 'Send a delete request to an approver?' : 'Delete this row? It can be restored from the trash view.' }}">{{ $needsApproval ? 'Request delete' : 'Delete' }}</button>@endif
+                        @endif
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="{{ count($cols) + 2 }}" class="muted">{{ $f['trash'] ? 'The trash is empty.' : 'Nothing here yet.' }}</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+</form>
+@foreach ($rows as $row)
+    @if ($f['trash'])
+        <form id="act-{{ $row['rec']->id }}" method="POST" action="{{ route('records.restore', ['register' => $key, 'id' => $row['rec']->id]) }}">@csrf</form>
+    @else
+        <form id="act-{{ $row['rec']->id }}" method="POST" action="{{ route('records.destroy', ['register' => $key, 'id' => $row['rec']->id]) }}">@csrf @method('DELETE')</form>
+    @endif
+@endforeach
+
+<p class="muted small">{{ $page->total() }} {{ \Illuminate\Support\Str::plural($reg['singular'], $page->total()) }}. @if ($reg['has_sensitive'])Sensitive columns are masked unless your role may see them; every time one is shown it is written to the sensitive-access log.@endif</p>
+{{ $page->links('pagination::bootstrap-4') }}
+@endsection
+ST_EOF, 'Page: register list');
+
+    dah_put('resources/views/engine/_field.blade.php', <<<'ST_EOF'
+@php
+    $n = $f['name'];
+    $v = old($n, $value);
+    $req = $f['required'] && !($f['sensitive'] && $isEdit);
+@endphp
+<div class="field {{ in_array($f['type'], ['textarea']) ? 'span-3' : '' }}">
+    @if ($f['type'] === 'checkbox')
+        <label class="check"><input type="hidden" name="{{ $n }}" value="0"><input type="checkbox" name="{{ $n }}" value="1" @checked($v)> {{ $f['label'] }}</label>
+    @else
+        <label for="f_{{ $n }}">{{ $f['label'] }}@if ($f['required'])<span class="muted"> *</span>@endif @if ($f['sensitive'])<span class="badge">sensitive</span>@endif</label>
+        @switch($f['type'])
+            @case('textarea')
+                <textarea id="f_{{ $n }}" name="{{ $n }}" rows="4" maxlength="5000" @required($req)>{{ $v }}</textarea>
+                @break
+            @case('select')
+                <select id="f_{{ $n }}" name="{{ $n }}" @required($req)>
+                    <option value="">-</option>
+                    @foreach ($f['options'] as $val => $lab)<option value="{{ $val }}" @selected((string) $v === (string) $val)>{{ $lab }}</option>@endforeach
+                </select>
+                @break
+            @case('country')
+                <select id="f_{{ $n }}" name="{{ $n }}" @required($req)>
+                    <option value="">-</option>
+                    @foreach (\Illuminate\Support\Facades\DB::table('countries')->orderBy('name')->get(['code', 'name']) as $c)<option value="{{ $c->code }}" @selected($v === $c->code)>{{ $c->name }}</option>@endforeach
+                </select>
+                @break
+            @case('language')
+                <select id="f_{{ $n }}" name="{{ $n }}" @required($req)>
+                    <option value="">-</option>
+                    @foreach (\Illuminate\Support\Facades\DB::table('languages')->orderBy('sort_order')->orderBy('name')->get(['code', 'name']) as $l)<option value="{{ $l->code }}" @selected($v === $l->code)>{{ $l->name }}</option>@endforeach
+                </select>
+                @break
+            @case('timezone')
+                <select id="f_{{ $n }}" name="{{ $n }}" @required($req)>
+                    <option value="">-</option>
+                    @foreach (\DateTimeZone::listIdentifiers() as $z)<option value="{{ $z }}" @selected($v === $z)>{{ $z }}</option>@endforeach
+                </select>
+                @break
+            @case('file')
+                <input id="f_{{ $n }}" type="file" name="{{ $n }}" @required($req)>
+                <div class="hint">Largest file: 5 MB.</div>
+                @break
+            @default
+                @php
+                    $type = match ($f['type']) {
+                        'number', 'percent' => 'number', 'date' => 'date', 'time' => 'time', 'datetime' => 'datetime-local',
+                        'phone' => 'tel', 'email' => 'email', default => 'text',
+                    };
+                    $extra = match ($f['type']) {
+                        'number' => 'step="any"', 'percent' => 'step="any" min="0" max="100"', 'money' => 'inputmode="decimal"',
+                        'currency' => 'maxlength="3" style="text-transform:uppercase"', default => '',
+                    };
+                @endphp
+                <input id="f_{{ $n }}" type="{{ $type }}" name="{{ $n }}" value="{{ $v }}" {!! $extra !!} @required($req) @if ($f['sensitive']) autocomplete="off" @endif @if ($f['sensitive'] && $isEdit && !$canReveal) placeholder="{{ $masked[$n] ?? '' }} (leave blank to keep)" @endif>
+        @endswitch
+        @if ($f['type'] === 'money')<div class="hint">Amount in {{ $currency }}, for example 1250.50</div>@endif
+        @if ($f['sensitive'] && $isEdit && $canReveal)<div class="hint">Showing this value was written to the sensitive-access log.</div>@endif
+    @endif
+</div>
+ST_EOF, 'Partial: one form field');
+
+    dah_put('resources/views/engine/form.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', ($rec ? 'Edit ' : 'Add ') . $reg['singular'])
+
+@section('content')
+@php $key = $reg['key']; $isEdit = $rec !== null; $masked = $masked ?? []; @endphp
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ \App\Support\Registers::url($key) }}">{{ $reg['label'] }}</a></div>
+        <h1>{{ $isEdit ? 'Edit ' . $reg['singular'] : 'Add ' . $reg['singular'] }}</h1>
+    </div>
+</div>
+<form method="POST" enctype="multipart/form-data" class="card"
+      action="{{ $isEdit ? route('records.update', ['register' => $key, 'id' => $rec->id]) : route('records.store', ['register' => $key]) }}"
+      @if ($reg['offline'] && !$isEdit) data-offline-form data-register="{{ $key }}" data-op="record.create" data-return="{{ \App\Support\Registers::url($key) }}" @endif>
+    @csrf
+    @if ($isEdit) @method('PUT') @endif
+    <div class="form-grid">
+        @foreach ($reg['parsed'] as $f)
+            @include('engine._field', ['f' => $f, 'value' => $values[$f['name']] ?? null, 'currency' => $currency, 'masked' => $masked, 'canReveal' => $canReveal, 'isEdit' => $isEdit])
+        @endforeach
+    </div>
+    <div class="savebar">
+        <button class="btn btn-primary" type="submit">Save</button>
+        <a class="btn btn-ghost" href="{{ \App\Support\Registers::url($key) }}">Cancel</a>
+    </div>
+</form>
+@endsection
+ST_EOF, 'Page: register form');
+
+    dah_put('resources/views/engine/show.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', $rec->title ?: $reg['label'])
+
+@section('content')
+@php $key = $reg['key']; @endphp
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ \App\Support\Registers::url($key) }}">{{ $reg['label'] }}</a></div>
+        <h1>{{ $rec->title ?: '-' }}</h1>
+    </div>
+    <div class="inline">
+        @if ($can['edit'])<a class="btn btn-primary" href="{{ route('records.edit', ['register' => $key, 'id' => $rec->id]) }}">Edit</a>@endif
+    </div>
+</div>
+<div class="card">
+    <dl class="facts">
+        @foreach ($reg['parsed'] as $f)
+            <dt>{{ $f['label'] }}</dt>
+            <dd>
+                @if ($f['type'] === 'file')
+                    @if (!empty($rec->data['_files'][$f['name']]))<a href="{{ route('records.file', ['register' => $key, 'id' => $rec->id, 'field' => $f['name']]) }}">{{ $values[$f['name']] }}</a>@else - @endif
+                @else
+                    {!! nl2br(e($values[$f['name']] ?? '')) ?: '-' !!}
+                @endif
+            </dd>
+        @endforeach
+    </dl>
+</div>
+@endsection
+ST_EOF, 'Page: one record');
+
+    dah_put('resources/views/engine/import.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Import ' . $reg['label'])
+
+@section('content')
+@php $key = $reg['key']; @endphp
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ \App\Support\Registers::url($key) }}">{{ $reg['label'] }}</a></div>
+        <h1>Import {{ strtolower($reg['label']) }}</h1>
+    </div>
+</div>
+<div class="card">
+    <ol>
+        <li><a class="btn btn-sm" href="{{ route('records.import.template', ['register' => $key]) }}">Download the template</a> (a CSV file with the right column headings; it opens in Excel).</li>
+        <li>Fill one row per {{ $reg['singular'] }}. At most {{ \App\Services\RecordService::MAX_IMPORT_ROWS }} rows and 5 MB per file.</li>
+        <li>Upload it below. Every row is checked like the normal form: good rows are saved, bad rows are listed with the reason, and nothing is lost.</li>
+    </ol>
+    <form method="POST" action="{{ route('records.import.store', ['register' => $key]) }}" enctype="multipart/form-data" class="toolbar">
+        @csrf
+        <div class="grow"><label for="file">CSV or Excel file</label><input type="file" id="file" name="file" accept=".csv,.txt,.xlsx,.xls" required></div>
+        <div><button class="btn btn-primary" type="submit">Import</button></div>
+    </form>
+</div>
+@if ($result)
+    <div class="card">
+        <h2>Result</h2>
+        <p><strong>{{ $result['created'] }}</strong> of {{ $result['total'] }} rows were saved. <strong>{{ count($result['errors']) }}</strong> rows were not saved.</p>
+        @if ($result['errors'])
+            <div class="table-wrap"><table class="list"><thead><tr><th>Line in the file</th><th>Why it was not saved</th></tr></thead><tbody>
+            @foreach (array_slice($result['errors'], 0, 200) as $e)<tr><td>{{ $e['line'] }}</td><td>{{ $e['message'] }}</td></tr>@endforeach
+            </tbody></table></div>
+            @if (count($result['errors']) > 200)<p class="muted">Only the first 200 problems are shown.</p>@endif
+            <p class="muted">Correct those rows in your file and upload only them again.</p>
+        @endif
+    </div>
+@endif
+@endsection
+ST_EOF, 'Page: import');
+
+    dah_put('resources/views/engine/print.blade.php', <<<'ST_EOF'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ $title }} - {{ $header['name'] }}</title>
+<style>
+body { font-family: DejaVu Sans, Arial, Helvetica, sans-serif; font-size: 11px; color: #111; margin: 18px; }
+.hd { width: 100%; border-bottom: 2px solid #222; margin-bottom: 10px; }
+.hd td { vertical-align: middle; padding: 0 0 8px; }
+.mono { display: inline-block; width: 46px; height: 46px; line-height: 46px; text-align: center; border-radius: 23px; background: #2a72a1; color: #fff; font-weight: bold; font-size: 16px; }
+.hn { font-size: 17px; font-weight: bold; }
+.meta { text-align: right; color: #444; }
+h1 { font-size: 14px; margin: 6px 0 8px; }
+table.rows { width: 100%; border-collapse: collapse; }
+table.rows th, table.rows td { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; }
+table.rows th { background: #e9eef3; }
+.note { background: #fff3dc; border: 1px solid #e0c080; padding: 6px 10px; margin-bottom: 8px; }
+.foot { margin-top: 10px; color: #555; }
+@media print { .noprint { display: none; } body { margin: 8mm; } }
+</style>
+</head>
+<body>
+@if (!empty($notice))<div class="note noprint">{{ $notice }}</div>@endif
+@if (empty($pdf))<p class="noprint"><button onclick="window.print()">Print</button> <button onclick="window.close()">Close</button></p>@endif
+<table class="hd"><tr>
+    <td style="width:56px">@if (!empty($header['logo']))<img src="{{ asset('storage/' . $header['logo']) }}" alt="" style="height:46px">@else<span class="mono">{{ $header['monogram'] }}</span>@endif</td>
+    <td><div class="hn">{{ $header['name'] }}</div><div>{{ $header['property'] }}@if ($header['address'] !== '') - {{ $header['address'] }}@endif</div></td>
+    <td class="meta">Issued<br><strong>{{ $header['issued'] }}</strong></td>
+</tr></table>
+<h1>{{ $title }}@if (!empty($filters)) <span style="font-weight:normal">(search: {{ $filters }})</span>@endif</h1>
+<table class="rows">
+    <thead><tr>@foreach ($columns as $c)<th>{{ $c }}</th>@endforeach</tr></thead>
+    <tbody>
+    @forelse ($rows as $r)
+        <tr>@foreach ($r as $cell)<td>{{ $cell }}</td>@endforeach</tr>
+    @empty
+        <tr><td colspan="{{ count($columns) }}">Nothing to show.</td></tr>
+    @endforelse
+    </tbody>
+</table>
+<div class="foot">{{ count($rows) }} rows. Printed from Dahiinn by {{ auth()->user()?->name }}.</div>
+@if (!empty($autoprint) && empty($pdf))<script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });</script>@endif
+</body>
+</html>
+ST_EOF, 'Page: print / PDF layout with hotel header');
+
+    dah_put('resources/views/activity/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Activity Log')
+
+@section('content')
+@php $keep = array_filter($f, fn ($v) => $v !== ''); @endphp
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('module.show', ['module' => 'activity']) }}">{{ \App\Support\T::module('activity') }}</a></div>
+        <h1>Activity Log</h1>
+    </div>
+    <div class="inline">
+        @if ($can['print'])<a class="btn" href="{{ route('activity.print', $keep) }}" target="_blank" rel="noopener">Print</a>@endif
+        @if ($can['export'])<a class="btn" href="{{ route('activity.export', $keep) }}">CSV</a>@endif
+        @if ($can['verify'])
+            <form method="POST" action="{{ route('activity.verify') }}" class="inline">@csrf<button class="btn" type="submit">Verify the log is intact</button></form>
+        @endif
+    </div>
+</div>
+<p class="muted">Every change is written here by the system and cannot be edited or deleted. Times are in your time zone. Values of sensitive fields are never written to this log.</p>
+<form method="GET" action="{{ route('activity.index') }}" class="toolbar">
+    <div class="grow"><label for="q">Action or subject</label><input type="search" id="q" name="q" value="{{ $f['q'] }}" placeholder="for example record.deleted"></div>
+    <div><label for="user">Person</label><input type="text" id="user" name="user" value="{{ $f['user'] }}"></div>
+    <div><label for="from">From</label><input type="text" id="from" name="from" value="{{ $f['from'] }}" placeholder="YYYY-MM-DD" maxlength="10"></div>
+    <div><label for="to">To</label><input type="text" id="to" name="to" value="{{ $f['to'] }}" placeholder="YYYY-MM-DD" maxlength="10"></div>
+    <div><button class="btn" type="submit">Filter</button></div>
+</form>
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Time</th><th>Person</th><th>Action</th><th>Subject</th><th>Details</th></tr></thead>
+        <tbody>
+        @forelse ($rows as $r)
+            <tr>
+                <td class="nowrap">{{ $fmt->dateTime($r->created_at, auth()->user()) }}</td>
+                <td>{{ $r->user_name ?? '-' }}@if ($r->user_code)<div class="muted">{{ $r->user_code }}</div>@endif</td>
+                <td><code>{{ $r->action }}</code></td>
+                <td>{{ $r->subject_type }}@if ($r->subject_id)<div class="muted small">{{ $r->subject_id }}</div>@endif</td>
+                <td class="small">{{ \Illuminate\Support\Str::limit($r->details === 'null' ? '' : (string) $r->details, 160) }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="5" class="muted">No activity matches.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+{{ $rows->links('pagination::bootstrap-4') }}
+@endsection
+ST_EOF, 'Page: Activity Log');
+
+    dah_put('resources/views/approvals/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Approvals')
+
+@section('content')
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('module.show', ['module' => 'activity']) }}">{{ \App\Support\T::module('activity') }}</a></div>
+        <h1>Approvals</h1>
+    </div>
+</div>
+<div class="tabs">
+    <a class="tab {{ $tab === 'pending' ? 'active' : '' }}" href="{{ route('approvals.index', ['tab' => 'pending']) }}">Waiting ({{ $counts['pending'] }})</a>
+    <a class="tab {{ $tab === 'mine' ? 'active' : '' }}" href="{{ route('approvals.index', ['tab' => 'mine']) }}">My requests</a>
+    <a class="tab {{ $tab === 'decided' ? 'active' : '' }}" href="{{ route('approvals.index', ['tab' => 'decided']) }}">Decided</a>
+</div>
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Request</th><th>Asked by</th><th>When</th><th>Status</th><th class="right">Decision</th></tr></thead>
+        <tbody>
+        @forelse ($rows as $r)
+            <tr>
+                <td>{{ $r->title }}<div class="muted small">{{ $r->kind }}</div></td>
+                <td>{{ $names[$r->requested_by] ?? '-' }}</td>
+                <td class="nowrap">{{ $fmt->dateTime($r->created_at, auth()->user()) }}</td>
+                <td><span class="badge badge-{{ $r->status === 'approved' ? 'active' : ($r->status === 'rejected' ? 'blocked' : 'pending') }}">{{ $r->status }}</span>
+                    @if ($r->decided_by)<div class="muted small">by {{ $names[$r->decided_by] ?? '-' }}@if ($r->decision_note): {{ $r->decision_note }}@endif</div>@endif</td>
+                <td class="right">
+                    @if ($r->status === 'pending' && $canDecide && (string) $r->requested_by !== $me)
+                        <form method="POST" action="{{ route('approvals.decide', ['id' => $r->id]) }}" class="inline">
+                            @csrf
+                            <input type="text" name="note" placeholder="Note (optional)" maxlength="250" aria-label="Note">
+                            <button class="btn btn-sm btn-primary" type="submit" name="decision" value="approve">Approve</button>
+                            <button class="btn btn-sm btn-danger" type="submit" name="decision" value="reject">Reject</button>
+                        </form>
+                    @elseif ($r->status === 'pending' && (string) $r->requested_by === $me)
+                        <span class="muted">Waiting for another person</span>
+                    @endif
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="5" class="muted">Nothing here.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+{{ $rows->links('pagination::bootstrap-4') }}
+@endsection
+ST_EOF, 'Page: Approvals');
+
+    dah_put('resources/views/notifications/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Notifications')
+
+@section('content')
+<div class="head">
+    <h1>Notifications</h1>
+    <form method="POST" action="{{ route('notifications.read_all') }}" class="inline">@csrf<button class="btn" type="submit">Mark all as read</button></form>
+</div>
+<div class="table-wrap">
+    <table class="list">
+        <tbody>
+        @forelse ($rows as $n)
+            <tr @class(['unread' => $n->read_at === null])>
+                <td style="width:90px"><span class="badge badge-{{ $n->level === 'action' ? 'pending' : ($n->level === 'warn' ? 'blocked' : 'active') }}">{{ $n->level }}</span></td>
+                <td>
+                    <form method="POST" action="{{ route('notifications.read', ['id' => $n->id]) }}">@csrf<button class="linkbtn" type="submit"><strong>{{ $n->title }}</strong></button></form>
+                    @if ($n->body)<div class="muted">{{ $n->body }}</div>@endif
+                </td>
+                <td class="nowrap muted">{{ $fmt->dateTime($n->created_at, auth()->user(), false) }}</td>
+            </tr>
+        @empty
+            <tr><td class="muted">You have no notifications.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+{{ $rows->links('pagination::bootstrap-4') }}
+@endsection
+ST_EOF, 'Page: Notifications');
+
+    dah_put('resources/views/templates/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Document Templates')
+
+@section('content')
+@php $perm = app(\App\Services\PermissionService::class); $u = auth()->user(); @endphp
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('module.show', ['module' => 'activity']) }}">{{ \App\Support\T::module('activity') }}</a></div>
+        <h1>Document Templates</h1>
+    </div>
+    @if ($perm->can($u, 'templates', 'add'))<a class="btn btn-primary" href="{{ route('templates.create') }}">+ Add template</a>@endif
+</div>
+<p class="muted">Letters for guests and staff. Write the merge fields in double curly brackets: <code>&#123;&#123; guest_name &#125;&#125;</code>. Every printed letter carries the hotel name, logo or monogram, property address and the date issued.</p>
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Name</th><th>Key</th><th>Subject</th><th class="right">Actions</th></tr></thead>
+        <tbody>
+        @forelse ($rows as $t)
+            <tr>
+                <td>{{ $t->name }}</td><td><code>{{ $t->tkey }}</code></td><td>{{ $t->subject }}</td>
+                <td class="right nowrap">
+                    <a class="btn btn-sm" href="{{ route('templates.preview', ['id' => $t->id]) }}" target="_blank" rel="noopener">Preview / print</a>
+                    @if ($perm->can($u, 'templates', 'edit'))<a class="btn btn-sm" href="{{ route('templates.edit', ['id' => $t->id]) }}">Edit</a>@endif
+                    @if ($perm->can($u, 'templates', 'delete'))
+                        <form method="POST" action="{{ route('templates.destroy', ['id' => $t->id]) }}" class="inline" data-confirm="Delete this template?">@csrf @method('DELETE')<button class="btn btn-sm btn-danger" type="submit">Delete</button></form>
+                    @endif
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="4" class="muted">No templates yet.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+<div class="card" style="margin-top:14px">
+    <strong>Merge fields you can use</strong>
+    <dl class="facts" style="margin-top:8px">
+        @foreach ($fields as $k => $d)<dt><code>&#123;&#123; {{ $k }} &#125;&#125;</code></dt><dd>{{ $d }}</dd>@endforeach
+    </dl>
+</div>
+@endsection
+ST_EOF, 'Page: templates list');
+
+    dah_put('resources/views/templates/form.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', $tpl ? 'Edit template' : 'Add template')
+
+@section('content')
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('templates.index') }}">Document Templates</a></div>
+        <h1>{{ $tpl ? 'Edit template' : 'Add template' }}</h1>
+    </div>
+</div>
+<form method="POST" class="card" action="{{ $tpl ? route('templates.update', ['id' => $tpl->id]) : route('templates.store') }}">
+    @csrf
+    @if ($tpl) @method('PUT') @endif
+    <div class="form-grid">
+        <div class="field"><label for="name">Name *</label><input id="name" name="name" value="{{ old('name', $tpl?->name) }}" maxlength="120" required></div>
+        <div class="field"><label for="tkey">Key * (small letters, digits, underscore)</label><input id="tkey" name="tkey" value="{{ old('tkey', $tpl?->tkey) }}" maxlength="60" pattern="[a-z0-9_]{2,60}" required></div>
+        <div class="field"><label for="subject">Subject</label><input id="subject" name="subject" value="{{ old('subject', $tpl?->subject) }}" maxlength="190"></div>
+        <div class="field span-3"><label for="body">Text *</label><textarea id="body" name="body" rows="14" maxlength="10000" required>{{ old('body', $tpl?->body) }}</textarea>
+            <div class="hint">Merge fields: @foreach ($fields as $k => $d)<code>&#123;&#123; {{ $k }} &#125;&#125;</code> @endforeach</div></div>
+    </div>
+    <div class="savebar"><button class="btn btn-primary" type="submit">Save</button> <a class="btn btn-ghost" href="{{ route('templates.index') }}">Cancel</a></div>
+</form>
+@endsection
+ST_EOF, 'Page: template form');
+
+    dah_put('resources/views/templates/letter.blade.php', <<<'ST_EOF'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ $tpl->name }} - {{ $header['name'] }}</title>
+<style>
+body { font-family: Georgia, 'Times New Roman', serif; font-size: 14px; color: #111; margin: 24px auto; max-width: 720px; }
+.hd { width: 100%; border-bottom: 2px solid #222; margin-bottom: 18px; }
+.hd td { vertical-align: middle; padding: 0 0 10px; }
+.mono { display: inline-block; width: 52px; height: 52px; line-height: 52px; text-align: center; border-radius: 26px; background: #2a72a1; color: #fff; font-weight: bold; font-size: 18px; font-family: Arial, sans-serif; }
+.hn { font-size: 20px; font-weight: bold; font-family: Arial, sans-serif; }
+.meta { text-align: right; color: #444; font-family: Arial, sans-serif; font-size: 12px; }
+h1 { font-size: 16px; margin: 0 0 14px; }
+.body { white-space: pre-wrap; line-height: 1.55; }
+@media print { .noprint { display: none; } }
+</style>
+</head>
+<body>
+<p class="noprint"><button onclick="window.print()">Print</button> <button onclick="window.close()">Close</button> <span style="color:#666">Preview with sample values.</span></p>
+<table class="hd"><tr>
+    <td style="width:62px">@if (!empty($header['logo']))<img src="{{ asset('storage/' . $header['logo']) }}" alt="" style="height:52px">@else<span class="mono">{{ $header['monogram'] }}</span>@endif</td>
+    <td><div class="hn">{{ $header['name'] }}</div><div style="font-family:Arial,sans-serif;font-size:12px">{{ $header['property'] }}@if ($header['address'] !== '') - {{ $header['address'] }}@endif</div></td>
+    <td class="meta">Date issued<br><strong>{{ $header['issued'] }}</strong></td>
+</tr></table>
+@if ($subject !== '')<h1>{{ $subject }}</h1>@endif
+<div class="body">{{ $body }}</div>
+</body>
+</html>
+ST_EOF, 'Page: letter preview and print');
+
+    dah_put('resources/views/sensitive/index.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Sensitive Access Log')
+
+@section('content')
+@php $keep = array_filter($f, fn ($v) => $v !== ''); @endphp
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('module.show', ['module' => 'activity']) }}">{{ \App\Support\T::module('activity') }}</a></div>
+        <h1>Sensitive Access Log</h1>
+    </div>
+    @if ($canExport)<a class="btn" href="{{ route('sensitive.export', $keep) }}">CSV</a>@endif
+</div>
+<p class="muted">Each line says who saw, printed or exported a sensitive field (such as an ID number), when, and from which address. The values themselves are never stored here.</p>
+<form method="GET" action="{{ route('sensitive.index') }}" class="toolbar">
+    <div><label for="register">Register</label><select id="register" name="register"><option value="">All</option>@foreach ($registers as $k => $l)<option value="{{ $k }}" @selected($f['register'] === $k)>{{ $l }}</option>@endforeach</select></div>
+    <div><label for="action">Action</label><select id="action" name="action"><option value="">All</option>@foreach (['view' => 'Seen in a list or page', 'reveal' => 'Opened in a form', 'print' => 'Printed', 'export' => 'Exported'] as $k => $l)<option value="{{ $k }}" @selected($f['action'] === $k)>{{ $l }}</option>@endforeach</select></div>
+    <div class="grow"><label for="user">Person</label><input type="text" id="user" name="user" value="{{ $f['user'] }}"></div>
+    <div><label for="from">From</label><input type="text" id="from" name="from" value="{{ $f['from'] }}" placeholder="YYYY-MM-DD" maxlength="10"></div>
+    <div><label for="to">To</label><input type="text" id="to" name="to" value="{{ $f['to'] }}" placeholder="YYYY-MM-DD" maxlength="10"></div>
+    <div><button class="btn" type="submit">Filter</button></div>
+</form>
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Time</th><th>Person</th><th>Register</th><th>Field</th><th>Action</th><th>Address</th></tr></thead>
+        <tbody>
+        @forelse ($rows as $r)
+            <tr>
+                <td class="nowrap">{{ $fmt->dateTime($r->created_at, auth()->user()) }}</td>
+                <td>{{ $r->user_name ?? '-' }}@if ($r->user_code)<div class="muted">{{ $r->user_code }}</div>@endif</td>
+                <td>{{ $registers[$r->register] ?? $r->register }}<div class="muted small">{{ $r->record_id }}</div></td>
+                <td><code>{{ $r->field }}</code></td><td>{{ $r->action }}</td><td>{{ $r->ip_address ?: '-' }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="6" class="muted">No sensitive values were opened yet.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+{{ $rows->links('pagination::bootstrap-4') }}
+@endsection
+ST_EOF, 'Page: Sensitive Access Log');
+
+    dah_put('resources/views/profile/details.blade.php', <<<'ST_EOF'
+@extends('layouts.app')
+
+@section('title', 'Hotel Details')
+
+@section('content')
+<div class="head">
+    <div>
+        <div class="muted"><a href="{{ route('module.show', ['module' => 'profile']) }}">{{ \App\Support\T::module('profile') }}</a></div>
+        <h1>Hotel Details</h1>
+    </div>
+    @if (app(\App\Services\PermissionService::class)->can($user, 'properties', 'view'))<a class="btn" href="{{ route('properties.index') }}">Edit in Chain &amp; Properties</a>@endif
+</div>
+@if ($acc)
+<div class="card">
+    <dl class="facts">
+        <dt>Hotel or chain</dt><dd>{{ $acc->name }}</dd>
+        <dt>Type</dt><dd>{{ $acc->account_type === 'chain' ? 'Chain / group' : 'Independent hotel' }}</dd>
+        <dt>Plan</dt><dd>{{ $acc->plan?->name ?? '-' }}</dd>
+        <dt>Trial ends</dt><dd>{{ $acc->trial_ends_at ? $fmt->date($acc->trial_ends_at, $user) : '-' }}</dd>
+    </dl>
+</div>
+<div class="table-wrap">
+    <table class="list">
+        <thead><tr><th>Property</th><th>Address</th><th>Currency</th><th>Time zone</th></tr></thead>
+        <tbody>
+        @forelse ($properties as $p)
+            <tr><td>{{ $p->name }}</td><td>{{ $p->fullAddress() }}</td><td>{{ $p->currency_code }}</td><td>{{ $p->timezone }}</td></tr>
+        @empty
+            <tr><td colspan="4" class="muted">No properties yet.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
+@else
+<div class="card"><p>Open a hotel workspace first.</p></div>
+@endif
+@endsection
+ST_EOF, 'Page: Hotel Details');
+
+    dah_put('resources/views/offline.blade.php', <<<'ST_EOF'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline - Dahiinn</title>
+<style>
+body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: #eef3f8; color: #1b2433; display: flex; min-height: 100vh; align-items: center; justify-content: center; margin: 0; }
+.box { background: #fff; border: 1px solid #dde3ee; border-radius: 12px; padding: 28px; max-width: 460px; text-align: center; }
+a.btn { display: inline-block; margin-top: 10px; background: #2a72a1; color: #fff; padding: 9px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="box">
+    <h1>You are offline</h1>
+    <p>Dahiinn could not reach the server. Forms that allow offline work keep your entries on this device and send them when the connection is back. Pages you have not opened before need a connection.</p>
+    <a class="btn" href="/home" onclick="location.reload(); return false;">Try again</a>
+</div>
+</body>
+</html>
+ST_EOF, 'Page: offline');
+
+    dah_ok('15 pages written.');
+}
+
+function dah_files_assets(): void
+{
+    dah_put('public/css/dahiinn-engine.css', <<<'ST_EOF'
+/* Sub-phase 1.4: list toolkit, notifications bell, offline badge */
+.bulkbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 8px; background: var(--warn-bg); color: var(--warn); border-radius: 10px; }
+.bulkbar[hidden], [data-all-wrap][hidden] { display: none; }
+.sens { font-family: Consolas, "Courier New", monospace; letter-spacing: .5px; }
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--brand); cursor: pointer; text-align: start; }
+.linkbtn:hover { text-decoration: underline; }
+tr.unread td { background: var(--ok-bg); }
+.tabs .tab { padding: 8px 14px; border-radius: 8px 8px 0 0; color: var(--muted); font-weight: 600; text-decoration: none; }
+.tabs .tab.active { color: var(--text); background: var(--card); border: 1px solid var(--line); border-bottom-color: var(--card); }
+table.list th a { color: inherit; text-decoration: none; }
+table.list th a:hover { color: var(--brand); }
+.bell { position: relative; }
+.bell-count { display: inline-block; min-width: 18px; padding: 0 5px; margin-inline-start: 4px; border-radius: 999px; background: #c0392b; color: #fff; font-size: .72rem; line-height: 18px; text-align: center; }
+.bell-count[hidden] { display: none; }
+#sync-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .78rem; font-weight: 700; border: 1px solid transparent; cursor: default; background: var(--ok-bg); color: var(--ok); }
+#sync-badge[data-state="offline"] { background: var(--warn-bg); color: var(--warn); }
+#sync-badge[data-state="syncing"] { background: var(--bg); color: var(--muted); border-color: var(--line); }
+#sync-badge[data-state="attention"] { background: var(--danger-bg); color: var(--danger); cursor: pointer; }
+.offline-msg { margin-top: 10px; }
+@media print { #sync-badge, .bell { display: none; } }
+ST_EOF, 'Styles of the list toolkit, bell and sync badge');
+
+    dah_put('public/js/dahiinn-engine.js', <<<'ST_EOF'
+(function () {
+    'use strict';
+
+    // Buttons and forms that ask before they act.
+    document.addEventListener('click', function (e) {
+        var el = e.target.closest ? e.target.closest('[data-confirm]') : null;
+        if (el && el.tagName !== 'FORM' && !window.confirm(el.getAttribute('data-confirm'))) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+    document.querySelectorAll('form[data-confirm]').forEach(function (f) {
+        f.addEventListener('submit', function (e) {
+            if (!window.confirm(f.getAttribute('data-confirm'))) { e.preventDefault(); }
+        });
+    });
+
+    // List toolkit: select all, count, "select all that match", print / export of the ticked rows.
+    var form = document.getElementById('bulk-form');
+    if (form) {
+        var head = form.querySelector('[data-select-all]');
+        var bar = form.querySelector('[data-bulkbar]');
+        var count = form.querySelector('[data-bulk-count]');
+        var wrap = form.querySelector('[data-all-wrap]');
+        var allBox = form.querySelector('[data-all-matching]');
+        var rows = function () { return Array.prototype.slice.call(form.querySelectorAll('[data-row]')); };
+        var total = parseInt(form.getAttribute('data-total') || '0', 10);
+
+        var refresh = function () {
+            var n = rows().filter(function (r) { return r.checked; }).length;
+            if (count) { count.textContent = String(n); }
+            if (bar) { bar.hidden = n === 0; }
+            if (head) { head.checked = n > 0 && n === rows().length; head.indeterminate = n > 0 && n < rows().length; }
+            if (wrap) { wrap.hidden = !(head && head.checked && total > rows().length); }
+            if (allBox && wrap && wrap.hidden) { allBox.checked = false; }
+        };
+        if (head) {
+            head.addEventListener('change', function () {
+                rows().forEach(function (r) { r.checked = head.checked; });
+                refresh();
+            });
+        }
+        form.addEventListener('change', function (e) { if (e.target.matches && e.target.matches('[data-row]')) { refresh(); } });
+        refresh();
+    }
+    document.querySelectorAll('[data-selected-link]').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+            var ids = Array.prototype.slice.call(document.querySelectorAll('[data-row]:checked')).map(function (r) { return r.value; });
+            if (ids.length === 0) { return; }
+            e.preventDefault();
+            var url = new URL(a.href, window.location.href);
+            url.searchParams.set('ids', ids.join(','));
+            if (a.target === '_blank') { window.open(url.toString(), '_blank', 'noopener'); } else { window.location.href = url.toString(); }
+        });
+    });
+})();
+ST_EOF, 'Script: select all, confirm, print/export of ticked rows');
+
+    dah_put('public/js/dahiinn-offline.js', <<<'ST_EOF'
+/*
+ * Offline shell and sync framework.
+ *  - the service worker (/sw.js) keeps the page frame (styles, scripts, the offline page) so the app opens without a connection;
+ *  - a form marked data-offline-form is stored in an outbox in this browser (IndexedDB) while there is no connection;
+ *  - the outbox is sent to the single endpoint POST /sync when the connection is back; every operation has its own id,
+ *    so a repeated send never creates a record twice;
+ *  - an expired page (419) gets a fresh CSRF token and one retry;
+ *  - at logout the outbox and the caches are emptied;
+ *  - registers with sensitive fields are never put in the outbox.
+ */
+(function () {
+    'use strict';
+
+    var DB_NAME = 'dahiinn-offline', STORE = 'outbox';
+    var badge = document.getElementById('sync-badge');
+    var flushing = false;
+    var lastCount = { pending: 0, failed: 0 };
+
+    function openDb() {
+        return new Promise(function (resolve, reject) {
+            if (!window.indexedDB) { reject(new Error('no indexeddb')); return; }
+            var req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = function () { req.result.createObjectStore(STORE, { keyPath: 'id' }); };
+            req.onsuccess = function () { resolve(req.result); };
+            req.onerror = function () { reject(req.error); };
+        });
+    }
+    function tx(mode, fn) {
+        return openDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+                var t = db.transaction(STORE, mode);
+                var store = t.objectStore(STORE);
+                var out = fn(store);
+                t.oncomplete = function () { resolve(out && out.result !== undefined ? out.result : undefined); db.close(); };
+                t.onerror = function () { reject(t.error); db.close(); };
+            });
+        });
+    }
+    function all() { return tx('readonly', function (s) { return s.getAll(); }).then(function (r) { return r || []; }); }
+    function put(op) { return tx('readwrite', function (s) { return s.put(op); }); }
+    function del(id) { return tx('readwrite', function (s) { return s.delete(id); }); }
+    function clearAll() { return tx('readwrite', function (s) { return s.clear(); }); }
+
+    function uuid() {
+        if (window.crypto && crypto.randomUUID) { return crypto.randomUUID(); }
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+            var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16);
+        });
+    }
+
+    function csrf() { var m = document.querySelector('meta[name="csrf-token"]'); return m ? m.getAttribute('content') : ''; }
+
+    function paint(state, text) {
+        if (!badge) { return; }
+        badge.setAttribute('data-state', state);
+        badge.textContent = text;
+    }
+    function status() {
+        return all().then(function (ops) {
+            var failed = ops.filter(function (o) { return o.state === 'failed'; }).length;
+            var pending = ops.length - failed;
+            lastCount = { pending: pending, failed: failed };
+            if (!navigator.onLine) { paint('offline', 'Offline' + (pending ? ' - ' + pending + ' waiting' : '')); }
+            else if (flushing) { paint('syncing', 'Syncing...'); }
+            else if (failed) { paint('attention', 'Needs attention (' + failed + ')'); }
+            else if (pending) { paint('syncing', 'Syncing ' + pending + '...'); }
+            else { paint('online', 'Online'); }
+        }).catch(function () { paint(navigator.onLine ? 'online' : 'offline', navigator.onLine ? 'Online' : 'Offline'); });
+    }
+
+    function send(ops, retried) {
+        return fetch('/sync', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf(), 'X-Requested-With': 'XMLHttpRequest' },
+            body: JSON.stringify({ ops: ops })
+        }).then(function (res) {
+            if (res.status === 419 && !retried) {
+                return fetch('/sync/token', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+                    .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('token')); })
+                    .then(function (j) {
+                        var m = document.querySelector('meta[name="csrf-token"]');
+                        if (m && j.token) { m.setAttribute('content', j.token); }
+                        return send(ops, true);
+                    });
+            }
+            return res;
+        });
+    }
+
+    function flush() {
+        if (flushing || !navigator.onLine) { return Promise.resolve(); }
+        return all().then(function (ops) {
+            var todo = ops.filter(function (o) { return o.state !== 'failed'; }).slice(0, 50);
+            if (!todo.length) { return status(); }
+            flushing = true;
+            paint('syncing', 'Syncing...');
+            var payload = todo.map(function (o) { return { id: o.id, type: o.type, register: o.register, record_id: o.record_id || null, fields: o.fields || {} }; });
+            return send(payload, false).then(function (res) {
+                if (res.status === 401 || res.status === 403 || res.status === 419) {
+                    paint('attention', 'Sign in again to send ' + todo.length + ' waiting change(s)');
+                    return null;
+                }
+                if (!res.ok) { throw new Error('status ' + res.status); }
+                return res.json();
+            }).then(function (json) {
+                if (!json) { return; }
+                return Promise.all((json.results || []).map(function (r) {
+                    var op = todo.filter(function (o) { return o.id === r.id; })[0];
+                    if (r.status === 'ok' || r.status === 'duplicate') { return del(r.id); }
+                    if (op) { op.state = 'failed'; op.error = r.message; return put(op); }
+                }));
+            }).catch(function () { /* the connection dropped again: the operations stay in the outbox */ }).then(function () {
+                flushing = false;
+                return status();
+            });
+        });
+    }
+
+    window.DahiinnOffline = {
+        queue: function (op) {
+            op.id = uuid(); op.state = 'pending'; op.created = Date.now();
+            return put(op).then(status).then(function () { return op.id; });
+        },
+        flush: flush, status: status,
+        clear: function () { return clearAll().catch(function () {}); }
+    };
+
+    // Forms that may be filled in while offline.
+    document.querySelectorAll('form[data-offline-form]').forEach(function (form) {
+        form.addEventListener('submit', function (e) {
+            if (navigator.onLine) { return; }
+            e.preventDefault();
+            var fields = {};
+            new FormData(form).forEach(function (v, k) {
+                if (k === '_token' || k === '_method' || (window.File && v instanceof File)) { return; }
+                fields[k] = v;
+            });
+            window.DahiinnOffline.queue({ type: form.getAttribute('data-op'), register: form.getAttribute('data-register'), fields: fields })
+                .then(function () {
+                    var note = form.querySelector('.offline-msg') || document.createElement('div');
+                    note.className = 'alert alert-warn offline-msg';
+                    note.textContent = 'You are offline. This entry is saved on this device and will be sent when the connection is back.';
+                    form.appendChild(note);
+                    form.reset();
+                })
+                .catch(function () { window.alert('This device could not keep the entry. Please try again when you are online.'); });
+        });
+    });
+
+    // Sign out: send what can be sent, warn about the rest, then empty the outbox and the caches.
+    document.querySelectorAll('form[data-logout]').forEach(function (form) {
+        var done = false;
+        form.addEventListener('submit', function (e) {
+            if (done) { return; }
+            e.preventDefault();
+            flush().then(function () { return all(); }).then(function (ops) {
+                if (ops.length && !window.confirm(ops.length + ' change(s) made offline were not sent yet and will be deleted if you sign out now. Sign out anyway?')) { return null; }
+                return clearAll().catch(function () {}).then(function () {
+                    if (window.caches) { return caches.keys().then(function (keys) { return Promise.all(keys.map(function (k) { return caches.delete(k); })); }); }
+                }).then(function () {
+                    if (navigator.serviceWorker && navigator.serviceWorker.controller) { navigator.serviceWorker.controller.postMessage({ type: 'clear-caches' }); }
+                    done = true;
+                    form.submit();
+                });
+            }).catch(function () { done = true; form.submit(); });
+        });
+    });
+
+    if (badge) {
+        badge.addEventListener('click', function () {
+            if (!lastCount.failed) { return; }
+            all().then(function (ops) {
+                var bad = ops.filter(function (o) { return o.state === 'failed'; });
+                var text = bad.map(function (o) { return '- ' + (o.register || '') + ': ' + (o.error || 'not accepted'); }).join('\n');
+                if (window.confirm('These changes were not accepted by the server:\n' + text + '\n\nDelete them from this device?')) {
+                    return Promise.all(bad.map(function (o) { return del(o.id); })).then(status);
+                }
+            });
+        });
+    }
+
+    // Unread count on the bell.
+    function bell() {
+        var el = document.querySelector('[data-bell-count]');
+        if (!el || !navigator.onLine) { return; }
+        fetch('/notifications/count', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) { if (j) { el.textContent = String(j.unread); el.hidden = !j.unread; } })
+            .catch(function () {});
+    }
+
+    window.addEventListener('online', function () { flush(); bell(); });
+    window.addEventListener('offline', status);
+    setInterval(function () { flush(); }, 30000);
+    setInterval(bell, 60000);
+    status().then(flush);
+
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {}); });
+    }
+})();
+ST_EOF, 'Script: outbox, sync, status badge, logout clean-up');
+
+    dah_put('public/sw.js', <<<'ST_EOF'
+/* Dahiinn service worker (sub-phase 1.4). Keeps only the page frame: styles, scripts, icon and the offline page.
+   Pages with hotel data are never stored here. */
+var VERSION = 'dahiinn-shell-v1.4';
+var SHELL = ['/offline', '/css/dahiinn.css', '/css/dahiinn-engine.css', '/js/dahiinn.js', '/js/dahiinn-engine.js', '/js/dahiinn-offline.js', '/manifest.webmanifest', '/icons/dahiinn.svg'];
+
+self.addEventListener('install', function (event) {
+    event.waitUntil(caches.open(VERSION).then(function (cache) {
+        return Promise.all(SHELL.map(function (url) { return cache.add(url).catch(function () {}); }));
+    }).then(function () { return self.skipWaiting(); }));
+});
+
+self.addEventListener('activate', function (event) {
+    event.waitUntil(caches.keys().then(function (keys) {
+        return Promise.all(keys.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
+    }).then(function () { return self.clients.claim(); }));
+});
+
+self.addEventListener('message', function (event) {
+    if (event.data && event.data.type === 'clear-caches') {
+        event.waitUntil(caches.keys().then(function (keys) { return Promise.all(keys.map(function (k) { return caches.delete(k); })); }));
+    }
+});
+
+self.addEventListener('fetch', function (event) {
+    var req = event.request;
+    if (req.method !== 'GET') { return; }
+    var url = new URL(req.url);
+    if (url.origin !== self.location.origin) { return; }
+
+    if (req.mode === 'navigate') {
+        event.respondWith(fetch(req).catch(function () { return caches.match('/offline'); }));
+        return;
+    }
+    if (/\.(css|js|svg|png|ico|webmanifest)$/.test(url.pathname) && url.pathname !== '/sw.js') {
+        event.respondWith(caches.match(req).then(function (hit) {
+            var net = fetch(req).then(function (res) {
+                if (res && res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req, copy); }); }
+                return res;
+            }).catch(function () { return hit; });
+            return hit || net;
+        }));
+    }
+});
+ST_EOF, 'Service worker (page frame only)');
+
+    dah_put('public/manifest.webmanifest', <<<'ST_EOF'
+{
+  "name": "Dahiinn Hotel Management",
+  "short_name": "Dahiinn",
+  "start_url": "/home",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#eef3f8",
+  "theme_color": "#2a72a1",
+  "icons": [
+    { "src": "/icons/dahiinn.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
+ST_EOF, 'Web app manifest');
+
+    dah_put('public/icons/dahiinn.svg', <<<'ST_EOF'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128"><rect width="128" height="128" rx="26" fill="#2a72a1"/><text x="64" y="86" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="74" font-weight="700" fill="#ffffff">D</text></svg>
+ST_EOF, 'App icon');
+
+    dah_ok('6 browser files written.');
+}
+
+/* ===================== END OF PART 2 of 3 - continue with part 3 ===================== */

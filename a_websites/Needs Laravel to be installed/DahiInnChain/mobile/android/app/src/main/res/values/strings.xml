@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dahiinn</string>
+    <string name="shortcut_server">Server address</string>
+    <string name="close">Close</string>
+    <string name="print">Print</string>
+    <string name="no_storage">Dahiinn needs permission to save files to Downloads.</string>
+    <string name="saved_to_downloads">Saved to Downloads: %1$s</string>
+    <string name="downloading">Downloading %1$s</string>
+    <string name="save_failed">The file could not be saved.</string>
+    <string name="no_app">No app on this device can open this link.</string>
+    <string name="setup_title">Connect to your Dahiinn server</string>
+    <string name="setup_help">Type the address of your Dahiinn system, the same one you open in a browser. Examples: 192.168.1.20:8000 (your computer on the same Wi-Fi) or hotel.example.com (a hosted server).</string>
+    <string name="setup_hint">192.168.1.20:8000</string>
+    <string name="setup_save">Test and save</string>
+    <string name="setup_testing">Testing the address...</string>
+    <string name="setup_bad_address">This address is not valid. Example: 192.168.1.20:8000</string>
+    <string name="setup_unreachable">The server could not be reached (%1$s). Check that the computer is on, the server is running, and the phone is on the same Wi-Fi.</string>
+</resources>

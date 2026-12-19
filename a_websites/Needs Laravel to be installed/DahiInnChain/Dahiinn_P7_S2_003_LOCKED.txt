@@ -1,0 +1,20 @@
+Dahiinn P7.S2 ID-0003 LOCKED R3 - manifest of generated files
+Version 7.2, written (UTC) 2026-11-13 09:52:27
+ID-0001  Dahiinn_P7_S2_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Services/RevenueService.php  -  Service: rate rules, stay restrictions, overbooking, forecast, suggestions and competitor comparison
+ID-0005  app/Http/Controllers/RevenueController.php  -  Controller: suggestions, forecast and competitor pages of Revenue Management
+ID-0006  app/Services/InventoryService.php  -  Service: free rooms now include the overbooking allowance
+ID-0007  app/Services/ReservationService.php  -  Service: a new reservation is checked against the stay restrictions
+ID-0008  app/Services/ChannelService.php  -  Service: the channel push carries minimum stay, maximum stay and closed flags
+ID-0009  app/Http/Controllers/ModuleController.php  -  Controller: the Revenue Management dashboard shows real figures
+ID-0010  resources/views/revenue/_form.blade.php  -  Part of a page: date and room type selector
+ID-0011  resources/views/revenue/strategy.blade.php  -  Page: rate suggestions
+ID-0012  resources/views/revenue/forecast.blade.php  -  Page: forecast
+ID-0013  resources/views/revenue/compare.blade.php  -  Page: competitor comparison
+ID-0014  app/Support/Registers.php  -  Registers (7.2 adds rate rules, stay restrictions, competitor rates and overbooking rules)
+ID-0015  routes/web.php  -  Routes (7.2 adds the Revenue Management pages)
+ID-0016  app/Support/Modules.php  -  Catalogue (7.2: the five Revenue Management features are real screens)
+ID-0017  app/Console/Commands/DahiinnSelftest.php  -  Self-test (7.2 adds groups 70 and 71; two old tests use another unbuilt screen)
+
+14 generated files.

@@ -1,0 +1,45 @@
+Dahiinn P3.S1 ID-0002 LOCKED R3 - Guide to sub-phase 3.1 (Housekeeping and Laundry)
+
+WHAT YOU GET (Home > Housekeeping & Laundry)
+1. Room Status Board: every room with its status (clean, dirty, inspected, out of order, out of service), the guest who is in it, and whether a
+   cleaning task is open. Filter by status. Each row has a drop-down with only the changes that make sense. "Make cleaning tasks for dirty rooms"
+   creates one cleaning task for every dirty room that has none open.
+2. Task Assignment: tasks (cleaning, deep clean, turndown, inspection, other) with priority, due date and the NAME of the person it is for.
+   Open the task and press Start / Finished / Cancel. Finishing a cleaning task makes a dirty room clean.
+3. Inspections: record a room inspection with scores 1 to 5. A pass marks the room "inspected". A fail needs notes, makes the room dirty and
+   opens a high-priority cleaning task. The inspector is the person who is signed in.
+4. Lost & Found: items found, where, when, and who took them (needed when the status is "claimed").
+5. Minibar: Minibar Items (names and prices) and the Minibar page: choose a room that has a guest, an item and a quantity. The amount is
+   charged to the guest folio (window A, category minibar) and kept in a log.
+6. Laundry: orders for a guest (room needed, amount optional) or for the hotel (house linen, never charged). Move the order step by step:
+   received, in process, ready, delivered. A guest order with an amount is charged to the guest folio when it is delivered, once.
+7. Linen Stock: per item the par level (clean stock you want), clean in the store, in use, in the laundry and damaged. The dashboard counts the
+   items that are below par.
+
+RULES (what the program refuses)
+- A room cannot be changed to the status it already has. "Inspected" is possible only from "clean". Only a supervisor (permission "approve")
+  may choose "inspected" on the board.
+- Out of order and out of service need a written reason and an empty room (move the guest first). Such a room is not sold. It comes back as
+  "dirty", never straight to clean.
+- An inspection can only be made for a clean (or inspected) room. A failed inspection needs notes.
+- Lost & Found "claimed" needs who took the item and the date.
+- Minibar: quantity 1 to 50; the room must have a guest; the item needs a price. The minibar log cannot be typed into.
+- Laundry: a guest order needs a room; a house order cannot have an amount. A delivered order cannot move further.
+- Linen numbers cannot be negative; an item name is unique.
+
+ASSUMPTIONS I MADE (please confirm or tell me to change)
+- The master text for 3.1 was not available, so the seven features are the tiles of the Housekeeping & Laundry catalogue.
+- Tasks are given to a person by typing a name, not by choosing from a staff list (the HR module comes later).
+- Minibar posting and laundry charging use the billing engine directly, so a housekeeper can charge a guest folio through these pages without
+  having Billing permission. Only these two kinds of charge are possible this way.
+- If no guest is in the room when laundry is delivered, nothing is charged and you are told to post it by hand.
+- Check-out already makes the room dirty (sub-phase 2.4); the board and "Make cleaning tasks" take it from there. Tasks are not created automatically.
+- Linen numbers are typed by hand; they are not moved automatically by laundry orders.
+
+WHO CAN DO WHAT (defaults, changeable on Roles & Permissions)
+- Housekeeper: view, add, edit. Cannot approve ("inspected" on the board).
+- Housekeeping supervisor, general manager, chain owner: everything. Front office manager: read only.
+
+NOT IN THIS SUB-PHASE
+- A mobile screen for housekeepers, room-by-room linen counts, automatic task creation at check-out, assigning tasks from a staff list,
+  minibar refill stock, lost-and-found photos, inventory of cleaning supplies (Inventory & Stores comes in 3.2).

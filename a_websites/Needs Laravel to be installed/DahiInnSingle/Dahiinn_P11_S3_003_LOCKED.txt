@@ -1,0 +1,84 @@
+Dahiinn P11.S3 ID-0003 LOCKED R1 - manifest of generated files
+Version 11.3, written (UTC) 2026-12-11 12:31:15
+ID-0001  Dahiinn_P11_S3_001_LOCKED.php  -  the installer itself
+
+ID-0004  database/migrations/2026_12_04_100300_create_agent_drafts_table.php  -  Table agent_drafts (drafts waiting for approval)
+ID-0005  database/migrations/2026_12_05_100400_create_agent_documents_table.php  -  Table agent_documents (documents the Assistant wrote)
+ID-0006  database/migrations/2026_12_06_100500_create_phone_tables.php  -  Tables for the phone receptionist (lines, calls, turns, messages)
+ID-0007  config/dahiinn_phone.php  -  Config: Twilio settings read from .env
+ID-0008  app/Services/AgentDraftService.php  -  Service: Assistant drafts (prepare, approve, reject; nothing saved before Approve)
+ID-0009  app/Services/AgentDocumentService.php  -  Service: Assistant documents (text only, nothing sent)
+ID-0010  app/Services/PhoneService.php  -  Service: phone receptionist (script, Claude, messages, limits)
+ID-0011  app/Services/AgentService.php  -  Service: Dahiinn Assistant (chat + analysis + drafts + documents, limits, test mode, Claude API)
+ID-0012  app/Http/Controllers/AgentController.php  -  Controller: Dahiinn Assistant (chat, settings, drafts, documents)
+ID-0013  app/Http/Controllers/PhoneController.php  -  Controller: Phone page for staff
+ID-0014  app/Http/Controllers/PhoneWebhookController.php  -  Controller: Twilio webhook (signature checked first)
+ID-0015  database/migrations/2026_12_07_100600_create_camera_tables.php  -  Tables cameras and camera_events
+ID-0016  app/Services/CameraService.php  -  Service: cameras (list, live view, events, incidents, limits)
+ID-0017  app/Http/Controllers/CameraController.php  -  Controller: Cameras page for staff
+ID-0018  app/Http/Controllers/CameraWebhookController.php  -  Controller: camera event address (secret token checked first)
+ID-0019  database/migrations/2026_12_08_100700_create_drive_tables.php  -  Tables drive_tickets and drive_settings
+ID-0020  app/Services/DriveThroughService.php  -  Service: Drive-Through (tickets, stages, window, report)
+ID-0021  app/Http/Controllers/DriveThroughController.php  -  Controller: Drive-Through page, board and window buttons
+ID-0022  database/migrations/2026_12_09_100800_create_attendance_tables.php  -  Tables for selfie attendance
+ID-0023  app/Services/AttendanceService.php  -  Service: selfie attendance (pairing, place check, shifts, HR day, closing)
+ID-0024  app/Http/Controllers/AttendanceApiController.php  -  Controller: the addresses the Attendance app uses, and the app download
+ID-0025  app/Http/Controllers/AttendanceController.php  -  Controller: HR attendance day, setup, codes and selfies
+ID-0026  app/Console/Commands/AttendanceClose.php  -  Command: close finished days and remove old selfies
+ID-0027  app/Http/Controllers/PlatformLookController.php  -  Controller: Dark/Light and Tile/Web view for the whole platform (Super Admin only)
+ID-0028  config/edition.php  -  Config: which edition this folder is
+ID-0029  app/Support/Edition.php  -  Support: edition mode
+ID-0030  app/Services/LicenseService.php  -  Service: signed 365-day licence
+ID-0031  app/Http/Middleware/EditionGuard.php  -  Middleware: closes the selling pages in own-use editions and enforces the licence
+ID-0032  app/Http/Controllers/LicenseController.php  -  Controller: licence page
+ID-0033  app/Console/Commands/DahiinnEditionSetup.php  -  Command: Dahiinn:edition-setup
+ID-0034  app/Console/Commands/DahiinnLicenseCmd.php  -  Command: Dahiinn:license
+ID-0035  app/Services/ChainHotelService.php  -  Service: adds a hotel to the chain
+ID-0036  app/Console/Commands/DahiinnChainAddHotel.php  -  Command: Dahiinn:chain-add-hotel
+ID-0037  app/Console/Commands/DahiinnServerCheck.php  -  Command: Dahiinn:server-check
+ID-0038  app/Console/Commands/DahiinnCameraCheck.php  -  Command: Dahiinn:camera-check
+ID-0039  app/Console/Commands/DahiinnConnectCheck.php  -  Command: Dahiinn:connect-check (Claude key, Twilio keys, public address)
+ID-0040  resources/views/agent/index.blade.php  -  Page: Dahiinn Assistant chat (figures, drafts, documents, Phone link)
+ID-0041  resources/views/agent/drafts.blade.php  -  Page: My drafts
+ID-0042  resources/views/agent/documents.blade.php  -  Page: My documents
+ID-0043  resources/views/agent/document.blade.php  -  Page: one document (edit, copy, print)
+ID-0044  resources/views/agent/print.blade.php  -  Page: a document as a letter sheet (only the letter prints)
+ID-0045  resources/views/agent/phone.blade.php  -  Page: Phone receptionist (messages, try a call, lines, calls)
+ID-0046  resources/views/agent/phone-line.blade.php  -  Page part: one phone line form
+ID-0047  resources/views/agent/phone-call.blade.php  -  Page: what was said on one call
+ID-0048  resources/views/security/cameras.blade.php  -  Page: Cameras (live wall, events, list)
+ID-0049  resources/views/security/camera-form.blade.php  -  Page part: one camera form
+ID-0050  resources/views/kitchen/drive-through.blade.php  -  Page: Kitchen > Drive-Through
+ID-0051  resources/views/kitchen/drive-through-board.blade.php  -  Page: Order-ready board
+ID-0052  resources/views/attendance/live.blade.php  -  Page: HR attendance day
+ID-0053  resources/views/attendance/setup.blade.php  -  Page: attendance setup
+ID-0054  resources/views/attendance/get-app.blade.php  -  Page: app download
+ID-0055  resources/views/layouts/app.blade.php  -  Page layout: one row of tabs, look switches on Home and Settings, Back and Home at the top right
+ID-0056  resources/views/license/index.blade.php  -  Page: licence (days left, renewal text)
+ID-0057  resources/views/app/home.blade.php  -  Page: Home (no look switch on Home, no plan or trial cards in own-use editions)
+ID-0058  mobile/android/app/src/main/AndroidManifest.xml  -  Android app project file
+ID-0059  mobile/android/app/src/main/java/com/dahiinn/hotel/MainActivity.kt  -  Android app project file
+ID-0060  mobile/android/app/src/main/java/com/dahiinn/hotel/SetupActivity.kt  -  Android app project file
+ID-0061  mobile/android/app/build.gradle.kts  -  Android app project file
+ID-0062  mobile/attendance-android/settings.gradle.kts  -  Attendance app project file
+ID-0063  mobile/attendance-android/build.gradle.kts  -  Attendance app project file
+ID-0064  mobile/attendance-android/gradle.properties  -  Attendance app project file
+ID-0065  mobile/attendance-android/gradle/wrapper/gradle-wrapper.properties  -  Attendance app project file
+ID-0066  mobile/attendance-android/.gitignore  -  Attendance app project file
+ID-0067  mobile/attendance-android/app/build.gradle.kts  -  Attendance app project file
+ID-0068  mobile/attendance-android/app/src/main/AndroidManifest.xml  -  Attendance app project file
+ID-0069  mobile/attendance-android/app/src/main/java/com/dahiinn/attendance/MainActivity.kt  -  Attendance app project file
+ID-0070  mobile/attendance-android/app/src/main/java/com/dahiinn/attendance/PairActivity.kt  -  Attendance app project file
+ID-0071  mobile/attendance-android/app/src/main/java/com/dahiinn/attendance/SelfieActivity.kt  -  Attendance app project file
+ID-0072  mobile/attendance-android/app/src/main/java/com/dahiinn/attendance/Api.kt  -  Attendance app project file
+ID-0073  mobile/attendance-android/app/src/main/java/com/dahiinn/attendance/Prefs.kt  -  Attendance app project file
+ID-0074  mobile/attendance-android/app/src/main/res/layout/activity_main.xml  -  Attendance app project file
+ID-0075  mobile/attendance-android/app/src/main/res/layout/activity_pair.xml  -  Attendance app project file
+ID-0076  mobile/attendance-android/app/src/main/res/layout/activity_selfie.xml  -  Attendance app project file
+ID-0077  mobile/attendance-android/app/src/main/res/values/strings.xml  -  Attendance app project file
+ID-0078  mobile/attendance-android/app/src/main/res/values/colors.xml  -  Attendance app project file
+ID-0079  mobile/attendance-android/app/src/main/res/values/themes.xml  -  Attendance app project file
+ID-0080  mobile/attendance-android/app/src/main/res/drawable/ic_launcher.xml  -  Attendance app project file
+ID-0081  app/Console/Commands/DahiinnSelftest.php  -  Self-test (11.3 adds group 108)
+
+78 generated files.

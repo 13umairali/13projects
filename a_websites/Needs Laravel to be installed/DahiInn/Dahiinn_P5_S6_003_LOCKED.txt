@@ -1,0 +1,20 @@
+Dahiinn P5.S6 ID-0003 LOCKED R1 - manifest of generated files
+Version 5.6, written (UTC) 2026-11-11 04:58:40
+ID-0001  Dahiinn_P5_S6_001_LOCKED.php  -  the installer itself
+
+ID-0004  app/Support/Registers.php  -  Registers: six Marketing registers added (templates, segments, promotions, campaigns, social posts, widget settings)
+ID-0005  app/Services/MarketingService.php  -  Service: the rules of templates, segments, promotions, campaigns, social posts and the widget
+ID-0006  app/Http/Controllers/MarketingController.php  -  Controller: the Marketing buttons and pages
+ID-0007  app/Http/Controllers/ModuleController.php  -  Controller: the Marketing dashboard shows real counts
+ID-0008  resources/views/marketing/promo.blade.php  -  Page: check a promo code
+ID-0009  resources/views/marketing/widget.blade.php  -  Page: website widget preview
+ID-0010  resources/views/marketing/segment.blade.php  -  Page: guests of a segment
+ID-0011  resources/views/marketing/_campaign.blade.php  -  Part of a page: campaign audience, sample and buttons
+ID-0012  resources/views/marketing/_post.blade.php  -  Part of a page: social post buttons
+ID-0013  resources/views/marketing/_promo.blade.php  -  Part of a page: promotion state
+ID-0014  resources/views/marketing/_segment.blade.php  -  Part of a page: link to the guests of a segment
+ID-0015  routes/web.php  -  Routes (5.6 adds the Marketing buttons and pages)
+ID-0016  app/Support/Modules.php  -  Catalogue (5.6: the six Marketing features are real screens)
+ID-0017  app/Console/Commands/DahiinnSelftest.php  -  Self-test (5.6 adds groups 60 and 61)
+
+14 generated files.
