@@ -1,0 +1,686 @@
+/********** Content Slider Elementor Widget **********/
+.elementor-widget-neuros_content_slider {
+    &.content-slider-navigation-position-group {
+        .owl-carousel.owl-theme,
+        .bottom-area {
+            .owl-nav {
+                bottom: 60px;
+                top: initial;
+                right: initial;
+                @include transform(none);
+                @include flex(column, nowrap, center, flex-start);
+                button[class*="owl-"] {
+                    .nav-button-inner {
+                        min-width: 60px;
+                        min-height: 51px;                  
+                    }
+                    &.owl-prev {                        
+                        margin-bottom: 0;
+                        padding-top: 16px;
+                        @include border-radius(0 25px 0 0);
+                        &:after {
+                            display: none;
+                        }
+                    }
+                    &.owl-next {                        
+                        margin-top: 0;
+                        padding-bottom: 16px;
+                        @include border-radius(0 0 25px 0);
+                        &:before {
+                            display: none;
+                        }
+                        &:after {
+                            left: 0;
+                            right: initial;
+                            @include border-radius(20px 0 0 0);
+                        }
+                    }
+                    &.disabled {
+                        .nav-button-inner {
+                            &:before {
+                                opacity: 0.5;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .bottom-area {
+            .owl-nav {
+                position: relative;
+                bottom: initial;
+                @include border-radius(25px);
+                @include flex(row, nowrap, flex-start, center);
+                button[class*="owl-"] {
+                    &.owl-prev,
+                    &.owl-next {
+                        padding: 10px 20px;
+                        @include border-radius(0);
+                        .nav-button-inner {
+                            display: none;
+                        }
+                    }
+                    &.owl-next {
+                        &:before {
+                            display: inline;
+                        }
+                    }
+                }                
+            }
+        }
+    }
+    &.content-slider-navigation-alignment-left {
+        &.content-slider-navigation-position-group {
+            .owl-carousel.owl-theme {
+                .owl-nav {
+                    right: initial;
+                    left: 0;
+                    button[class*="owl-"] {
+                        &.owl-prev {
+                            @include border-radius(0 25px 0 0);
+                            &:before {
+                                left: 0;
+                                right: initial;
+                                @include border-radius(0 0 0 20px);
+                            }
+                        }
+                        &.owl-next {
+                            @include border-radius(0 0 25px 0);
+                            &:after {
+                                left: 0;
+                                right: initial;
+                                @include border-radius(20px 0 0 0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    &.content-slider-navigation-alignment-right {
+        &.content-slider-navigation-position-group {
+            .owl-carousel.owl-theme {
+                .owl-nav {
+                    left: initial;
+                    right: 0;
+                    button[class*="owl-"] {
+                        &.owl-prev {
+                            @include border-radius(25px 0 0 0);
+                            &:before {
+                                right: 0;
+                                left: initial;
+                                @include border-radius(0 0 20px 0);
+                            }
+                        }
+                        &.owl-next {
+                            @include border-radius(0 0 0 25px);
+                            &:after {
+                                right: 0;
+                                left: initial;
+                                @include border-radius(0 20px 0 0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+.neuros-content-slider-widget {
+    .neuros-content-wrapper-1,
+    .neuros-content-wrapper-2,
+    .neuros-content-wrapper-3 {
+        opacity: 0;
+        @include transform(translateY(30px));
+        @include transition(all .6s);
+    }
+    .neuros-content-wrapper-4 {
+        opacity: 0;
+         -webkit-transition-delay: .3s;
+        transition-delay: .3s;
+        @include transition(all .6s);
+    }
+    .neuros-content-wrapper-1 {
+        -webkit-transition-delay: .3s;
+        transition-delay: .3s;
+    }
+    .neuros-content-wrapper-2 {
+        -webkit-transition-delay: .6s;
+        transition-delay: .6s;
+    }
+    .neuros-content-wrapper-3 {
+        -webkit-transition-delay: .9s;
+        transition-delay: .9s;
+    }
+    .neuros-content-wrapper-4 {
+        -webkit-transition-delay: .3s;
+        transition-delay: .3s;
+    }
+    .owl-carousel.owl-theme {
+        img {
+            display: inline-block;
+        }
+        .owl-nav {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 50%;
+            @include transform(translateY(-50%));
+            margin: 0;
+            padding: 0;
+            @include flex(row, nowrap, space-between, center);
+            overflow: hidden;
+            &.disabled {
+            	display: none !important;
+            }
+            button[class*="owl-"] {
+                margin: 20px 0;
+                overflow: visible;
+                &:before,
+                &:after {
+                    display: block;
+                    content: "";
+                    position: absolute;
+                    background-color: transparent;
+                    bottom: 0;
+                    height: 40px;
+                    width: 20px;
+                }
+                &:before {
+                    left: 0;
+                    top: -40px;
+                    bottom: initial;
+                    @include border-radius(0);
+                    border-bottom-left-radius: 20px;
+                }
+                &:after {
+                    left: 0;
+                    right: initial;
+                    top: initial;
+                    @include mask-border(none, none);
+                    bottom: -40px;
+                    @include border-radius(0);
+                    border-top-left-radius: 20px;
+                    background: none;
+                    padding: 0;
+                }
+                .nav-button-inner {
+                    display: block;
+                    min-width: 70px;
+                    min-height: 95px;
+                    @include flex(row, nowrap, center, center);
+                    &:before {
+                        font: 400 normal 13px/1em 'fontello';
+                    }
+                }
+                &.owl-prev {
+                    @include border-radius(0px 25px 25px 0px);
+                    .nav-button-inner {                        
+                        &:before {
+                            content: '\e833';
+                        }
+                    }                    
+                }
+                &.owl-next {
+                    @include border-radius(25px 0px 0px 25px);
+                    &:before {
+                        right: 0;
+                        left: initial;
+                        @include border-radius(0);
+                        border-bottom-right-radius: 20px;
+                    }
+                    &:after {
+                        right: 0;
+                        left: initial;
+                        @include border-radius(0);
+                        border-top-right-radius: 20px;
+                    }
+                    .nav-button-inner {                        
+                        &:before {
+                            content: '\e82d';
+                        }
+                    }                    
+                }
+            }
+        }
+        .owl-item {
+            outline: none;  
+            &.active {
+                .neuros-content-wrapper-1,
+                .neuros-content-wrapper-2,
+                .neuros-content-wrapper-3 {
+                    opacity: 1;
+                    @include transform(translateY(0px));
+                }
+                .neuros-content-wrapper-4 {
+                    opacity: 1;
+                }
+            }
+        }
+        .slider-item {
+            position: relative;
+            background-blend-mode: overlay;
+            height: 500px;
+            &.reverse-columns {
+                .elementor-text-column {
+                    .elementor-row {
+                        .title-column {
+                            order: 1;
+                        }
+                        .slide-content-column {
+                            order: 2;
+                        }
+                        .counter-column {
+                            order: 0;
+                        }
+                    }
+                }
+            }
+            &.stretch-text-column {
+                .elementor-top-section {
+                    > .elementor-container {
+                        > .elementor-row {
+                            .elementor-text-column {
+                                height: 100%;
+                                .elementor-section {
+                                    height: 100%;
+                                    > .elementor-container {
+                                        height: 100%;
+                                        > .elementor-row {
+                                            @include align-items(stretch);
+                                            .slide-content-column {
+                                                @include flex(column, nowrap, flex-end, stretch);
+                                                margin: 10px;
+                                                padding: 25px;
+                                            }
+                                            .counter-column {
+                                                margin: 10px;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .elementor-background-video-container {
+                @include border-radius(inherit);
+                &:after {
+                    content: '';
+                    position: absolute;
+                    width: 100%;
+                    height: 100%;
+                    opacity: 0.5;
+                    left: 0;
+                    top: 0;
+                }
+                .elementor-video-iframe {
+                    height: 56.25vw;
+                    left: 50%;
+                    min-height: 100%;
+                    min-width: 100%;
+                    @include transform(translate(-50%, -50%));
+                    position: absolute;
+                    top: 50%;
+                    width: 177.77777778vh;
+                }
+                .elementor-background-video-hosted {
+                    height: 100%;
+                }
+            }
+            .neuros-video-button {
+                min-width: min-content;
+                .elementor-custom-embed-play {
+                    display: block;
+                    white-space: nowrap;
+                    position: relative;
+                    padding: 20px;
+                    cursor: pointer;
+                    top: 0;
+                    left: 0;
+                    @include transform(none);
+                    @include transition(all .3s);
+                }
+                .icon-play-wrapper {
+                    display: inline-block;
+                    position: relative;
+                    width: 28px;
+                    height: 28px;
+                    line-height: 28px;
+                    text-align: center;
+                    vertical-align: middle;
+                    @include border-radius(50%);
+                    @include transition(background-color .3s);
+                    &:before {
+                        content: '';
+                        position: absolute;
+                        left: 0;
+                        top: 0;
+                        width: 100%;
+                        height: 100%;
+                        border: 1px solid;
+                        @include clip-path(polygon(0 0, 100% 0, 100% 54%, calc(100% - 1px) 54%, 25% 100%, calc(25% - 0.5px) 100%, 0 100%, 0 0));
+                        @include border-radius(inherit);
+                        @include transition(border-color .3s);
+                    }
+                }
+                .eicon-play {
+                    position: relative;
+                    vertical-align: top;
+                    color: inherit;
+                    border: none;
+                    margin-left: 0.3em;
+                    font-size: 12px;
+                    line-height: inherit;        
+                    opacity: 1;
+                    text-shadow: none;
+                    @include box-shadow(none);
+                    @include transition(none);
+                    &:before {
+                        font-family: 'fontello';
+                        content: '\e834';
+                    }
+                }
+                .neuros_button_text {
+                    display: inline-block;
+                    font-size: 16px;
+                    line-height: 1.875em;
+                    font-weight: 600;
+                    vertical-align: middle;
+                    &:not(:first-child) {
+                        margin-left: 15px;
+                    }
+                }
+            }
+            .counter-column {
+                padding: 20px;
+                @include align-self(flex-end);
+                .elementor-counter {
+                    --counter-prefix-grow: 0;
+                    --counter-suffix-grow: 0;
+                    flex-direction: column;
+                }
+                .elementor-counter-title {
+                    font-size: 20px;
+                    line-height: 1.25em;
+                    letter-spacing: -0.03em;
+                    @include justify-content(flex-start);
+                }
+                .elementor-counter-number-wrapper {
+                    letter-spacing: -0.03em;
+                }
+            }
+        }
+        .title-column {
+            padding: 20px;
+            flex-grow: 1;
+            flex-shrink: 1;
+            flex-basis: min-content;
+        }
+        .slide-content-column,
+        .slide-image-column {
+            padding: 20px;
+            width: 100%;
+        }
+        .elementor-section,
+        .elementor-container,
+        .elementor-row {
+            position: relative;
+        }
+        .elementor-top-section {
+            height: 100%;
+            > .elementor-container {
+                height: 100%;
+                > .elementor-row {
+                    @include flex(column, nowrap, center, stretch);
+                    height: 100%;
+                }
+            }            
+        }
+        .elementor-inner-section {
+            margin: 0;
+            .elementor-row {
+                margin-top: 0;
+                margin-bottom: 0;
+            }
+        }
+        .elementor-row {            
+            @include align-items(center);
+        }
+        .neuros-heading {
+            font-size: 40px;
+            line-height: 1.125;
+            font-weight: 400;
+            letter-spacing: -0.03em;
+            .neuros-heading-content {
+                letter-spacing: -0.03em;
+                &.has_gradient_color_text {
+                    del {
+                        background-clip: text;
+                        -webkit-background-clip: text;
+                        text-decoration: none;
+                        color: transparent;
+                    }
+                }
+            }
+        }
+        .neuros-content-wrapper-2 {
+            &:not(:first-child) {
+                margin: 16px 0 0;
+            }
+        }
+        .neuros-content-wrapper-3 {
+            &:not(:first-child) {
+                margin: 27px 0 0;
+            }
+        }
+        .neuros-button {
+            --button-side-padding: 63px;
+            padding: 15px 49px 16px var(--button-side-padding);
+            &:hover {
+                padding: 15px var(--button-side-padding) 16px 49px;
+            }
+            span[class^="icon"] {
+                &.left {
+                    left: calc(var(--button-side-padding) - 20px);
+                }
+                &.right {
+                    right: calc(var(--button-side-padding) - 20px);
+                }
+            }
+        }
+    }
+    .bottom-area {
+        position: relative;
+        @include flex(row, wrap, space-between, center);
+        z-index: 10;
+        .contacts {
+            @include flex(row, wrap, flex-start, flex-start);
+            @include flex-shrink(0);
+            padding: 5px 0 20px;
+        }
+        .owl-dots {
+            margin: 0;
+            padding: 10px 0 0;
+            width: 100%;
+        }
+        .content-slider-video {
+            position: absolute;
+            @include flex-shrink(0);
+            bottom: 100%;
+            right: 0;
+            .elementor-custom-embed-play {
+                padding: 20px 35px;
+                @include border-radius(25px 0px 0px 0px);
+            }
+            .elementor-custom-embed-image-overlay {
+                padding: 20px 0 0 20px;
+                position: relative;
+                overflow: hidden;
+                &:before,
+                &:after {
+                    content: "";
+                    position: absolute;
+                    background-color: transparent;
+                    bottom: 0;
+                    height: 40px;
+                    width: 20px;
+                }
+                &:before {
+                    right: 0;
+                    left: initial;
+                    top: -20px;
+                    bottom: initial;
+                    @include border-radius(0);
+                    border-bottom-right-radius: 20px;
+                }
+                &:after {
+                    left: 0;
+                    right: initial;
+                    top: initial;
+                    bottom: 0;
+                    @include border-radius(0);
+                    border-bottom-right-radius: 20px;
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (max-width: 575px) {
+    .neuros-content-slider-widget {
+        .owl-carousel.owl-theme {
+            .owl-nav {
+                button[class*="owl-"] {
+                    .nav-button-inner {
+                        min-width: 45px;
+                        min-height: 65px;
+                    }
+                }
+            }
+        }
+        .bottom-area {
+            .owl-nav {
+                &:not(:last-child) {
+                    margin-right: 15px;
+                }
+            }
+            .content-slider-video {
+                position: relative;
+                bottom: initial;                
+                .elementor-custom-embed-image-overlay {
+                    padding: 0;
+                    &:before,
+                    &:after {
+                        display: none;
+                    }
+                }
+                .elementor-custom-embed-play {
+                    padding: 20px 30px;
+                    @include border-radius(25px);
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 576px) {
+    .neuros-content-slider-widget {
+        .bottom-area {
+            .owl-dots {
+                padding: 20px 0 0;
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 768px) {
+    .neuros-content-slider-widget {
+        .owl-carousel.owl-theme {
+            .slider-item {
+                height: 600px;
+                &.stretch-text-column {
+                    .elementor-top-section {
+                        > .elementor-container {
+                            > .elementor-row {
+                                .elementor-text-column {
+                                    .elementor-section {
+                                        > .elementor-container {
+                                            > .elementor-row {
+                                                .slide-content-column,
+                                                .counter-column {
+                                                    margin: 15px;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .neuros-heading {
+                font-size: 60px;
+            }
+            .slide-content-column {
+                width: 63%;
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .neuros-content-slider-widget {
+        .bottom-area {
+            .content-slider-video {
+                .elementor-custom-embed-play {
+                    padding: 35px 68px 22px 94px;
+                }
+            }
+        }
+        .owl-carousel.owl-theme {
+            .slider-item {
+                &.stretch-text-column {
+                    .elementor-top-section {
+                        > .elementor-container {
+                            > .elementor-row {
+                                .elementor-text-column {
+                                    .elementor-section {
+                                        > .elementor-container {
+                                            > .elementor-row {
+                                                .slide-content-column,
+                                                .counter-column {
+                                                    margin: 20px;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }    
+}
+
+@media only screen and (min-width: 1200px) {
+    .neuros-content-slider-widget {
+        .owl-carousel.owl-theme {
+            .slider-item {
+                height: 900px;
+            }
+            .neuros-heading {
+                font-size: 80px;
+            }
+        }
+        .bottom-area {
+            .owl-dots {
+                margin: 0 30px;
+            }
+        }
+    }
+}

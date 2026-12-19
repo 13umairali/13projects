@@ -1,0 +1,98 @@
+/********** Mailchimp for WordPress Widget **********/
+.mailchimp-button-border-style-gradient {
+    .mc4wp-form {
+        .mc4wp-form-fields {
+            button {
+                border-color: transparent !important;
+                .button-inner {
+                    top: calc(-1 * var(--button-border-width));
+                    left: calc(-1 * var(--button-border-width));
+                    right: calc(-1 * var(--button-border-width));
+                    bottom: calc(-1 * var(--button-border-width));
+                }
+            }
+        }
+    }          
+}
+.mailchimp-button-border-style-solid {
+    .mc4wp-form {
+        .mc4wp-form-fields {
+            button {
+                &:after,
+                &:hover:after {
+                    background: none !important;
+                }            
+                .button-inner {
+                    top: 0;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                }
+            }
+        }
+    }
+}
+.mailchimp-button-bakground-style-solid {
+    .mc4wp-form {
+        .mc4wp-form-fields {
+            button {
+                .button-inner {
+                    display: none;
+                }           
+            }
+        }
+    }
+}
+.mailchimp-button-bakground-style-gradient {
+    .mc4wp-form {
+        .mc4wp-form-fields {
+            button {
+                &,
+                &:hover {
+                    background-color: transparent !important;
+                }            
+            }
+        }
+    }
+}
+
+#form-preview {
+    @include box-sizing;
+}
+#form-preview,
+.widget_mc4wp_form_widget,
+.elementor-widget-neuros_mailchimp,
+.elementor-widget-wp-widget-mc4wp_form_widget,
+.widget {
+    .mc4wp-form {
+        .mc4wp-form-fields {            
+            position: relative;
+            .form-field {
+                position: relative;
+                border-bottom: 1px solid;
+                @include flex(row, nowrap, flex-start, flex-end);
+                @include transition(border-color .3s);
+            }
+            input[type="text"],
+            input[type="tel"],
+            input[type="number"],
+            input[type="url"],
+            input[type="email"] {
+                width: 100%;
+                padding-right: 20px;
+                border: none;
+            }
+            .input-floating-wrap {
+                width: 100%;
+            }
+            button {
+                padding: 10px 30px 11px calc(23px + 1.42857em);
+                margin-bottom: 7px;
+                @include flex-shrink(0);
+                &:hover {
+                    padding: 10px calc(23px + 1.42857em) 11px 30px;  
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,6 @@
+/********** Social Icons Elementor Widget **********/
+.elementor-social-icon {
+    i {
+        @include transition(color .3s);
+    }
+}

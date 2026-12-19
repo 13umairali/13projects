@@ -1,0 +1,42 @@
+/* ---------- Header Callback ---------- */
+.callback {
+    position: relative;
+    white-space: nowrap;
+    .callback-title {
+        font-weight: 500;
+        line-height: 1.5em;
+    }
+    .callback-text {
+        display: inline-block;
+        font-size: 20px;
+        line-height: 1.5em;
+        font-weight: 600;
+        letter-spacing: -0.03em;
+    }
+}
+.header-row {
+    .header-icons-container {
+        .callback {
+            margin: 0;
+        }
+    }
+}
+.mobile-header-menu-container {
+    .callback {
+        margin: 30px 40px 0;
+    }
+}
+.header-menu-style-compact {
+    .header-icons-container {
+        .callback {
+            min-width: auto;
+            margin: 10px 15px;
+        }
+    }
+}
+
+@media only screen and (min-width: 1800px) {
+    .callback {
+        min-width: 300px;
+    }
+}

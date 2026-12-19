@@ -1,0 +1,27 @@
+/********** Neuros Special Text Widget **********/
+.widget_neuros_special_text_widget {
+	--special-text-gradient-angle: 262deg;
+	--special-text-gradient-colorstop-1: 14.51%;
+	--special-text-gradient-colorstop-2: 95.96%;
+    .neuros-special-text-widget-text {
+    	display: inline-block;
+        font-size: 30px;
+        line-height: 1.1666em;
+        font-weight: 400;
+        letter-spacing: -0.03em;
+				background-clip: text !important;
+				-webkit-background-clip: text !important;
+				-webkit-text-fill-color: transparent;
+        p {
+        	line-height: inherit;
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+	.widget_neuros_special_text_widget {
+	    .neuros-special-text-widget-text {
+	        font-size: 60px;
+	    }
+	}
+}

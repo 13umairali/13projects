@@ -1,0 +1,168 @@
+/********** Widgets Common Stile **********/
+.widget-title,
+.footer-widget-title,
+.side-widget-title,
+
+.wp-block-search .wp-block-search__label {
+    position: relative;
+    font-weight: 400;
+    letter-spacing: -0.03em;
+    &:last-child {
+        margin: 0;
+    }
+    img {
+        display: none;
+    }
+}
+
+.sidebar {
+    .widget {
+        & + .widget {
+            margin: 30px 0 0;
+        }
+        .widget-title,
+        .widget-wrapper h1,
+        .widget-wrapper h2,
+        .widget-wrapper h3,
+        .widget-wrapper h4,
+        .widget-wrapper h5,
+        .widget-wrapper h6,
+        .wp-block-search .wp-block-search__label {
+            letter-spacing: -0.03em;
+            font-weight: 400;
+            &:not(:last-child) {
+                margin-bottom: 1em;
+            }
+        }
+        .widget-title,
+        .wp-block-heading,
+        .wp-block-search__label {            
+            --button-border-gradient-angle: 262deg;
+            --button-gradient-colorstop-1: 14.51%;
+            --button-gradient-colorstop-2: 95.96%;
+            position: relative;
+            &:first-child {
+                padding-bottom: 0.4em;
+                border-bottom: 1px solid;
+                &:before {
+                    content: '\e82d';
+                    display: block;
+                    font-family: 'fontello';
+                    font-size: 0.36em;
+                    font-weight: 400;
+                    position: absolute;
+                    top: 0;
+                    right: 0;
+                }
+            }
+        }
+        .wp-block-cover__inner-container {
+            .wp-block-heading {
+                &:first-child {
+                    padding-bottom: 0;
+                    border-bottom: none;
+                    &:before {
+                        content: none;
+                        display: none;
+                    }
+                }
+            }
+        }
+    }
+}
+.slide-sidebar-wrapper {
+    .widget {
+        & + .widget {
+            margin: 50px 0 0;
+        }
+        .widget-title,
+        .widget-wrapper h1,
+        .widget-wrapper h2,
+        .widget-wrapper h3,
+        .widget-wrapper h4,
+        .widget-wrapper h5,
+        .widget-wrapper h6,
+        .wp-block-search .wp-block-search__label {
+            letter-spacing: -0.03em;
+            font-weight: 400;
+            &:not(:last-child) {
+                margin-bottom: .55em;
+            }
+        }
+        p {
+            margin: 1.3888em 0;
+            &[style*='font-size'] {
+                line-height: 1.5555em;
+            }
+        }
+    }
+}
+.footer-widgets {
+    > .widget {
+        margin: 54px 0 0;
+        .widget-title,
+        .widget-wrapper h1,
+        .widget-wrapper h2,
+        .widget-wrapper h3,
+        .widget-wrapper h4,
+        .widget-wrapper h5,
+        .widget-wrapper h6,
+        .wp-block-search .wp-block-search__label {
+            font-weight: 600;
+            letter-spacing: normal;
+            &:not(:last-child) {
+                margin-bottom: 0.4em;
+            }
+        }
+        .wp-block-spacer {
+            & + .wp-block-image {
+                margin-top: 0;
+            }
+        }
+    }
+}
+.sidebar,
+.slide-sidebar-wrapper,
+.footer-widgets {
+    .widget {
+        p[style*='text-decoration'] {
+            a {
+                text-decoration: inherit;
+            }
+        }
+    }
+}
+
+.slide-sidebar-wrapper,
+.footer-widgets {
+    .widget {
+        p {
+            &[style*='text-decoration:underline'] {
+                &:has(> a) {
+                    text-decoration: none !important;
+                    > a {
+                        text-decoration: none;
+                        background-image: linear-gradient(to right, currentColor 0, currentColor 100%);
+                        background-position: 100% 100%;
+                        background-repeat: no-repeat;
+                        background-size: 100% 1px;
+                        @include transition(all .3s, background-size 0.4s);
+                        &:hover {
+                            background-size: 0 1px;
+                        }
+                    }
+                }
+            }            
+        }
+    }
+}
+
+@media only screen and (min-width: 1280px) {
+    .sidebar {
+        .widget {
+            & + .widget {
+                margin: 50px 0 0;
+            }
+        }
+    }
+}

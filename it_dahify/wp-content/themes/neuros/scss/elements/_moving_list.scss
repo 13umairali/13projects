@@ -1,0 +1,38 @@
+/********** Moving List Elementor Widget **********/
+.neuros-moving-list-widget {
+    line-height: 0;
+}
+.moving-list {
+    @include inline-flex(flex-start, flex-end);
+    margin: 0 -10px;
+    .moving-item {
+        width: 300px;
+        margin: 0 10px;
+        .moving-item-inner {
+            position: relative;
+            overflow: hidden;
+            padding-bottom: 100%;
+            @include border-radius(25px);
+        }
+        .moving-item-link {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            left: 0;
+            top: 0;
+        }
+        .moving-item-title {
+            position: absolute;
+            font-size: 80px;
+            font-weight: 600;
+            letter-spacing: -0.05em;
+            line-height: 0.6em;
+            bottom: -0.1em;
+            right: 0;
+            white-space: nowrap;
+            @include transform-origin(right bottom);
+            @include transform(rotate(-90deg) translateX(100%));
+            @include transition(color .3s);
+        }
+    }
+}

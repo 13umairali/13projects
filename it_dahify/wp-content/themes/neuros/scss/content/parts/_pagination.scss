@@ -1,0 +1,209 @@
+/*********** Pagination ***********/
+.listing-pagination-border-style-gradient {
+    .content-pagination,
+    .woocommerce-pagination {
+        .page-numbers,
+        .post-page-numbers {
+            border-color: transparent;
+            .button-inner {
+                top: calc(-1 * var(--button-border-width));
+                left: calc(-1 * var(--button-border-width));
+                right: calc(-1 * var(--button-border-width));
+                bottom: calc(-1 * var(--button-border-width));
+            }
+        }
+    }
+}
+.listing-pagination-border-style-solid {
+    .content-pagination,
+    .woocommerce-pagination {
+        .page-numbers,
+        .post-page-numbers {
+            &:after,
+            &:hover:after,
+            &.current:after {
+                background: none;
+            }            
+            .button-inner {
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+            }
+        }
+    }
+}
+.listing-pagination-background-style-gradient {
+    .content-pagination,
+    .woocommerce-pagination {
+        .page-numbers,
+        .post-page-numbers {
+            &,
+            &.current,
+            &:hover {
+                background-color: transparent;
+            }            
+        }
+    }
+}
+.listing-pagination-background-style-solid {
+    .content-pagination,
+    .woocommerce-pagination {
+        .page-numbers,
+        .post-page-numbers {
+            .button-inner {
+                display: none;
+            }           
+        }
+    }    
+}
+
+.content-pagination {
+    &:not(:first-child) {
+        margin-top: 50px;
+    }
+    .pagination {
+        display: block;
+        position: relative;
+        z-index: 2;
+    }
+    .nav-links {
+        --button-border-radius: 9999px;
+        --button-border-width: 1px;
+        --button-border-gradient-angle: 262deg;
+        --button-gradient-colorstop-1: 14.51%;
+        --button-gradient-colorstop-2: 95.96%;
+        margin: -10px -5px 0;
+        font-size: 0;
+        line-height: 1;
+        text-align: center;        
+    }
+    .page-numbers,
+    .post-page-numbers {
+        display: inline-block;
+        vertical-align: top;
+        margin: 10px 5px 0;
+        padding: 0 5px;
+        min-width: 50px;
+        height: 50px;
+        position: relative;
+        font-size: 14px;
+        line-height: 47px;
+        font-weight: 500;
+        text-align: center;
+        border-width: var(--button-border-width);
+        border-style: solid;
+        border-color: transparent;
+        background-origin: border-box !important;
+        @include box-sizing;
+        @include border-radius(var(--button-border-radius));
+        @include transition(all .3s);
+        z-index: 1;
+        &:after {
+            content: '';
+            position: absolute;
+            z-index: -1;
+            top: calc(-1 * var(--button-border-width));
+            left: calc(-1 * var(--button-border-width));
+            right: calc(-1 * var(--button-border-width));
+            bottom: calc(-1 * var(--button-border-width));
+            padding: var(--button-border-width);
+            @include border-radius(inherit);
+            @include mask-border(linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0));
+            -webkit-mask-composite: xor;
+                mask-composite: exclude;
+            @include box-sizing;
+        }
+        &.prev,
+        &.next {
+            padding: 0 30px 0 43px;
+            &:hover {
+                padding: 0 43px 0 30px;
+                span[class^="icon"] {
+                    &.right {
+                        opacity: 1;
+                        @include transform(translateY(-50%) translateX(0));
+                    }
+                    &.left {
+                        opacity: 0;
+                        @include transform(translateY(-50%) translateX(-1em));
+                    }
+                }
+            }
+        }
+        &.current {
+            cursor: default;
+        }
+        &.current,
+        &:hover {
+            .button-inner {
+                &:before {
+                    opacity: 0;
+                }
+                &:after {            
+                    opacity: 1;
+                }
+            }
+        }
+        span[class^="icon"] {
+            font: 400 normal 9px 'fontello';
+            position: absolute;
+            left: 24px;
+            top: 50%;
+            margin: 1px 0 0;
+            @include transform(translateY(-50%));
+            @include transition(opacity .3s, transform .3s);        
+            &.right {
+                opacity: 0;
+                right: 24px;
+                left: initial;
+                @include transform(translateY(-50%) translateX(1em));
+            }
+        }
+        &.dots {
+            cursor: default;
+            border: none;
+            background: none;
+            @include box-shadow(none);
+            min-width: 29px;
+            &:hover {
+                background: none;
+            }
+            &:after {
+                display: none;
+            }
+        }
+        .button-inner {
+            position: absolute;
+            top: calc(-1 * var(--button-border-width));
+            left: calc(-1 * var(--button-border-width));
+            right: calc(-1 * var(--button-border-width));
+            bottom: calc(-1 * var(--button-border-width));
+            padding: inherit;
+            background: none;
+            @include border-radius(inherit);
+            @include box-sizing;
+            overflow: hidden;
+            z-index: -1;
+            &:before,
+            &:after {
+                content: '';
+                position: absolute;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                @include transition(opacity .3s);
+                @include border-radius(inherit);
+                padding: inherit;
+                @include box-sizing;
+            }
+            &:before {      
+                opacity: 1;
+            }
+            &:after {   
+                opacity: 0;
+            }
+        }
+    }
+}

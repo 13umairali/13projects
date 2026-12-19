@@ -1,0 +1,42 @@
+/********** Image Carousel Elementor Widget **********/
+.elementor-widget-neuros_image_carousel {
+    .neuros-image-slider-widget {
+        .owl-carousel {
+            &.view-type-2 {
+                .owl-stage-outer {
+                    overflow: initial !important;
+                }
+                .owl-item {
+                    opacity: .5;
+                    @include transition(opacity .3s);
+                }
+                .owl-item.active {
+                    opacity: 1;
+                }
+            }
+        }
+        .slider-item {
+            font-size: 0;
+            line-height: 1;
+            .slider-item-inner {
+                @include transition(all .3s);
+            }
+            img {
+                @include transition(all .3s);
+                &:not(:first-child) {
+                    margin: 25px 0 0;
+                }
+            }
+            .slider-item-title {
+                font-size: 16px;
+                line-height: 1.4em;
+                font-weight: 600;
+            }
+            .slider-item-description {
+                &:not(:first-child) {
+                    margin: 18px 0 0;
+                }
+            }
+        }
+    }
+}

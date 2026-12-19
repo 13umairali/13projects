@@ -1,0 +1,102 @@
+/********** Testimonial Slider Elementor Widget **********/
+.neuros-testimonial-carousel-widget {
+    .testimonial-carousel-wrapper {
+        text-align: end;
+        .testimonials-slider-container {
+            text-align: start;
+            padding: 0 0 40px;
+        }
+        .author-position {
+            &:not(:first-child) {
+                &:before {
+                    content: ', ';
+                }
+            }
+        }
+        .owl-item {
+            outline: none;
+        }
+        .owl-nav {
+            .owl-prev,
+            .owl-next {
+                font-size: 13px;
+                &:before {
+                    display: none;
+                }
+                svg {
+                    width: 1em;
+                    height: 1em;
+                    fill: currentColor;
+                }
+            }
+        }
+        .testimonials-slider {
+            position: relative;
+            margin: 0 -15px;
+            width: calc(100% + 30px);
+        }
+        .testimonial-item {
+            padding: 0 15px;
+            font-size: 0;
+            line-height: 1;
+            .testimonial-photo {
+                @include flex-shrink(0);
+                img {
+                    display: block;
+                    @include border-radius(50%);
+                    position: relative;
+                }
+            }
+            .author-info {
+                font-size: 16px;
+                line-height: 2.1875em;
+                font-weight: 400;
+                &:before {
+                    content: '- ';
+                }
+            }
+            .author-container {
+                @include inline-flex(flex-start, center);
+                &:not(:first-child) {
+                    margin: 20px 0 0;
+                }
+            }
+            .testimonial {
+                font-size: 18px;
+                line-height: 1.4em;
+                font-weight: 400;
+                letter-spacing: -0.03em;
+                &:not(:first-child) {
+                    margin-top: 20px;
+                }
+                &:before {
+                    content: '\e82f';
+                    font: 400 normal 35px/1em 'fontello';
+                    display: inline-block;
+                    margin: 0 0 25px 0;
+                }
+                p {
+                    line-height: inherit;
+                }
+            }
+            &.slider-item-type-1 {
+                .testimonial-photo {
+                    width: 90px;
+                    margin: 0 29px 0 0;
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .neuros-testimonial-carousel-widget {
+        .testimonial-carousel-wrapper {
+            .testimonial-item {
+                .testimonial {
+                    font-size: 25px;
+                }
+            }
+        }
+    }
+}

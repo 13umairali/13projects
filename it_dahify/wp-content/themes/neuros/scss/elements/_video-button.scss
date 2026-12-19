@@ -1,0 +1,165 @@
+/********** Video Button Elementor Widget **********/
+.elementor-widget-neuros_video_button {
+    &.neuros-video-button-decoration-on {
+        .elementor-custom-embed-image-overlay {
+            padding: 20px 20px 0 0;
+            position: relative;
+            overflow: hidden;
+            &:before,
+            &:after {
+                content: "";
+                position: absolute;
+                background-color: transparent;
+                bottom: 0;
+                height: 40px;
+                width: 20px;
+            }
+            &:before {
+                left: 0;
+                top: -20px;
+                border-bottom-left-radius: 20px;
+            }
+            &:after {
+                right: 0;
+                bottom: 0;
+                border-bottom-left-radius: 20px;
+            }
+        }
+        &.neuros-video-button-alignment {
+            &-left {
+                .elementor-custom-embed-image-overlay {
+                    padding: 20px 20px 0 0;
+                    &:before {
+                        left: 0;
+                        right: initial;
+                        top: -20px;
+                        bottom: initial;
+                        @include border-radius(0);
+                        border-bottom-left-radius: 20px;                    
+                    }
+                    &:after {
+                        right: 0;
+                        left: initial;
+                        top: initial;
+                        bottom: 0;
+                        @include border-radius(0);
+                        border-bottom-left-radius: 20px;
+                    }
+                }
+            }
+            &-right {
+                .elementor-custom-embed-image-overlay {
+                    padding: 20px 0 0 20px;
+                    &:before {
+                        right: 0;
+                        left: initial;
+                        top: -20px;
+                        bottom: initial;
+                        @include border-radius(0);
+                        border-bottom-right-radius: 20px;
+                    }
+                    &:after {
+                        left: 0;
+                        right: initial;
+                        top: initial;
+                        bottom: 0;
+                        @include border-radius(0);
+                        border-bottom-right-radius: 20px;
+                    }
+                }
+            }
+            &-center {
+                .elementor-custom-embed-image-overlay {
+                    padding: 0 20px 0 20px;
+                    &:before {
+                        left: 0;
+                        right: initial;
+                        top: initial;
+                        bottom: 0;
+                        @include border-radius(0);
+                        border-bottom-right-radius: 20px;
+                    }
+                    &:after {
+                        right: 0;
+                        left: initial;
+                        top: initial;
+                        bottom: 0;
+                        @include border-radius(0);
+                        border-bottom-left-radius: 20px;
+                    }
+                }
+            }
+        }
+    }    
+}
+.content-slider-video,
+.neuros_video_button_widget {
+    position: relative;
+    display: inline-block;  
+    .elementor-custom-embed-play {
+        white-space: nowrap;
+        position: relative;
+        padding: 20px;
+        cursor: pointer;
+        top: 0;
+        left: 0;
+        @include transform(none);
+        @include transition(background-color .3s);
+    }
+    .icon-play-wrapper {
+        display: inline-block;
+        position: relative;
+        width: 28px;
+        height: 28px;
+        line-height: 28px;
+        text-align: center;
+        vertical-align: middle;
+        @include border-radius(50%);
+        @include transition(background-color .3s);
+        &:before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            border: 1px solid;
+            @include clip-path(polygon(0 0, 100% 0, 100% 54%, calc(100% - 1px) 54%, 25% 100%, calc(25% - 0.5px) 100%, 0 100%, 0 0));
+            @include border-radius(inherit);
+            @include transition(border-color .3s);
+        }
+    }
+    .eicon-play {
+        position: relative;
+        vertical-align: top;
+        color: inherit;
+        border: none;
+        margin-left: 0.3em;
+        font-size: 12px;
+        line-height: inherit;        
+        opacity: 1;
+        text-shadow: none;
+        @include box-shadow(none);
+        @include transition(color .3s);
+        &:before {
+            font-family: 'fontello';
+            content: '\e834';
+        }
+    }
+    .neuros_button_text {
+        display: inline-block;
+        font-size: 16px;
+        line-height: 1.875em;
+        font-weight: 600;
+        vertical-align: middle;
+        @include transition(color .3s);
+        &:not(:first-child) {
+            margin-left: 15px;
+        }
+    }
+}
+
+.neuros_video_button_container {
+    font-size: 0;
+    line-height: 1;
+}

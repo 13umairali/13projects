@@ -1,0 +1,248 @@
+// Post Filter
+.listing-filter-border-style-gradient {
+    .filter-control-wrapper {
+        .dots {
+            .filter-control-item,
+            .gallery-filter-control-item {
+                border-color: transparent;
+                .button-inner {
+                    top: calc(-1 * var(--button-border-width));
+                    left: calc(-1 * var(--button-border-width));
+                    right: calc(-1 * var(--button-border-width));
+                    bottom: calc(-1 * var(--button-border-width));
+                }
+            }
+        }        
+    }
+}
+.listing-filter-border-style-solid {
+    .filter-control-wrapper {
+        .dots {
+            .filter-control-item,
+            .gallery-filter-control-item {
+                &:after,
+                &:hover:after,
+                &.active:after {
+                    background: none;
+                }            
+                .button-inner {
+                    top: 0;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                }
+            }
+        }
+    }
+}
+.listing-filter-background-style-gradient {
+    .filter-control-wrapper {
+        .dots {
+            .filter-control-item,
+            .gallery-filter-control-item {
+                &,
+                &.active,
+                &:hover {
+                    background-color: transparent;
+                }            
+            }
+        }        
+    }
+}
+.listing-filter-background-style-solid {
+    .filter-control-wrapper {
+        .dots {
+            .filter-control-item,
+            .gallery-filter-control-item {
+                .button-inner {
+                    display: none;
+                }           
+            }
+        }        
+    }    
+}
+
+.filter-control-wrapper {
+    margin: 0 auto 50px;
+    width: 100%;
+    max-width: 1340px;
+    .dots {
+        --button-border-radius: 9999px;
+        --button-border-width: 1px;
+        --button-border-gradient-angle: 262deg;
+        --button-gradient-colorstop-1: 14.51%;
+        --button-gradient-colorstop-2: 95.96%;
+        list-style: none;
+        margin: -10px -5px 0;
+        padding: 0;
+        font-size: 0;
+        line-height: 1;
+        .dot {
+            display: inline-block;
+            position: relative;
+            vertical-align: bottom;
+            padding: 10px 27px 11px;
+            font-size: 14px;
+            line-height: 1.92857em;
+            font-weight: 500;
+            margin: 10px 5px 0 !important;                
+            cursor: pointer;
+            background: none;
+            border-width: var(--button-border-width);
+            border-style: solid;
+            border-color: transparent;
+            background-origin: border-box !important;            
+            z-index: 1;
+            @include border-radius(var(--button-border-radius));
+            @include transition(all .3s);
+            &.active {
+                cursor: default;
+                &:before {
+                    opacity: 0;
+                }
+                &:after {
+                    opacity: 1;
+                }
+            }
+            &:after {
+                content: '';
+                position: absolute;
+                z-index: -1;
+                top: calc(-1 * var(--button-border-width));
+                left: calc(-1 * var(--button-border-width));
+                right: calc(-1 * var(--button-border-width));
+                bottom: calc(-1 * var(--button-border-width));
+                padding: var(--button-border-width);
+                @include border-radius(inherit);
+                @include mask-border(linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0));
+                -webkit-mask-composite: xor;
+                    mask-composite: exclude;
+                @include box-sizing;
+            }
+            &:hover,
+            &.active {
+                .button-inner {
+                    &:before {
+                        opacity: 0;
+                    }
+                    &:after {            
+                        opacity: 1;
+                    }
+                }
+            }
+            .button-inner {
+                position: absolute;
+                top: calc(-1 * var(--button-border-width));
+                left: calc(-1 * var(--button-border-width));
+                right: calc(-1 * var(--button-border-width));
+                bottom: calc(-1 * var(--button-border-width));
+                padding: inherit;
+                background: none;
+                @include border-radius(inherit);
+                @include box-sizing;
+                overflow: hidden;
+                z-index: -1;
+                &:before,
+                &:after {
+                    content: '';
+                    position: absolute;
+                    top: 0;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                    @include transition(opacity .3s);
+                    @include border-radius(inherit);
+                    padding: inherit;
+                    @include box-sizing;
+                }
+                &:before {      
+                    opacity: 1;
+                }
+                &:after {   
+                    opacity: 0;
+                }
+            }
+        }
+    }
+}
+.elementor-section {
+    &.elementor-section-stretched {
+        &.elementor-section-full_width {
+            > .elementor-container {
+                &.elementor-column-gap-no {
+                    > .elementor-row {
+                        > .elementor-column {
+                            > .elementor-widget-wrap {
+                                .filter-control-wrapper {
+                                    padding: 0 20px;
+                                }
+                                .elementor-inner-section {
+                                    > .elementor-container {
+                                        &:not(.elementor-column-gap-no) {
+                                            .filter-control-wrapper {
+                                                padding: 0;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }                
+            }
+        }
+    }    
+}
+
+@media only screen and (min-width: 768px) {
+    .elementor-section {
+        &.elementor-section-stretched {
+            &.elementor-section-full_width {
+                > .elementor-container {
+                    &.elementor-column-gap-no {
+                        > .elementor-row {
+                            > .elementor-column {
+                                > .elementor-widget-wrap {
+                                    .filter-control-wrapper {
+                                        padding: 0 30px;
+                                    }
+                                }
+                            }
+                        }
+                    }                
+                }
+            }
+        }    
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .elementor-section {
+        &.elementor-section-stretched {
+            &.elementor-section-full_width {
+                > .elementor-container {
+                    > .elementor-row {
+                        > .elementor-column {
+                            > .elementor-widget-wrap {
+                                .filter-control-wrapper {
+                                    max-width: 1420px;
+                                }
+                            }
+                        }
+                    }
+                    &.elementor-column-gap-no {
+                        > .elementor-row {
+                            > .elementor-column {
+                                > .elementor-widget-wrap {
+                                    .filter-control-wrapper {
+                                        padding: 0 40px;
+                                    }
+                                }
+                            }
+                        }
+                    }                
+                }
+            }
+        }    
+    }
+}

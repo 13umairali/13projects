@@ -1,0 +1,73 @@
+/********** Single Vacancy **********/
+.single-vacancy {
+    .vacancy-post-content {
+        margin: -6px 0 0;
+        .vacancy-content-title {
+            &:not(:last-child) {
+                margin-bottom: 0.25em;
+            }
+            &:not(:first-child) {
+                margin-top: 2.375em;
+            }
+        }
+    }
+    .vacancy-post-button {
+        font-size: 0;
+        line-height: 1;
+        &:not(:first-child) {
+            margin: 36px 0 0;
+        }
+    }
+}
+.vacancy-post-meta {
+    margin: 0 -10px;
+    font-size: 0;
+    line-height: 1;
+    .vacancy-post-meta-item {
+        display: inline-block;
+        vertical-align: top;
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 30px;
+        letter-spacing: -0.03em;
+        margin: 0 10px;
+        max-width: calc(100% - 20px);
+        overflow: hidden;
+        white-space: nowrap;
+        -ms-text-overflow: ellipsis;
+        text-overflow: ellipsis;
+        position: relative;
+        @include box-sizing;
+    }
+}
+.vacancy-info {
+    padding: 43px 35px 48px;
+    @include border-radius(25px);
+    &:not(:last-child) {
+        margin-bottom: 30px;
+    }
+}
+.vacancy-info,
+.vacancy-item {
+    .vacancy-post-title {
+        letter-spacing: -0.03em;
+        line-height: 1.1666666em;
+        margin: 0;
+        &:not(:last-child) {
+            margin-bottom: 0.3em;
+        }
+    }
+    .vacancy-salary {
+        &:not(:first-child) {
+            margin-top: 25px;
+        }
+        .vacancy-salary-value {
+            font-size: 20px;
+            line-height: 27px;
+            font-weight: 600;
+        }
+    }
+}
+.related-vacancy-title {
+    margin: 0 0 32px;
+}

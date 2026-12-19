@@ -1,0 +1,290 @@
+/*********** Comments ***********/
+
+// Comments List
+.post-comments-wrapper {
+    &:not(:first-child) {
+        margin: 90px 0 0;
+    }
+    .comment-respond {
+        padding: 30px 20px;
+        @include border-radius(25px);
+        .logged-in-as {
+            color: inherit;
+        }
+    }
+    > .comment-respond {        
+        &:not(:first-child) {
+            margin: 94px 0 0;
+        }
+    }
+}
+.post-comments-title {
+    letter-spacing: -0.03em;
+    &:not(:last-child) {
+        margin-bottom: 0.9em;
+    }    
+}
+.comment-reply-title {
+    letter-spacing: -0.03em;
+    &:not(:last-child) {
+        margin-bottom: 0.5em;
+    }
+    small {
+        font-size: 60%;
+        line-height: 1;
+        margin: 0 0 0 6px;
+    }
+}
+.post-comment-wrapper {
+    &.bypostauthor {
+        > .post-comment-item {
+            .post-comment-author {
+                &:after {
+                    content: '\f007';
+                    font: 400 normal 1em 'Font Awesome 5 Free';
+                    margin: 0 0 0 10px;
+                    color: #00dbb0;
+                }
+            }
+        }
+    }
+}
+.post-comment-avatar {
+    @include flex-shrink(0);
+    float: left;
+    .avatar {
+        position: relative;
+        @include border-radius(25px);
+        width: 45px;
+        height: auto;
+        margin: 3px 15px 0 0;
+    }
+    & + .post-comment-main .post-comment-meta {
+        margin-left: 60px;
+    }
+}
+.post-comment-main {
+    width: 100%;
+}
+.post-comment-info {
+    margin: 0;
+}
+.post-comment-meta {
+    margin-top: -1px;
+}
+.post-comment-author {
+    font-weight: 600;
+    letter-spacing: -0.05em;
+}
+.post-comment-buttons {
+    @include flex-shrink(0);
+    white-space: nowrap;
+    font-size: 0;
+    line-height: 1;
+    margin: 10px -3px 0 -2px;
+    a {
+        margin: 0 3px 0 2px;
+        display: inline-block;
+        vertical-align: top;
+        font-weight: 500;
+        font-size: 14px;
+        line-height: 25px;
+        padding: 5px 15px;
+        @include border-radius(25px);
+        position: relative;
+    }
+}
+.post-comment-content {
+    clear: both;
+    &:not(:first-child) {
+        padding-top: 20px;
+    }
+}
+.post-comment-date {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4286em;
+    &:not(:first-child) {
+        margin-top: 5px;
+    }
+}
+.post-comment-wrapper {
+    margin-top: 38px;
+    > .post-comment-wrapper,
+    > .comment-respond {
+        margin: 38px 0 0 30px;
+    }
+}
+.post-comments-list {
+    > .post-comment-wrapper {
+        &:first-child {
+            margin-top: 0;
+        }
+    }
+    > .comment-respond {
+        &:not(:first-child) {
+            margin-top: 38px;
+        }
+    }
+}
+
+// Respond Form
+.comment-form {
+    position: relative;
+    z-index: 2;
+    .form-field {        
+        &.form-message {
+            textarea {
+                height: 112px;
+            }
+        }
+    }
+    .submit {
+        margin: 36px 0 0;
+    }
+    button.submit {
+        .content-wrapper & {
+            background-image: none;
+        }
+        padding: 10px 26px 11px 43px;
+        &:not(:disabled):hover {
+            padding: 10px 43px 11px 26px;        
+        }
+        &:after {
+            display: none;
+        }
+        &:hover {
+            .content-wrapper & {
+                background-image: none;
+            }
+        }
+    }
+}
+.form-fields {
+    margin: -20px -20px 0;
+    padding-top: 6px;
+    position: relative;
+    @include clearfix;
+    .form-field {
+        margin: 20px 20px 0;
+        width: calc(100% - 40px);
+        float: left;
+        &.form-cookies {
+            margin-top: 22px;
+        }
+    }
+}
+
+// Comment Navigation
+.comment-navigation {
+    margin: 30px 0 0;
+    .nav-previous {
+        text-align: left;
+        a {
+            &:before {
+                content: '\f10c';
+                display: inline-block;
+                font: 400 normal 1em/1.2em 'Flaticon';
+                margin: 4px 10px 0 0;
+                vertical-align: top;
+            }
+        }
+    }
+    .nav-next {
+        text-align: right;
+        a {
+            &:after {
+                content: '\f10c';
+                display: inline-block;
+                font: 400 normal 1em/1.2em 'Flaticon';
+                margin: 4px 0 0 10px;
+                vertical-align: top;
+                @include transform(scale(-1, 1));
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 576px) {
+    // Comments List
+    .post-comment-wrapper {
+        > .post-comment-wrapper,
+        > .comment-respond {
+            margin: 38px 0 0 50px;
+        }
+    }
+
+    .post-comment-item {
+        @include flex(row, nowrap, flex-start, flex-start);
+        position: relative;
+    }
+    .post-comment-avatar {
+        .avatar {
+            width: auto;
+            margin: 0 41px 0 0;
+        }
+        & + .post-comment-main .post-comment-meta {
+            margin-left: 0;
+        }
+    }
+    .post-comment-content {
+        &:not(:first-child) {
+            padding-top: 10px;
+        }
+    }
+    .post-comment-info {
+        margin: -2px 30px 0 0;
+    }
+    .post-comment-meta {
+        @include flex(row, nowrap, space-between, flex-start);
+    }
+    .post-comment-buttons {
+         margin: 0 -3px 0 -2px;;
+     }
+    .post-comment-date {
+        font-size: 14px;
+    }
+
+    // Respond Form
+    .form-fields {
+        .form-name,
+        .form-url,
+        .form-email {
+            width: calc(50% - 40px);
+        }
+    }
+}
+
+@media only screen and (min-width: 768px) {
+    // Comments List
+    .post-comment-wrapper {
+        &:not(:first-child) {
+            margin: 68px 0 0;
+        }
+        > .post-comment-wrapper,
+        > .comment-respond {
+            margin: 68px 0 0 115px;
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    // Comments List
+    .post-comments-wrapper {
+        .comment-respond {
+            padding: 70px 75px 75px;
+            @include border-radius(25px);
+        }
+        &:not(:first-child) {
+            margin: 145px 0 0;
+        }
+        > .comment-respond {
+            &:not(:first-child) {
+                margin: 160px 0 0;
+            }
+        }
+    }
+    .post-comment-author {
+        font-size: 1.5625em;
+    }
+}

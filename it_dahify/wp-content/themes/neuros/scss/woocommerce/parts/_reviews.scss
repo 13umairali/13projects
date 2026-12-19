@@ -1,0 +1,251 @@
+/********** WooCommerce Reviews **********/
+.woocommerce {
+    #reviews {
+        max-width: 995px;
+        #comments {
+            ol.commentlist {
+                margin: 0;
+                li.review {
+                    &:not(:first-child) {
+                        margin-top: 50px;
+                    }
+                    .comment_container {
+                        display: block;
+                        .comment-avatar {
+                            @include flex-shrink(0);
+                            margin: 0 15px 0 0;
+                            float: left;
+                            .avatar {
+                                width: 45px;
+                                height: auto;
+                                position: relative;
+                                @include border-radius(25px);
+                                padding: 0;
+                                border: none;
+                            }
+                        }
+                        .comment-text {
+                            width: 100%;
+                            margin: 0;
+                            padding: 0;
+                            border: none;
+                        }
+                        .comment-meta {
+                            margin-left: 60px;
+                            margin-right: 0;
+                            .star-rating {
+                                margin: 10px 0 0;
+                                float: none;
+                            }
+                        }
+                        .woocommerce-review__author {
+                            font-size: 18px;
+                            line-height: 35px;
+                            font-weight: 600;
+                            letter-spacing: -0.03em;
+                        }
+                        .comment-date {
+                            font-size: 14px;
+                            line-height: 1.4286em;
+                            font-weight: 500;
+                            &:not(:first-child) {
+                                margin-top: 1px;
+                            }
+                        }
+                        .description {
+                            margin: 0;
+                            &:not(:first-child) {
+                                margin: 10px 0 0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        #comment {
+            height: 130px;
+        }
+    }
+    .comment-reply-title {
+        display: block;
+        margin: 0 0 18px;
+    }
+    #review_form_wrapper {
+        padding: 40px;
+        @include border-radius(25px);
+        &:not(:first-child) {
+            margin: 45px 0 0;
+        }
+    }
+    #review_form {
+        #respond {
+            .form-fields {
+                margin-top: 0;
+            }
+            p.comment-form-cookies-consent {
+                margin: 26px 0;
+                clear: both;
+            }
+            .form-rating {
+                & + .form-message {
+                    margin-top: 20px;
+                }
+            }
+            p.stars {
+                margin: 0;
+                font-size: 0;
+                line-height: 1;
+                span {
+                    line-height: 1em;
+                    letter-spacing: 3px;
+                }
+                a {
+                    font-size: 12px;
+                    margin: 0;
+                    &:before {
+                        content: '\e829';
+                        font: 400 normal 12px/1 'Fontello';
+                        color: #b9b9b9;
+                    }
+                    &:hover~a:before {
+                        //opacity: .4;
+                    }
+                    &.active:before {
+                        color: #fac12e;
+                    }
+                }
+                &:hover {
+                    a {
+                        &:before,
+                        &.active:before {
+                            color: #fac12e;
+                        }
+                    }
+                }
+                &.selected {
+                    a {
+                        &:not(.active):before {
+                            color: #fac12e;
+                            //opacity: 1;
+                        }
+                        &.active~a:before {
+                            color: #b9b9b9;
+                        }
+                    }
+                }
+                &:not(.selected) {
+                    a {
+                        &:hover {
+                            &~a:before {
+                                color: #b9b9b9;
+                            }
+                        }
+                    }
+                }
+            }
+            .submit {
+                margin-top: 30px;
+                padding: 10px 29px 11px calc(23px + 1.42857em);
+                &:hover {
+                    padding: 10px calc(23px + 1.42857em) 11px 29px;
+                    @include box-shadow(0 6px 15px rgba(0, 0, 0, .15));
+                    &:before {
+                        opacity: 0;
+                        @include transform(translateY(-50%) translateX(-1em));
+                    }
+                    &:after {
+                        opacity: 1;
+                        @include transform(translateY(-50%) translateX(0));
+                    }
+                }
+                &:before,
+                &:after {
+                    content: '\e82d';
+                    font: 400 normal 0.642857em 'fontello';
+                    display: block;
+                    position: absolute;
+                    left: 23px;
+                    top: 50%;
+                    @include transform(translateY(-50%));
+                    @include transition(opacity .3s, transform .3s);            
+                }
+                &:after {
+                    opacity: 0;
+                    right: 24px;
+                    left: initial;
+                    bottom: initial;
+                    z-index: initial;
+                    padding: 0;
+                    background: none;
+                    @include mask-border(none, none);
+                    @include transform(translateY(-50%) translateX(1em));
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 576px) {
+    .woocommerce {
+        #reviews {
+            #comments {
+                ol.commentlist {
+                    li.review {
+                        .comment_container {
+                            @include flex(row, nowrap, flex-start, flex-start);
+                            .comment-avatar {
+                                margin: 0 42px 0 0;
+                                .avatar {
+                                    width: 118px;
+                                }
+                            }
+                            .description {
+                                margin: 0;
+                            }
+                            .comment-meta {
+                                margin: -2px 0 0;
+                                @include flex(row, nowrap, space-between, center);
+                                .star-rating {
+                                    margin: 0;
+                                }
+                            }
+                            .comment-date {
+                                font-size: 14px;
+                            }
+                        }
+                    }
+                }
+            }
+            #review_form {
+                #respond {
+                    p.comment-form-cookies-consent {
+                        margin: 26px 0;
+                        clear: both;
+                    }
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .woocommerce {
+        #reviews {
+            #comments {
+                ol.commentlist {
+                    li.review {
+                        .comment_container {
+                            .woocommerce-review__author {
+                                font-size: 25px;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        #review_form_wrapper {
+            padding: 73px 75px 87px 72px;
+        }
+    }
+}

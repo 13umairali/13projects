@@ -1,0 +1,11 @@
+/********** Image Box Elementor Widget **********/
+.elementor-widget-image-box {
+    .elementor-image-box-wrapper {
+        line-height: 0;
+        .elementor-image-box-img {
+        	img {
+        		display: inline-block;
+        	}
+        }
+    }
+}

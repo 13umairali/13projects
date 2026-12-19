@@ -1,0 +1,15 @@
+/********** WC Products Elementor Widget **********/
+.elementor-widget-neuros_products {
+    .woocommerce {
+        .catalog-top-info-wrapper {
+            display: none;
+        }
+        ul.products {
+            li.product {
+                .woocommerce-loop-product__wrapper {
+                    @include transition(all .3s);
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,31 @@
+/*********** Grid Blog Archive ***********/
+.archive-listing-wrapper.grid-listing {
+    margin: -15px -20px;
+    .grid-item {
+        padding: 15px 20px;
+        @include box-sizing;
+    }
+}
+
+@media screen and (min-width: 768px) {
+    .grid-blog-item-wrapper {
+        &:not(.neuros-format-quote) {
+            .blog-item {
+                .post-meta-header {
+                    &:first-child {
+                        margin-left: 40px;
+                        margin-right: 35px;
+                    }
+                }
+                .post-title,
+                .post-content,
+                .post-labels,
+                .post-meta-item-tags,
+                .post-more-button {
+                    margin-left: 40px;
+                    margin-right: 35px;
+                }
+            }
+        }
+    }
+}

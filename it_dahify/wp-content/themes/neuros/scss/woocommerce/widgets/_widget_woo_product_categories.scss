@@ -1,0 +1,166 @@
+/********** WooCommerce Product Categories Widget **********/
+.widget_product_categories {
+    ul {
+        list-style: none;
+        padding: 0;
+        position: relative;
+        margin: 0;
+        li {
+            position: relative;
+            font-weight: 500;
+            padding: 0;
+            @include transition(color .3s);
+            &:not(:first-child) {
+                margin: 6px 0 0;
+            }
+            &:before {
+                content: none;
+                display: none;
+            }
+            &.cat-item-hierarchical {
+                margin-right: 20px;
+                margin-left: 0;
+            }
+            .widget-archive-trigger {
+                display: block;
+                position: absolute;
+                z-index: 1;
+                top: 0;
+                right: -20px;
+                left: auto;
+                text-align: right;
+                cursor: pointer;
+                font: 400 normal 12px/30px 'fontello';
+                width: 20px;
+                height: 30px;
+                @include transition(all .3s);
+                &:before {
+                    content: '\e824';
+                }
+                &.active {
+                    @include transform(rotate(90deg) translate(-6px, -4px));
+                    -webkit-transform-origin: center center;
+                    -moz-transform-origin: center center;
+                    -ms-transform-origin: center center;
+                    -o-transform-origin: center center;
+                    transform-origin: center center;
+                }
+            }
+            .post-count {
+                @include flex-shrink(0);
+                margin: 0 0 0 20px;
+            }
+            > ul {
+                margin: 0 -20px 0 0;
+                padding: 6px 0 0;
+            }
+        }
+        > li {
+            padding: 0 0 0 24px;
+            &:before {
+                content: '';
+                position: absolute;
+                display: block;
+                width: 5px;
+                height: 5px;
+                @include border-radius(50%);
+                @include transition(background-color .3s);
+                left: 1px;
+                right: initial;
+                top: 13px;
+            }
+        }
+    }
+}
+.wc-block-product-categories {
+    padding: 2.5em;
+    @include border-radius(25px);
+    &:last-child {
+        margin-bottom: 0;
+    }
+    &.has-text-color {
+        li {
+            &:hover {
+                a {
+                    color: inherit;
+                }
+            }
+            a {
+                color: inherit;
+            }
+        }
+    }
+    &.is-list {
+        .wc-block-product-categories-list {
+            font-weight: 600;
+            > li {
+                padding: 0;
+                &:not(:last-child) {
+                    margin-bottom: 1.1111em;
+                }
+                @include transition(padding .3s);            
+                &:before {
+                    display: none;
+                }
+                > a {
+                    position: relative;
+                    letter-spacing: -0.03em;
+                    &:before {
+                        content: '\e82d';
+                        font: 400 normal 0.5625em/1em 'fontello';
+                        display: block;
+                        position: absolute;
+                        left: 0;
+                        top: 0.8em;
+                        opacity: 0;
+                        @include transition(opacity .3s);
+                    }
+                    &:hover {
+                        padding: 0 0 0 1.05555em;
+                        &:before {
+                            opacity: 1;
+                        }
+                    }
+                }
+                ul {
+                    margin-top: 1.1111em;
+                }
+            }
+            .wc-block-product-categories-list-item-count {
+                @include transition(color .3s);
+            }
+        }
+        .wc-block-product-categories-list--has-images {
+            .wc-block-product-categories-list-item {
+                padding: 0;
+                margin: 0 0 0 94px;
+                &:not(:first-child) {
+                    margin-top: 6px;
+                }
+                &:before {
+                    content: none;
+                    display: none;
+                }
+                .wc-block-product-categories-list-item__image {
+                    max-width: 70px;
+                    @include border-radius(3px);
+                    overflow: hidden;
+                    margin: 0 24px 0 -94px;
+                }
+            }
+        }
+    }
+    button.wc-block-product-categories__button {
+        margin: 0 0 0 10px;
+        padding: 0;
+        height: 50px;
+        min-width: 50px;
+        svg {
+            width: 16px;
+            position: relative;
+            left: 1px;
+            top: 2px;
+            right: initial;
+        }
+    }
+}

@@ -1,0 +1,116 @@
+/* ---------- Header Search ---------- */
+.search-trigger,
+.search-link {
+    .search-trigger-icon {
+        display: block;        
+        font: 400 normal 18px/1.2222em 'fontello';
+        cursor: pointer;
+        @include transition(color .3s, opacity .3s);
+        .mobile-header-menu-container & {
+            font-size: 19px;
+            line-height: 1.0526em;
+        }
+        &:before {
+            content: '\e81b';
+        }
+    }
+}
+.search-trigger {
+    .search-trigger-icon {
+        &:hover {
+            opacity: 0.35;
+        }
+    }
+}
+
+.site-search {
+    position: fixed;
+    left: 0;
+    top: -100px;
+    right: 0;
+    padding: 20px 46px 20px 5px;
+    height: 25px;
+    z-index: 1000000;
+    opacity: 0;
+    @include transition(opacity .3s, top .3s);
+    border-bottom-width: 1px;
+    border-bottom-style: solid;
+    &.active {
+        top: var(--wp-admin--admin-bar--height, 0);
+        opacity: 1;
+    }
+    .site-search-close {
+        position: absolute;
+        top: 50%;
+        right: 15px;
+        left: initial;
+        width: 16px;
+        height: 16px;
+        margin: -8px 0 0;
+        cursor: pointer;
+        @include transition(opacity .3s);
+        font: 400 normal 16px/16px 'fontello';
+        text-align: center;
+        &:before {
+            content: '\e803';
+        }
+        &:hover {
+            opacity: .5;
+        }
+    }
+    .search-form {
+        border: none;
+        padding: 0;
+        .search-form-field {
+            padding: 0 0 0 50px;
+            border: none;
+            @include border-radius(0);
+            height: 25px;
+            line-height: 25px;
+        }
+        .search-form-icon {
+            left: initial;
+            right: initial;
+            top: 50%;
+            bottom: initial;
+            width: 42px;
+            height: 42px;
+            margin: -22px 0 0;
+            background: none;
+            font-size: 20px;
+            line-height: 44px;
+            &:hover {
+                background: none;
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .site-search {
+        padding: 37px 100px 37px 40px;
+        height: 25px;
+        .site-search-close {
+            right: 40px;
+            left: initial;
+            width: 20px;
+            height: 20px;
+            margin: -10px 0 0;
+            font-size: 20px;
+        }
+        .search-form {
+            .search-form-field {
+                padding: 0 0 0 95px;
+                height: 25px;
+                line-height: 25px;
+            }
+            .search-form-icon {
+                width: 42px;
+                height: 42px;
+                margin: -21px 0 0;
+                font-size: 22px;
+                line-height: 42px;
+            }
+        }
+    }
+}

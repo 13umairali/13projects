@@ -1,0 +1,172 @@
+/********** 404 Page **********/
+.error-404-wrapper {
+    position: absolute;
+    width: 100%;
+    min-height: 100%;    
+    text-align: center;
+    padding: 20px;
+    -webkit-background-size: cover;
+    background-size: cover;
+    @include box-sizing;
+    overflow: hidden;
+    @include flex(column, nowrap, center, center);
+    .error-404-container {
+        width: 100%;
+        height: 100%;
+        padding: 0 20px;
+        @include flex-grow(1);
+        @include border-radius(25px);
+        @include flex(column, nowrap, center, center);
+        @include box-sizing;
+    }
+    .error-404-content,
+    .error-404-text-column {
+        width: 100%;
+        @include box-sizing;
+    }
+    .error-404-content {
+        margin-top: 40px;
+    }
+    .error-404-text-column {
+        text-align: center;
+        .error-404-text {
+            vertical-align: middle;
+        }
+    }
+    .error-404-inner {
+        padding: 40px 0;
+        max-width: 1340px;
+        width: 100%;
+        margin: 0 auto;        
+        @include flex(row, wrap, flex-start, center);
+        @include box-sizing;
+        .error-404-text {
+            font-size: 100px;
+            font-weight: 600;
+            line-height: 1;
+            letter-spacing: -0.05em;
+            color: transparent;
+        }
+        .error-404-title {
+            font-size: 30px;
+            letter-spacing: -0.03em;      
+            margin-top: 19px;
+            margin-bottom: 17px;
+        }
+        .error-404-button {
+            position: relative;
+            z-index: 2;
+            font-size: 0;
+            line-height: 1;
+            &:not(:first-child) {
+                margin: 34px 0 0;
+            }
+            .neuros-button {
+                &:hover {
+                    &:before {
+                        opacity: 0;
+                        @include transform(translateY(-50%) translateX(-1em));
+                    }
+                    &:after {
+                        opacity: 1;
+                        @include transform(translateY(-50%) translateX(0));
+                    }
+                }
+                &:before,
+                &:after {
+                    content: '\e82d';
+                    font: 400 normal 0.642857em 'fontello';
+                    display: block;
+                    position: absolute;
+                    left: 23px;
+                    top: 50%;
+                    @include transform(translateY(-50%));
+                    @include transition(opacity .3s, transform .3s);            
+                }
+                &:after {
+                    opacity: 0;
+                    right: 24px;
+                    left: initial;
+                    bottom: initial;
+                    z-index: initial;
+                    padding: 0;
+                    background: none;
+                    @include mask-border(none, none);
+                    @include transform(translateY(-50%) translateX(1em));
+                }
+            }
+        }
+        .error-404-info-text {            
+            &:not(:first-child) {
+                margin: 17px 0 0;
+            }
+        }
+        .wrapper-socials {
+            font-size: 15px;
+            &:not(:first-child) {
+                margin-top: 30px;
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 576px) {
+    .error-404-container {
+        .error-404-inner {
+            flex-wrap: nowrap;
+            .error-404-text {
+                font-size: 100px;
+                writing-mode: vertical-lr;
+                @include transform(rotate(180deg));
+            }
+        }
+        .error-404-text-column {
+            width: 41.6666%;
+            padding-right: 20px;
+            padding-left: 2%;
+            text-align: left;
+        }
+        .error-404-content {
+            width: 50%;
+            padding-left: 20px;
+            margin-top: 0;
+            text-align: left;
+        }
+    }
+}
+
+@media only screen and (min-width: 768px) {
+    .error-404-wrapper {
+        padding: 40px 45px 50px;
+        .error-404-inner {
+            .error-404-title {
+                font-size: 40px;
+            }
+            .error-404-text {
+                font-size: 200px;
+            }
+            .wrapper-socials {
+                &:not(:first-child) {
+                    margin-top: 53px;
+                }
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 1280px) {
+    .error-404-wrapper {
+        padding: 40px 45px 50px;
+        .error-404-inner {
+            .error-404-title {
+                font-size: 80px;
+            }
+            .error-404-text {
+                font-size: 300px;
+            }
+            .error-404-info-text {
+                padding-right: 10%;
+            }
+        }
+    }
+}

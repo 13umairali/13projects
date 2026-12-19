@@ -1,0 +1,60 @@
+/********** Search Result Page **********/
+.search-form {
+    position: relative;
+    padding: 4px;
+    .search-form-field {
+        background: none;
+        outline: none;
+        padding: 0 55px 12px 0;
+        height: 40px;
+        font-size: 16px;
+        line-height: 22px;
+        font-weight: 400;
+        margin: 0;
+        @include box-sizing;
+        &::-webkit-input-placeholder {
+            opacity: 1;
+        }
+
+        &:-moz-placeholder {
+            opacity: 1;
+        }
+
+        &::-moz-placeholder {
+            opacity: 1;
+        }
+
+        &:-ms-input-placeholder {
+            opacity: 1;
+        }
+    }
+    .search-form-icon {
+        display: block;
+        width: 20px;
+        height: 20px;
+        position: absolute;
+        right: 8px;
+        top: 8px;
+        bottom: 8px;
+        z-index: 2;
+        text-align: center;
+        font: 400 normal 19px/20px 'fontello';
+        cursor: pointer;
+        @include transition(color .3s);
+        &:before {
+            content: '\e81b';
+        }
+    }
+}
+.neuros-no-results-title {
+    text-align: center;
+}
+.neuros-no-result-search-form {
+    max-width: 800px;
+    margin: 0 auto;
+    .search-form-icon {
+        bottom: 1em;
+        top: initial;
+        right: 4px;
+    }
+}

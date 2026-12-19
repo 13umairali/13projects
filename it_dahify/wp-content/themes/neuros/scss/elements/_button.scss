@@ -1,0 +1,250 @@
+/********** Button Elementor Widget **********/
+.neuros-button-border-style-gradient {
+	.button-container,
+    .price-item-button-container,
+    .vacancy-item-button,
+    .content-slider-item-buttons,
+    .header-mobile-button,
+    .header-button-container {
+		.neuros-button {
+	        border-color: transparent !important;
+	        .button-inner {
+	            top: calc(-1 * var(--button-border-width));
+	            left: calc(-1 * var(--button-border-width));
+	            right: calc(-1 * var(--button-border-width));
+	            bottom: calc(-1 * var(--button-border-width));
+	        }
+	    }
+	}    
+    &.neuros-button-type-alt {
+        .button-container {
+            .neuros-button {
+                border: none;
+            }
+        }                
+    }
+}
+.neuros-button-border-style-solid {
+    .button-container,
+    .price-item-button-container,
+    .vacancy-item-button,
+    .content-slider-item-buttons,
+    .header-mobile-button,
+    .header-button-container {
+        .neuros-button {
+            &:after,
+            &:hover:after {
+                background: none;
+            }            
+            .button-inner {
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+            }
+        }
+    }
+    &.neuros-button-type-alt {
+        .button-container {
+            .neuros-button {
+                border-bottom-width: var(--button-border-width, 1px);
+                border-bottom-style: solid;
+                background-image: none;
+            }
+        }                
+    }
+}
+.neuros-button-bakground-style-solid {
+    .button-container,
+    .price-item-button-container,
+    .vacancy-item-button,
+    .content-slider-item-buttons,
+    .header-mobile-button,
+    .header-button-container {
+        .neuros-button {
+            .button-inner {
+            	display: none;
+            }            
+        }
+    }
+}
+.neuros-button-bakground-style-gradient {
+    .button-container,
+    .price-item-button-container,
+    .vacancy-item-button,
+    .content-slider-item-buttons,
+    .header-mobile-button,
+    .header-button-container {
+        .neuros-button {
+            &,
+            &:hover {
+                background-color: transparent !important;
+            }
+        }
+    }  
+}
+.elementor-widget-neuros_button {
+	&.neuros-button-type-simple {
+		.neuros-button {
+			&,
+			&:hover {
+				padding: 10px 24px 11px 24px;
+			}
+			span.icon-button-arrow {
+				display: none;
+			}
+		}
+	}
+    &.neuros-button-type-alt {
+        .neuros-button {
+            --button-border-gradient-angle: 262deg;
+            --button-gradient-colorstop-1: 14.51%;
+            --button-gradient-colorstop-2: 95.96%;
+            padding: 0 0 5px 1.42857em;
+            background-size: 100% var(--button-border-width, 1px);
+            background-repeat: no-repeat;
+            background-position: 100% 100%;
+            background-color: transparent;
+            border: none;
+            @include border-radius(0);
+            @include box-shadow(none !important);
+            &:after {
+                display: none;
+            }
+            span[class^="icon"] {
+                font-size: 0.6429em;                
+                top: 1em;
+                left: 0;
+                @include transform(none);
+                &.right {
+                    right: 0;
+                    left: initial;
+                    @include transform(translateX(1em));
+                }
+            }            
+            &:hover {
+                background-color: transparent;
+                padding: 0 1.42857em 5px 0;
+                span[class^="icon"] {
+                    &.left {
+                        @include transform(translateX(-1em) !important);
+                    }
+                    &.right {
+                        @include transform(translateX(0) !important);
+                    }
+                }
+            }
+        }
+    }
+    .button-widget {
+        line-height: 1;
+        font-size: 0;
+    }
+    .button-container {
+        position: relative;
+        display: inline-block;
+        line-height: 1;
+        font-size: 0;
+    }
+    .neuros-button-decoration {
+        display: inline-block;
+        position: relative;
+        overflow: hidden;
+        &:before,
+        &:after {
+            content: "";
+            position: absolute;
+            background-color: transparent;
+            bottom: 0;
+            height: 40px;
+            width: 20px;
+            @include transition(box-shadow .3s);
+        }
+    }
+    &.decoration-position- {
+        &bottom {
+            .neuros-button-decoration {
+                padding: 0 20px 0 20px;
+                &:before {
+                    left: 0;
+                    right: initial;
+                    top: initial;
+                    bottom: 0;
+                    @include border-radius(0);
+                    border-bottom-right-radius: 20px;
+                }
+                &:after {
+                    right: 0;
+                    left: initial;
+                    top: initial;
+                    bottom: 0;
+                    @include border-radius(0);
+                    border-bottom-left-radius: 20px;
+                }
+            }
+        }
+        &top {
+            .neuros-button-decoration {
+                padding: 0 20px 0 20px;
+                &:before {
+                    left: 0;
+                    right: initial;
+                    top: 0;
+                    bottom: initial;
+                    @include border-radius(0);
+                    border-top-right-radius: 20px;
+                }
+                &:after {
+                    right: 0;
+                    left: initial;
+                    top: 0;
+                    bottom: initial;
+                    @include border-radius(0);
+                    border-top-left-radius: 20px;
+                }
+            }
+        }
+        &left {
+            .neuros-button-decoration {
+                padding: 20px 20px 0 0;
+                &:before {
+                    left: 0;
+                    right: initial;
+                    top: -20px;
+                    bottom: initial;
+                    @include border-radius(0);
+                    border-bottom-left-radius: 20px;                    
+                }
+                &:after {
+                    right: 0;
+                    left: initial;
+                    top: initial;
+                    bottom: 0;
+                    @include border-radius(0);
+                    border-bottom-left-radius: 20px;
+                }
+            }
+        }
+        &right {
+            .neuros-button-decoration {
+                padding: 20px 0 0 20px;
+                &:before {
+                    right: 0;
+                    left: initial;
+                    top: -20px;
+                    bottom: initial;
+                    @include border-radius(0);
+                    border-bottom-right-radius: 20px;
+                }
+                &:after {
+                    left: 0;
+                    right: initial;
+                    top: initial;
+                    bottom: 0;
+                    @include border-radius(0);
+                    border-bottom-right-radius: 20px;
+                }
+            }
+        }
+    }
+}

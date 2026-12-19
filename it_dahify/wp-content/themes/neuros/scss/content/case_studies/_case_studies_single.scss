@@ -1,0 +1,76 @@
+/*********** Case Studies Single ***********/
+.case-study-side-info {
+    padding: 20px;
+    @include border-radius(25px);
+    &:not(:last-child) {
+        margin-bottom: 32px;
+    }
+    .case-study-info-logo {
+        margin: 0 -5px;
+        padding: 50px 20px 40px;
+        @include border-radius(25px);
+        img {
+            max-width: 77%;
+            margin: 0 auto;
+        }
+    }
+    .case-study-info-text {
+        &:not(:first-child) {
+            margin-top: 30px;
+        }
+        .case-study-info-text-item {
+            &:not(:last-child) {
+                margin-bottom: 20px;
+            }
+            &.client {
+                .case-study-info-text-item-value {
+                    font-size: 25px;
+                    font-weight: 600;
+                    letter-spacing: -0.03em;
+                }
+            }
+            .case-study-info-text-item-label {
+                display: block;
+                font-size: 14px;
+            }
+            .case-study-info-text-item-value {
+                display: block;
+                line-height: 1.5em;
+            }
+        }
+    }
+    .post-meta-item-tags {
+        margin: 20px -6px 0;
+        font-size: 0;
+        line-height: 1;
+        a {
+            display: inline-block;
+            vertical-align: top;
+            position: relative;
+            margin: 12px 6px 0;
+            @include border-radius(9999px);
+            font-size: 14px;
+            line-height: 20px;
+            padding: 10px 18.5px;
+            &:before,
+            &:after {
+                content: '/';
+                display: inline-block;
+                margin-right: 3px;
+            }
+            &:after {
+                margin-right: 0;
+                margin-left: 3px;
+            }
+        }
+    }
+}
+
+@media screen and (min-width: 1280px) {
+    .case-study-side-info {
+        padding: 40px;
+        .case-study-info-logo {
+            margin: 0 -24px;
+        }
+    }
+}

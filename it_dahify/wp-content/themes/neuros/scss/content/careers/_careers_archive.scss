@@ -1,0 +1,67 @@
+/********** Vacancies Archive **********/
+.vacancy-listing-wrapper {
+    margin-top: -34px;
+    .vacancy-item-wrapper {
+        padding: 34px 0 0;
+        border-bottom-width: 1px;
+        border-bottom-style: solid;
+        cursor: default;
+        @include transition(background-color .3s, border-color .3s);
+    }
+    .vacancy-item {        
+        position: relative;
+        @include transition(all .3s);
+        padding: 0 0 44px;
+        @include flex(column, nowrap, flex-start, flex-start);
+        .vacancy-item-header,
+        .vacancy-item-excerpt,
+        .vacancy-item-button {
+            padding: 15px 0;
+            @include box-sizing;
+        }
+        .vacancy-item-header {
+            @include flex-shrink(0);
+        }
+        .vacancy-item-button {
+            padding-top: 10px;
+            font-size: 0;
+            line-height: 1;
+            @include flex-shrink(0);      
+        }
+        .vacancy-salary {
+            &:not(:first-child) {
+                margin-top: 10px;
+            }
+        }
+    }
+}
+
+@media only screen and (min-width: 992px) {
+    .vacancy-listing-wrapper {
+        .vacancy-item {
+            margin: 0 -20px;
+            padding: 18px 0 52px;
+            @include flex(row, nowrap, space-between, flex-start);
+            .vacancy-item-header,
+            .vacancy-item-excerpt,
+            .vacancy-item-button {
+                padding: 0 20px;
+            }
+            .vacancy-item-button {
+                margin-top: auto;
+            }
+            .vacancy-item-header {
+                width: 25%;
+            }
+            .vacancy-item-excerpt {
+                width: 46%;
+                margin-right: auto;
+            }
+            .vacancy-salary {
+                &:not(:first-child) {
+                    margin-top: 35px;
+                }
+            }
+        }
+    }
+}
